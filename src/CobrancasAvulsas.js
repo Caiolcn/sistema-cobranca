@@ -589,7 +589,7 @@ export default function CobrancasAvulsas({ embedded = false, buttonsPortal = nul
               <Select
                 label="Categoria"
                 portal
-                options={[{ value: 'todos', label: 'Todas' }, ...todasCategorias.map(cat => ({ value: cat.value, label: cat.label, icon: cat.icon }))]}
+                options={[{ value: 'todos', label: 'Todas' }, ...todasCategorias.map(cat => ({ value: cat.value, label: cat.label }))]}
                 value={rascunho.filtroCategoria}
                 onChange={(v) => mudarRascunho('filtroCategoria', v)}
               />
@@ -974,7 +974,7 @@ export default function CobrancasAvulsas({ embedded = false, buttonsPortal = nul
                 <Select
                   label="Categoria"
                   portal
-                  options={todasCategorias.map(cat => ({ value: cat.value, label: cat.label, icon: cat.icon }))}
+                  options={todasCategorias.map(cat => ({ value: cat.value, label: cat.label }))}
                   value={formCategoria}
                   onChange={(v) => setFormCategoria(v)}
                   onCreate={() => setMostrarModalCategoria(true)}

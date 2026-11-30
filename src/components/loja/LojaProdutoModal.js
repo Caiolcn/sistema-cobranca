@@ -391,7 +391,7 @@ export default function LojaProdutoModal({ isOpen, onClose, produto, planos, mod
         <Input label="Preço" prefix="R$" inputMode="decimal" value={form.valor} onChange={(e) => set({ valor: e.target.value })} placeholder="0,00" />
         {descricao}
         {foto}
-        <Select label="Categoria" options={CATEGORIAS_PADRAO.map(c => ({ value: c.value, label: c.label, icon: c.icon }))}
+        <Select label="Categoria" options={CATEGORIAS_PADRAO.map(c => ({ value: c.value, label: c.label }))}
           value={form.categoria_avulsa} onChange={(v) => set({ categoria_avulsa: v || 'outros' })}
           helper="Vai para a cobrança avulsa quando vender." />
       </div>

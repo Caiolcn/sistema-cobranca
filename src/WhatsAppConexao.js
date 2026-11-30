@@ -796,6 +796,18 @@ export default function WhatsAppConexao() {
   const [automacaoAniversarioAtiva, setAutomacaoAniversarioAtiva] = useState(false)
   const [enviarDomingoAtivo, setEnviarDomingoAtivo] = useState(true)
   const [automacaoResumoDiarioAtiva, setAutomacaoResumoDiarioAtiva] = useState(false)
+  // Aviso de presença/falta: mesma chave de config que a tela de Horários
+  // usava (`<user>_notif_presenca_whatsapp`). O controle saiu de Horários e
+  // mora aqui, junto das outras mensagens de Aulas (28/11/2026).
+  const [automacaoPresencaAtiva, setAutomacaoPresencaAtiva] = useState(false)
+  useEffect(() => {
+    if (!contextUserId) return
+    let cancelado = false
+    supabase.from('config').select('valor')
+      .eq('chave', `${contextUserId}_notif_presenca_whatsapp`).maybeSingle()
+      .then(({ data }) => { if (!cancelado) setAutomacaoPresencaAtiva(data?.valor === 'true') })
+    return () => { cancelado = true }
+  }, [contextUserId])
   const [automacaoAlertaDespesasAtiva, setAutomacaoAlertaDespesasAtiva] = useState(false)
   const [alertaDespesasDiasAntes, setAlertaDespesasDiasAntes] = useState(3)
   const [automacaoRecuperacaoAtiva, setAutomacaoRecuperacaoAtiva] = useState(false)
@@ -1716,6 +1728,18 @@ export default function WhatsAppConexao() {
     }
   }
 
+  const togglePresenca = async () => {
+    if (!contextUserId) return
+    const novoValor = !automacaoPresencaAtiva
+    const { error } = await supabase.from('config').upsert({
+      chave: `${contextUserId}_notif_presenca_whatsapp`,
+      valor: novoValor ? 'true' : 'false',
+      user_id: contextUserId
+    }, { onConflict: 'chave' })
+    if (error) { showToast('Não foi possível salvar. Tente de novo.', 'error'); return }
+    setAutomacaoPresencaAtiva(novoValor)
+  }
+
   const toggleAlertaDespesas = async () => {
     const novoValor = !automacaoAlertaDespesasAtiva
     if (novoValor) {
@@ -2583,13 +2607,14 @@ export default function WhatsAppConexao() {
                 <p style={{ margin: 0, fontSize: '12px', color: '#888' }}>Ative e selecione para editar</p>
               </div>
 
-              {/* Categoria das automações — Select do DS no celular, Tabs no computador */}
+              {/* Categoria das automações — Select do DS no celular, Tabs no computador.
+                  Padrão: menu DENTRO da tela não leva ícone; ícone só no menu de seção do topo. */}
               {(() => {
                 const categorias = [
-                  { value: 'cobrancas', label: 'Cobranças', icon: 'mdi:cash-multiple' },
-                  { value: 'aulas', label: 'Aulas', icon: 'mdi:calendar-clock' },
-                  { value: 'relacionamento', label: 'Relacionamento', icon: 'mdi:heart-outline' },
-                  { value: 'retencao', label: 'Retenção', icon: 'mdi:account-reactivate' }
+                  { value: 'cobrancas', label: 'Cobranças' },
+                  { value: 'aulas', label: 'Aulas' },
+                  { value: 'relacionamento', label: 'Relacionamento' },
+                  { value: 'retencao', label: 'Retenção' }
                 ]
                 return (
                   <div style={{ marginBottom: '16px' }}>
@@ -2637,6 +2662,7 @@ export default function WhatsAppConexao() {
                   { tipo: 'class_reminder', categoria: 'aulas', nome: 'Lembrete Aula', descricao: 'Lembrete 1h antes da aula', icone: 'mdi:clock-alert-outline', cor: '#6366f1', ativo: automacaoLembreteAulaAtiva, toggle: toggleAutomacaoLembreteAula, locked: automacaoLocked, plano: 'Pro' },
                   { tipo: 'class_reminder_24h', categoria: 'aulas', nome: 'Lembrete Véspera', descricao: 'Lembrete 24h antes (só aula avulsa)', icone: 'mdi:calendar-clock-outline', cor: '#6366f1', ativo: automacaoLembreteAula24hAtiva, toggle: toggleAutomacaoLembreteAula24h, locked: automacaoLocked, plano: 'Pro' },
                   { tipo: 'booking_confirmed', categoria: 'aulas', nome: 'Confirmação de Agendamento', descricao: 'Enviada ao aluno quando ele marca pelo link', icone: 'mdi:calendar-check', cor: '#10b981', ativo: automacaoConfirmacaoAgendamentoAtiva, toggle: toggleAutomacaoConfirmacaoAgendamento, locked: isLocked('premium'), plano: 'Premium' },
+                  { tipo: 'presenca', categoria: 'aulas', nome: 'Presença e falta', descricao: 'Avisa o aluno quando você marca presença ou falta em Horários', icone: 'mdi:account-check-outline', cor: '#6366f1', ativo: automacaoPresencaAtiva, toggle: togglePresenca, locked: false, semTemplate: true },
                   { tipo: 'resumo_diario', categoria: 'aulas', nome: 'Resumo do Dia', descricao: 'Receba os agendamentos do dia às 7h', icone: 'mdi:clipboard-text-clock', cor: '#0ea5e9', ativo: automacaoResumoDiarioAtiva, toggle: toggleResumoDiario, locked: isLocked('premium'), semTemplate: true, plano: 'Premium' },
                   { tipo: 'birthday', categoria: 'relacionamento', nome: 'Aniversário', descricao: 'Parabéns no dia do aniversário (8h)', icone: 'mdi:cake-variant', cor: '#E91E63', ativo: automacaoAniversarioAtiva, toggle: toggleAutomacaoAniversario, locked: automacaoLocked, plano: 'Pro' },
                   { tipo: 'welcome', categoria: 'relacionamento', nome: 'Boas-vindas', descricao: 'Enviada ao cadastrar novo aluno', icone: 'mdi:hand-wave', cor: '#8B5CF6', ativo: true, toggle: null, locked: false, semToggle: true },
@@ -2649,7 +2675,7 @@ export default function WhatsAppConexao() {
                   <div
                     onClick={() => {
                       if (item.locked) { setUpgradeModal({ isOpen: true, featureName: item.nome, plano: item.plano || 'Pro' }); return }
-                      if (!item.ativo) return
+                      if (!item.ativo || item.semTemplate) return
                       setTipoTemplateSelecionado(item.tipo)
                       const template = templatesAgrupados[item.tipo]
                       if (template) { setTituloTemplate(template.titulo); setMensagemTemplate(paraExibir(template.mensagem)) }

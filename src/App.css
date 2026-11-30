@@ -60,7 +60,12 @@ button {
   transition: background-color 0.3s;
 }
 
-button:hover {
+/* Hover azul só para o botão "cru" (sem classe). Antes valia para TODO
+   botão e vencia o estilo de quem tinha classe própria — pintava de azul os
+   dias da semana em Horários, botões da landing etc. (28/11/2026).
+   Botão com classe cuida do próprio hover. */
+/* :where() mantém a força (especificidade) igual à da regra antiga */
+button:where(:not([class])):hover {
   background-color: #0056b3;
 }
 
