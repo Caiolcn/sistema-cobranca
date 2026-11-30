@@ -56,7 +56,7 @@ const AdminWhatsAppMaster = lazy(() => import('./AdminWhatsAppMaster'))
 const AdminCobrancaSaas = lazy(() => import('./AdminCobrancaSaas'))
 const AdminAssinaturas = lazy(() => import('./AdminAssinaturas'))
 const AdminLeads = lazy(() => import('./AdminLeads'))
-const SecaoOrganico = lazy(() => import('./admin/SecaoOrganico'))
+const PaginaPlanejamento = lazy(() => import('./admin/planejamento/PaginaPlanejamento'))
 const AdminFinancas = lazy(() => import('./admin/AdminFinancas'))
 const Avisos = lazy(() => import('./Avisos'))
 const Agendamento = lazy(() => import('./pages/Agendamento'))
@@ -282,6 +282,7 @@ function App() {
                   <Route path="/admin" element={<AdminLayout />}>
                     <Route index element={<Navigate to="visao-geral" replace />} />
                     <Route element={<SecaoCRM />}>
+                      <Route path="planejamento" element={<PaginaPlanejamento />} />
                       <Route path="visao-geral" element={<PaginaVisaoGeral />} />
                       <Route path="contas" element={<PaginaContas />} />
                       <Route path="financeiro" element={<PaginaFinanceiroAdmin />} />
@@ -294,7 +295,8 @@ function App() {
                     <Route path="google-metrics" element={<PaginaGoogleMetrics />} />
                     <Route path="outbound" element={<PaginaOutbound />} />
                     <Route path="leads" element={<AdminLeads />} />
-                    <Route path="organico" element={<SecaoOrganico />} />
+                    {/* O Orgânico agora é a aba "Conteúdo" do Planejamento. */}
+                    <Route path="organico" element={<Navigate to="/admin/planejamento?aba=conteudo" replace />} />
                     <Route path="assinaturas" element={<AdminAssinaturas />} />
                     <Route path="cobranca-saas" element={<AdminCobrancaSaas />} />
                     <Route path="whatsapp-saude" element={<AdminWhatsAppSaude />} />

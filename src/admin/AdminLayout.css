@@ -1,17 +1,19 @@
 /* ============================================================
    Layout próprio do /admin
 
-   Sidebar branca com a marca + selo "Admin", item ativo em pílula escura,
-   cartão do usuário no rodapé; topbar fina com o caminho e a saudação;
-   conteúdo em fundo cinza-claro para os cards brancos destacarem.
+   Sidebar escura (verde-petróleo da marca) com a logo em branco e o selo
+   "Admin"; item ativo em pílula verde; cartão do usuário no rodapé. Topbar
+   fina com o caminho e a saudação; conteúdo em fundo cinza-claro para os
+   cards brancos destacarem.
    ============================================================ */
 
 .adm-layout {
   display: flex;
   height: 100vh;
+  height: 100dvh;
   width: 100%;
   overflow: hidden;
-  background-color: var(--neutral-50);
+  background-color: var(--neutral-100);
   font-family: var(--font-sans);
 }
 
@@ -29,8 +31,7 @@
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  background-color: var(--neutral-0);
-  border-right: 1px solid var(--neutral-200);
+  background-color: var(--mensalli-dark-900);
   height: 100%;
 }
 
@@ -40,8 +41,28 @@
   justify-content: space-between;
   height: 64px;
   padding-right: 12px;
-  border-bottom: 1px solid var(--neutral-200);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   flex-shrink: 0;
+}
+
+/* A logo é colorida; dentro da sidebar escura ela vira branca. */
+.adm-sidebar .adm-marca img {
+  filter: brightness(0) invert(1);
+}
+
+.adm-sidebar .adm-selo {
+  background-color: var(--mensalli-green-500);
+  color: var(--mensalli-dark-900);
+}
+
+.adm-sidebar .adm-icone-btn,
+.adm-sidebar .adm-icone-btn:hover {
+  color: var(--mensalli-dark-200);
+}
+
+.adm-sidebar .adm-icone-btn:hover {
+  background-color: rgba(255, 255, 255, 0.08);
+  color: var(--neutral-0);
 }
 
 .adm-marca {
@@ -74,7 +95,7 @@
 }
 
 .adm-nav-grupo + .adm-nav-grupo {
-  margin-top: 18px;
+  margin-top: 20px;
 }
 
 .adm-nav-titulo {
@@ -82,7 +103,7 @@
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--neutral-400);
+  color: var(--mensalli-dark-400);
   padding: 0 12px 6px;
 }
 
@@ -95,36 +116,40 @@
   border-radius: 10px;
   font-size: 14px;
   font-weight: 500;
-  color: var(--neutral-600);
+  color: var(--mensalli-dark-100);
   text-decoration: none;
   transition: background-color 150ms ease-out, color 150ms ease-out;
 }
 
 .adm-nav-item svg {
   flex-shrink: 0;
-  color: var(--neutral-500);
+  color: var(--mensalli-dark-300);
   transition: color 150ms ease-out;
 }
 
 .adm-nav-item:hover {
-  background-color: var(--neutral-100);
-  color: var(--neutral-900);
+  background-color: rgba(255, 255, 255, 0.07);
+  color: var(--neutral-0);
+}
+
+.adm-nav-item:hover svg {
+  color: var(--neutral-0);
 }
 
 .adm-nav-item.ativo {
-  background-color: var(--neutral-900);
-  color: var(--neutral-0);
-  font-weight: 600;
+  background-color: var(--mensalli-green-500);
+  color: var(--mensalli-dark-900);
+  font-weight: 700;
 }
 
 .adm-nav-item.ativo svg {
-  color: var(--neutral-0);
+  color: var(--mensalli-dark-900);
 }
 
 /* Rodapé: atalho pro app + cartão do usuário */
 .adm-rodape {
   flex-shrink: 0;
-  border-top: 1px solid var(--neutral-200);
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
   padding: 12px;
 }
 
@@ -139,8 +164,8 @@
   width: 36px;
   height: 36px;
   border-radius: 9999px;
-  background-color: var(--neutral-100);
-  color: var(--neutral-700);
+  background-color: var(--mensalli-dark-600);
+  color: var(--neutral-0);
   font-size: 13px;
   font-weight: 700;
   display: flex;
@@ -152,7 +177,7 @@
 .adm-usuario-nome {
   font-size: 13px;
   font-weight: 600;
-  color: var(--neutral-900);
+  color: var(--neutral-0);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -160,7 +185,7 @@
 
 .adm-usuario-papel {
   font-size: 12px;
-  color: var(--neutral-500);
+  color: var(--mensalli-dark-300);
 }
 
 /* ---------- Topbar ---------- */
