@@ -238,3 +238,10 @@ P0-1, P0-2 e P0-3 no mesmo dia (tokens, contraste e z-index mudam os mesmos arqu
 ### O que não foi coberto
 
 Revisão só pelo código: nenhuma tela foi aberta no navegador, então tamanho real de toque, rolagem horizontal e contraste foram calculados a partir do CSS, não medidos na tela. As contagens de `<button>`/`<input>` fora do DS incluem usos dentro de componentes de admin (`/admin`), que o escopo desta rodada não cobre; as tabelas por tela da seção 2.1 só contam os arquivos do gestor e do aluno.
+
+## Padrão de menus (decidido em 28/11/2026)
+
+- **Menu de seção do topo da tela** (ex.: "Templates de mensagens" no WhatsApp, seções de Configurações): `Select` **com ícone**.
+- **Menu ou lista dentro da tela** (categoria das automações, categoria de venda, categoria de produto, "Enviar para", filtros, campos de formulário): `Select` **sem ícone**.
+- Já aplicado: categoria das automações (WhatsApp), categoria em Vendas (filtro e formulário), categoria do produto na Loja, "Enviar para" em Campanhas.
+

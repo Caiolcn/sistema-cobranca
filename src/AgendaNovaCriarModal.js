@@ -1,11 +1,14 @@
 import { useState } from 'react'
 import { supabase } from './supabaseClient'
-import { Icon } from '@iconify/react'
 import { showToast } from './Toast'
 import Select from './design-system/components/Select'
 import TimeInput from './design-system/components/TimeInput'
 import Input from './design-system/components/Input'
 import Button from './design-system/components/Button'
+import Modal from './design-system/components/Modal'
+import Tabs from './design-system/components/Tabs'
+import Badge from './design-system/components/Badge'
+import './AgendaPartes.css'
 import ModalidadePicker from './AgendaModalidadePicker'
 
 // ==========================================
@@ -170,52 +173,23 @@ export default function AgendaNovaCriarModal({
   }
 
   return (
-    <div onClick={e => { if (e.target === e.currentTarget) onClose() }}
-      style={{
-        position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-        backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 10000,
-        display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px'
-      }}>
-      <div style={{
-        backgroundColor: 'white', borderRadius: '12px', padding: '24px',
-        width: '100%', maxWidth: '560px', maxHeight: '90vh', overflowY: 'auto'
-      }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '18px' }}>
-          <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '600' }}>Adicionar à agenda</h3>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '4px' }}>
-            <Icon icon="mdi:close" width="20" style={{ color: '#999' }} />
-          </button>
-        </div>
-
-        {/* Seletor de tipo */}
-        <div style={{
-          display: 'flex', gap: '4px', marginBottom: '20px',
-          backgroundColor: '#f3f4f6', padding: '4px', borderRadius: '10px'
-        }}>
-          {[
-            { v: 'aluno', label: 'Aluno individual', icon: 'mdi:account-clock-outline', sub: '1 aluno por horário' },
-            { v: 'turma', label: 'Turma',            icon: 'mdi:account-group-outline', sub: 'várias vagas' }
-          ].map(o => {
-            const sel = tipo === o.v
-            return (
-              <button key={o.v} onClick={() => setTipo(o.v)}
-                style={{
-                  flex: 1, padding: '10px 8px', borderRadius: '8px', cursor: 'pointer',
-                  border: 'none',
-                  backgroundColor: sel ? '#fff' : 'transparent',
-                  color: sel ? '#1a1a1a' : '#666',
-                  boxShadow: sel ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
-                  display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px',
-                  fontWeight: sel ? '600' : '500',
-                  fontSize: '13px'
-                }}>
-                <Icon icon={o.icon} width="20" />
-                <span>{o.label}</span>
-                <span style={{ fontSize: '10px', fontWeight: '500', color: '#999' }}>{o.sub}</span>
-              </button>
-            )
-          })}
-        </div>
+    <Modal isOpen onClose={onClose} title="Adicionar à agenda" size="md" closeOnBackdrop={!salvando}>
+      <Modal.Body>
+        {/* Tipo: aluno individual × turma */}
+        <Tabs
+          variant="segmented"
+          fullWidth
+          value={tipo}
+          onChange={setTipo}
+          items={[
+            { value: 'aluno', label: 'Aluno individual', icon: 'mdi:account-clock-outline' },
+            { value: 'turma', label: 'Turma', icon: 'mdi:account-group-outline' }
+          ]}
+          style={{ marginBottom: '6px' }}
+        />
+        <p className="agd-ajuda" style={{ margin: '0 0 16px' }}>
+          {tipo === 'aluno' ? 'Um aluno por horário, como personal ou avaliação.' : 'Várias vagas no mesmo horário.'}
+        </p>
 
         {tipo === 'aluno' ? (
           <FormAluno aluno={aluno} setField={setAlunoField} toggleDia={toggleDiaAluno} clientes={clientes} />
@@ -231,23 +205,21 @@ export default function AgendaNovaCriarModal({
             onModalidadeCriada={onModalidadeCriada}
           />
         )}
-
-        <div style={{ display: 'flex', gap: '10px', marginTop: '22px' }}>
-          <Button variant="outline" onClick={onClose} disabled={salvando} style={{ flex: 1 }}>
-            Cancelar
-          </Button>
-          <Button
-            variant="primary"
-            icon={tipo === 'aluno' ? 'mdi:account-plus' : 'mdi:plus'}
-            onClick={tipo === 'aluno' ? salvarAluno : salvarTurma}
-            loading={salvando}
-            style={{ flex: 2 }}
-          >
-            {tipo === 'aluno' ? 'Adicionar aluno' : 'Criar turma'}
-          </Button>
-        </div>
-      </div>
-    </div>
+      </Modal.Body>
+      <Modal.Footer>
+        <Button variant="outline" onClick={onClose} disabled={salvando} style={{ flex: 1 }}>
+          Cancelar
+        </Button>
+        <Button
+          variant="primary"
+          onClick={tipo === 'aluno' ? salvarAluno : salvarTurma}
+          loading={salvando}
+          style={{ flex: 2 }}
+        >
+          {tipo === 'aluno' ? 'Adicionar aluno' : 'Criar turma'}
+        </Button>
+      </Modal.Footer>
+    </Modal>
   )
 }
 
@@ -273,27 +245,8 @@ function FormAluno({ aluno, setField, toggleDia, clientes }) {
       </div>
 
       <div style={fieldBlock}>
-        <label style={labelStyle}>Dias da semana</label>
-        <div style={{ display: 'grid', gridTemplateColumns: `repeat(${DIAS_OPTS.length}, 1fr)`, gap: '6px' }}>
-          {DIAS_OPTS.map(d => {
-            const sel = aluno.dias.includes(d.valor)
-            return (
-              <button key={d.valor} onClick={() => toggleDia(d.valor)}
-                style={{
-                  padding: '8px 0', borderRadius: '8px', fontSize: '13px', fontWeight: '500',
-                  fontFamily: 'var(--font-sans)',
-                  border: sel ? '2px solid #344848' : '1px solid var(--neutral-300, #CBD5E1)',
-                  backgroundColor: sel ? '#f0f4f4' : 'var(--color-bg-surface, #fff)',
-                  color: sel ? '#344848' : 'var(--color-text-muted, #64748B)', cursor: 'pointer'
-                }}>
-                {d.abrev}
-              </button>
-            )
-          })}
-        </div>
-        <div style={{ fontSize: '12px', color: '#888', marginTop: '6px' }}>
-          O aluno será cadastrado em cada dia selecionado, no mesmo horário.
-        </div>
+        <DiasSemana selecionados={aluno.dias} onToggle={toggleDia} />
+        <p className="agd-ajuda">O aluno entra em cada dia marcado, no mesmo horário.</p>
       </div>
 
       <div style={fieldBlock}>
@@ -321,24 +274,7 @@ function FormTurma({ turma, setField, toggleDia, colaboradores, previewHorarios,
   return (
     <div>
       <div style={fieldBlock}>
-        <label style={labelStyle}>Dias da semana</label>
-        <div style={{ display: 'grid', gridTemplateColumns: `repeat(${DIAS_OPTS.length}, 1fr)`, gap: '6px' }}>
-          {DIAS_OPTS.map(d => {
-            const sel = turma.dias.includes(d.valor)
-            return (
-              <button key={d.valor} onClick={() => toggleDia(d.valor)}
-                style={{
-                  padding: '8px 0', borderRadius: '8px', fontSize: '13px', fontWeight: '500',
-                  fontFamily: 'var(--font-sans)',
-                  border: sel ? '2px solid #344848' : '1px solid var(--neutral-300, #CBD5E1)',
-                  backgroundColor: sel ? '#f0f4f4' : 'var(--color-bg-surface, #fff)',
-                  color: sel ? '#344848' : 'var(--color-text-muted, #64748B)', cursor: 'pointer'
-                }}>
-                {d.abrev}
-              </button>
-            )
-          })}
-        </div>
+        <DiasSemana selecionados={turma.dias} onToggle={toggleDia} />
       </div>
 
       {/* Lado a lado quando cabe; no celular quebra: Início em cima, Fim embaixo.
@@ -363,19 +299,13 @@ function FormTurma({ turma, setField, toggleDia, colaboradores, previewHorarios,
       </div>
 
       <div style={fieldBlock}>
-        <label style={labelStyle}>Duração de cada aula</label>
-        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+        <span className="ds-input-label agd-rotulo" id="agd-duracao">Duração de cada aula</span>
+        <div className="agd-chips" role="group" aria-labelledby="agd-duracao">
           {[30, 60, 90, 120].map(min => {
             const sel = turma.intervalo === min
             return (
-              <button key={min} onClick={() => setField('intervalo', min)}
-                style={{
-                  padding: '8px 16px', borderRadius: '8px', fontSize: '13px', fontWeight: '500',
-                  border: sel ? '2px solid #344848' : '1px solid #ddd',
-                  backgroundColor: sel ? '#f0f4f4' : 'white',
-                  color: sel ? '#344848' : '#666', cursor: 'pointer'
-                }}>
-                {min >= 60 ? `${min / 60}h` : `${min}min`}
+              <button key={min} type="button" className="agd-chip" aria-pressed={sel} onClick={() => setField('intervalo', min)}>
+                {min >= 60 ? `${String(min / 60).replace('.', ',')}h` : `${min} min`}
               </button>
             )
           })}
@@ -383,21 +313,12 @@ function FormTurma({ turma, setField, toggleDia, colaboradores, previewHorarios,
       </div>
 
       {previewHorarios.length > 0 && (
-        <div style={{
-          ...fieldBlock,
-          padding: '10px 12px', backgroundColor: '#f8fafc',
-          borderRadius: '8px', border: '1px solid #e2e8f0'
-        }}>
-          <div style={{ fontSize: '11px', fontWeight: '600', color: '#888', marginBottom: '6px' }}>
-            Turmas que serão criadas
+        <div className="agd-previa" style={fieldBlock}>
+          <div className="agd-previa__titulo">
+            {previewHorarios.length * turma.dias.length} turma(s) serão criadas: {previewHorarios.length} horário(s) em {turma.dias.length} dia(s)
           </div>
-          <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap' }}>
-            {previewHorarios.map(h => (
-              <span key={h} style={{
-                fontSize: '11px', padding: '2px 7px', backgroundColor: '#eef2ff',
-                borderRadius: '4px', color: '#4338ca', fontWeight: '600'
-              }}>{h}</span>
-            ))}
+          <div className="agd-chips">
+            {previewHorarios.map(h => <Badge key={h} variant="info" size="sm">{h}</Badge>)}
           </div>
         </div>
       )}
@@ -455,13 +376,24 @@ function FormTurma({ turma, setField, toggleDia, colaboradores, previewHorarios,
   )
 }
 
-const fieldBlock = { marginBottom: '14px' }
+const fieldBlock = { marginBottom: '16px' }
 
-const labelStyle = {
-  display: 'block', fontSize: '13px', fontWeight: '600', color: '#555', marginBottom: '6px'
-}
-
-const inputStyle = {
-  width: '100%', padding: '10px 12px', border: '1px solid #ddd', borderRadius: '8px',
-  fontSize: '14px', boxSizing: 'border-box', backgroundColor: '#fff'
+// Dias da semana como botões de alternar (aria-pressed) — mesmo visual
+// dos chips de duração. Exportado pra o modal de Editar turma usar igual.
+export function DiasSemana({ selecionados, onToggle }) {
+  return (
+    <>
+      <span className="ds-input-label agd-rotulo" id="agd-dias">Dias da semana</span>
+      <div className="agd-dias" role="group" aria-labelledby="agd-dias">
+        {DIAS_OPTS.map(d => {
+          const sel = selecionados.includes(d.valor)
+          return (
+            <button key={d.valor} type="button" className="agd-chip" aria-pressed={sel} onClick={() => onToggle(d.valor)}>
+              {d.abrev}
+            </button>
+          )
+        })}
+      </div>
+    </>
+  )
 }

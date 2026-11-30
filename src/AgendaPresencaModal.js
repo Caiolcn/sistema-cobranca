@@ -1,6 +1,10 @@
 import { useState } from 'react'
 import { supabase } from './supabaseClient'
-import { Icon } from '@iconify/react'
+import Modal from './design-system/components/Modal'
+import Button from './design-system/components/Button'
+import Badge from './design-system/components/Badge'
+import Textarea from './design-system/components/Textarea'
+import './AgendaPartes.css'
 import { showToast } from './Toast'
 import whatsappService from './services/whatsappService'
 import { parseISO, MESES } from './agendaUtils'
@@ -114,128 +118,68 @@ export default function AgendaPresencaModal({
   }
 
   return (
-    <div onClick={e => { if (e.target === e.currentTarget) onClose() }}
-      style={{
-        position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 10001,
-        backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center',
-        justifyContent: 'center', padding: '20px'
-      }}>
-      <div style={{ backgroundColor: 'white', borderRadius: '16px', padding: '24px', width: '100%', maxWidth: '380px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-          <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '600' }}>Registrar Presença</h3>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '4px' }}>
-            <Icon icon="mdi:close" width="20" style={{ color: '#999' }} />
-          </button>
-        </div>
-
-        <div style={{ padding: '12px', backgroundColor: '#f8f9fa', borderRadius: '10px', marginBottom: '16px' }}>
-          <div style={{ fontSize: '14px', fontWeight: '600', color: '#1a1a1a' }}>{nome}</div>
-          <div style={{ fontSize: '12px', color: '#888', marginTop: '2px' }}>
-            {aula.horario?.substring(0, 5)}{aula.descricao ? ` - ${aula.descricao}` : ''}
-            {' · '}{dataObj.getDate()} de {MESES[dataObj.getMonth()]}
-          </div>
+    <Modal isOpen onClose={onClose} title="Registrar presença" size="sm" closeOnBackdrop={!salvando}>
+      <Modal.Body>
+        <div className="agd-origem" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: '2px' }}>
+          <strong>{nome}</strong>
+          <span>
+            {aula.horario?.substring(0, 5)}{aula.descricao ? ` · ${aula.descricao}` : ''}
+            {' · '}{dataObj.getDate()} de {MESES[dataObj.getMonth()].toLowerCase()}
+          </span>
           {credito && (
-            <div style={{ fontSize: '11px', color: '#b45309', marginTop: '4px', fontWeight: '600' }}>
+            <Badge variant="warning" size="xs" style={{ marginTop: '4px' }}>
               {credito.aulas_restantes}/{credito.aulas_total} aulas restantes
-            </div>
+            </Badge>
           )}
         </div>
 
         <div style={{ display: 'flex', gap: '8px', marginBottom: '16px' }}>
-          <button onClick={() => setPresente(true)} style={{
-            flex: 1, padding: '12px', borderRadius: '10px', cursor: 'pointer',
-            backgroundColor: presente ? '#f0fdf4' : 'white',
-            border: presente ? '2px solid #16a34a' : '1px solid #e5e7eb',
-            fontSize: '14px', fontWeight: '600', color: presente ? '#16a34a' : '#666',
-            display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px'
-          }}>
-            <Icon icon="mdi:check-circle" width="20" /> Presente
-          </button>
-          <button onClick={() => setPresente(false)} style={{
-            flex: 1, padding: '12px', borderRadius: '10px', cursor: 'pointer',
-            backgroundColor: !presente ? '#fef2f2' : 'white',
-            border: !presente ? '2px solid #dc2626' : '1px solid #e5e7eb',
-            fontSize: '14px', fontWeight: '600', color: !presente ? '#dc2626' : '#666',
-            display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px'
-          }}>
-            <Icon icon="mdi:close-circle" width="20" /> Falta
-          </button>
+          <Button variant="outline" icon="mdi:check-circle" selected={presente} selectedTone="success"
+            onClick={() => setPresente(true)} style={{ flex: 1 }}>
+            Presente
+          </Button>
+          <Button variant="outline" icon="mdi:close-circle" selected={!presente} selectedTone="danger"
+            onClick={() => setPresente(false)} style={{ flex: 1 }}>
+            Falta
+          </Button>
         </div>
 
-        <div style={{ marginBottom: '16px' }}>
-          <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: '#555', marginBottom: '6px' }}>
-            {presente ? 'O que foi feito na aula?' : 'Motivo da falta'} <span style={{ color: '#999', fontWeight: '400' }}>(opcional)</span>
-          </label>
-          <textarea value={obs} onChange={e => setObs(e.target.value)} rows={3}
-            placeholder={presente ? 'Ex: Treino de peito e costas' : 'Ex: Aluno avisou que não poderia vir'}
-            style={{ width: '100%', padding: '8px 12px', border: '1px solid #ddd', borderRadius: '8px', fontSize: '14px', resize: 'vertical', boxSizing: 'border-box' }} />
-        </div>
+        <Textarea
+          label={presente ? 'O que foi feito na aula? (opcional)' : 'Motivo da falta (opcional)'}
+          value={obs}
+          onChange={e => setObs(e.target.value)}
+          rows={3}
+          placeholder={presente ? 'Ex.: treino de peito e costas' : 'Ex.: aluno avisou que não poderia vir'}
+        />
 
-        <div style={{ display: 'flex', gap: '8px' }}>
-          {presencaExistente && (
-            <button onClick={remover} disabled={salvando} title="Remover registro"
-              style={{
-                padding: '10px 12px', backgroundColor: '#fff', color: '#dc2626',
-                border: '1px solid #fca5a5', borderRadius: '8px',
-                cursor: salvando ? 'not-allowed' : 'pointer', fontSize: '14px', fontWeight: '600'
-              }}>
-              <Icon icon="mdi:delete-outline" width="18" />
-            </button>
-          )}
-          <button onClick={onClose} style={{
-            flex: 1, padding: '10px', backgroundColor: '#f3f4f6', color: '#555',
-            border: 'none', borderRadius: '8px', cursor: 'pointer', fontSize: '14px', fontWeight: '600'
-          }}>Cancelar</button>
-          <button onClick={salvar} disabled={salvando} style={{
-            flex: 1, padding: '10px',
-            backgroundColor: salvando ? '#ccc' : (presente ? '#16a34a' : '#ef4444'),
-            color: 'white', border: 'none', borderRadius: '8px',
-            cursor: salvando ? 'not-allowed' : 'pointer', fontSize: '14px', fontWeight: '600',
-            display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px'
-          }}>
-            <Icon icon={presente ? 'mdi:check' : 'mdi:close'} width="18" />
-            {salvando ? 'Salvando...' : 'Registrar'}
-          </button>
-        </div>
-
-        {/* Ações secundárias: alterar horário + remover slot */}
-        {(onAlterarHorario || onRemoverSlot) && (
-          <div style={{
-            marginTop: '14px', paddingTop: '14px',
-            borderTop: '1px solid #f0f0f0', textAlign: 'center',
-            display: 'flex', flexDirection: 'column', gap: '4px'
-          }}>
+        {/* Ações secundárias: alterar horário + remover registro/slot */}
+        {(onAlterarHorario || onRemoverSlot || presencaExistente) && (
+          <div className="agd-secundarias">
             {onAlterarHorario && (
-              <button onClick={onAlterarHorario} disabled={salvando}
-                style={{
-                  background: 'none', border: 'none', cursor: salvando ? 'not-allowed' : 'pointer',
-                  color: '#475569', fontSize: '13px', fontWeight: '500',
-                  display: 'inline-flex', alignItems: 'center', gap: '6px',
-                  padding: '6px 8px', borderRadius: '6px', alignSelf: 'center'
-                }}
-                onMouseEnter={e => e.currentTarget.style.backgroundColor = '#f1f5f9'}
-                onMouseLeave={e => e.currentTarget.style.backgroundColor = 'transparent'}>
-                <Icon icon="mdi:swap-horizontal" width="15" />
+              <Button variant="ghost" size="sm" icon="mdi:swap-horizontal" onClick={onAlterarHorario} disabled={salvando}>
                 Alterar horário do aluno
-              </button>
+              </Button>
+            )}
+            {presencaExistente && (
+              <Button variant="ghost" size="sm" icon="mdi:eraser" onClick={remover} disabled={salvando}>
+                Apagar este registro
+              </Button>
             )}
             {onRemoverSlot && (
-              <button onClick={onRemoverSlot} disabled={salvando}
-                style={{
-                  background: 'none', border: 'none', cursor: salvando ? 'not-allowed' : 'pointer',
-                  color: '#dc2626', fontSize: '13px', fontWeight: '500',
-                  display: 'inline-flex', alignItems: 'center', gap: '6px',
-                  padding: '6px 8px', borderRadius: '6px', alignSelf: 'center'
-                }}
-                onMouseEnter={e => e.currentTarget.style.backgroundColor = '#fef2f2'}
-                onMouseLeave={e => e.currentTarget.style.backgroundColor = 'transparent'}>
-                <Icon icon="mdi:trash-can-outline" width="15" />
+              <Button variant="ghost" size="sm" icon="mdi:trash-can-outline" onClick={onRemoverSlot} disabled={salvando}
+                style={{ color: 'var(--danger-700)' }}>
                 Remover horário do aluno
-              </button>
+              </Button>
             )}
           </div>
         )}
-      </div>
-    </div>
+      </Modal.Body>
+      <Modal.Footer>
+        <Button variant="outline" onClick={onClose} disabled={salvando} style={{ flex: 1 }}>Cancelar</Button>
+        <Button variant={presente ? 'primary' : 'danger'} onClick={salvar} loading={salvando} style={{ flex: 2 }}>
+          {presente ? 'Registrar presença' : 'Registrar falta'}
+        </Button>
+      </Modal.Footer>
+    </Modal>
   )
 }

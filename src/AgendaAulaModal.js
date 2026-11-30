@@ -1,8 +1,15 @@
 import { useState, useEffect } from 'react'
 import { supabase } from './supabaseClient'
-import { Icon } from '@iconify/react'
 import { showToast } from './Toast'
 import ModalidadePicker from './AgendaModalidadePicker'
+import Modal from './design-system/components/Modal'
+import Button from './design-system/components/Button'
+import Input from './design-system/components/Input'
+import Select from './design-system/components/Select'
+import TimeInput from './design-system/components/TimeInput'
+import Badge from './design-system/components/Badge'
+import { DiasSemana } from './AgendaNovaCriarModal'
+import './AgendaPartes.css'
 
 // ==========================================
 // Modal de criar/editar turma
@@ -10,11 +17,6 @@ import ModalidadePicker from './AgendaModalidadePicker'
 // Editar: atualiza apenas a turma selecionada
 // ==========================================
 
-const DIAS_OPTS = [
-  { valor: 1, abrev: 'Seg' }, { valor: 2, abrev: 'Ter' }, { valor: 3, abrev: 'Qua' },
-  { valor: 4, abrev: 'Qui' }, { valor: 5, abrev: 'Sex' }, { valor: 6, abrev: 'Sáb' },
-  { valor: 0, abrev: 'Dom' }
-]
 
 const gerarHorarios = (inicio, fim, intervaloMin) => {
   const out = []
@@ -117,117 +119,56 @@ export default function AgendaAulaModal({ userId, editandoAula, colaboradores = 
   const previewHorarios = ehEdicao ? [] : gerarHorarios(horario, horarioFim, intervalo)
 
   return (
-    <div onClick={e => { if (e.target === e.currentTarget) onClose() }}
-      style={{
-        position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-        backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 10000,
-        display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px'
-      }}>
-      <div style={{
-        backgroundColor: 'white', borderRadius: '12px', padding: '24px',
-        width: '100%', maxWidth: '440px', maxHeight: '90vh', overflowY: 'auto'
-      }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-          <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '600' }}>
-            {ehEdicao ? 'Editar turma' : 'Nova turma'}
-          </h3>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '4px' }}>
-            <Icon icon="mdi:close" width="20" style={{ color: '#999' }} />
-          </button>
-        </div>
-
+    <Modal isOpen onClose={onClose} title={ehEdicao ? 'Editar turma' : 'Nova turma'} size="md" closeOnBackdrop={!salvando}>
+      <Modal.Body>
         {/* Dias da semana */}
         <div style={{ marginBottom: '16px' }}>
-          <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: '#555', marginBottom: '8px' }}>
-            Dia(s) da semana
-          </label>
-          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-            {DIAS_OPTS.map(dia => {
-              const sel = dias.includes(dia.valor)
-              return (
-                <button key={dia.valor} onClick={() => toggleDia(dia.valor)}
-                  style={{
-                    padding: '8px 14px', borderRadius: '8px', fontSize: '13px', fontWeight: '500',
-                    border: sel ? '2px solid #344848' : '1px solid #ddd',
-                    backgroundColor: sel ? '#f0f4f4' : 'white',
-                    color: sel ? '#344848' : '#666', cursor: 'pointer'
-                  }}>
-                  {dia.abrev}
-                </button>
-              )
-            })}
-          </div>
+          <DiasSemana selecionados={dias} onToggle={toggleDia} />
         </div>
 
         {/* Horário */}
         {ehEdicao ? (
           <div style={{ marginBottom: '16px' }}>
-            <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: '#555', marginBottom: '8px' }}>
-              Horário
-            </label>
-            <input type="time" value={horario} onChange={e => setHorario(e.target.value)}
-              style={{ width: '100%', padding: '10px 12px', border: '1px solid #ddd', borderRadius: '8px', fontSize: '16px', boxSizing: 'border-box' }} />
+            <TimeInput label="Horário" value={horario} onChange={setHorario} portal />
           </div>
         ) : (
           <>
-            <div style={{ display: 'flex', gap: '10px', marginBottom: '16px' }}>
-              <div style={{ flex: 1 }}>
-                <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: '#555', marginBottom: '8px' }}>Início</label>
-                <input type="time" value={horario} onChange={e => setHorario(e.target.value)}
-                  style={{ width: '100%', padding: '10px 12px', border: '1px solid #ddd', borderRadius: '8px', fontSize: '16px', boxSizing: 'border-box' }} />
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', marginBottom: '16px' }}>
+              <div style={{ flex: '1 1 160px', minWidth: 0 }}>
+                <TimeInput label="Início" value={horario} onChange={setHorario} portal />
               </div>
-              <div style={{ flex: 1 }}>
-                <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: '#555', marginBottom: '8px' }}>Fim</label>
-                <input type="time" value={horarioFim} onChange={e => setHorarioFim(e.target.value)}
-                  style={{ width: '100%', padding: '10px 12px', border: '1px solid #ddd', borderRadius: '8px', fontSize: '16px', boxSizing: 'border-box' }} />
+              <div style={{ flex: '1 1 160px', minWidth: 0 }}>
+                <TimeInput label="Fim" value={horarioFim} onChange={setHorarioFim} portal />
               </div>
             </div>
 
             <div style={{ marginBottom: '16px' }}>
-              <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: '#555', marginBottom: '8px' }}>
-                Duração das aulas
-              </label>
-              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+              <span className="ds-input-label agd-rotulo" id="agd-aula-duracao">Duração de cada aula</span>
+              <div className="agd-chips" role="group" aria-labelledby="agd-aula-duracao">
                 {[30, 60, 90, 120].map(min => (
-                  <button key={min} onClick={() => setIntervalo(min)}
-                    style={{
-                      padding: '8px 16px', borderRadius: '8px', fontSize: '13px', fontWeight: '500',
-                      border: intervalo === min ? '2px solid #344848' : '1px solid #ddd',
-                      backgroundColor: intervalo === min ? '#f0f4f4' : 'white',
-                      color: intervalo === min ? '#344848' : '#666', cursor: 'pointer'
-                    }}>
-                    {min >= 60 ? `${min / 60}h` : `${min}min`}
+                  <button key={min} type="button" className="agd-chip" aria-pressed={intervalo === min} onClick={() => setIntervalo(min)}>
+                    {min >= 60 ? `${String(min / 60).replace('.', ',')}h` : `${min} min`}
                   </button>
                 ))}
               </div>
             </div>
 
             {previewHorarios.length > 0 && (
-              <div style={{ marginBottom: '16px', padding: '12px', backgroundColor: '#f8fafc', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-                <div style={{ fontSize: '12px', fontWeight: '600', color: '#888', marginBottom: '6px' }}>
-                  Turmas que serão criadas
+              <div className="agd-previa" style={{ marginBottom: '16px' }}>
+                <div className="agd-previa__titulo">
+                  {previewHorarios.length * dias.length} turma(s) serão criadas: {previewHorarios.length} horário(s) em {dias.length} dia(s)
                 </div>
-                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                  {previewHorarios.map(h => (
-                    <span key={h} style={{
-                      fontSize: '12px', padding: '3px 8px', backgroundColor: '#eef2ff',
-                      borderRadius: '4px', color: '#4338ca', fontWeight: '600'
-                    }}>{h}</span>
-                  ))}
+                <div className="agd-chips">
+                  {previewHorarios.map(h => <Badge key={h} variant="info" size="sm">{h}</Badge>)}
                 </div>
               </div>
             )}
           </>
         )}
 
-        {/* Descrição */}
+        {/* Nome */}
         <div style={{ marginBottom: '16px' }}>
-          <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: '#555', marginBottom: '8px' }}>
-            Descrição (ex: Pilates, Yoga, Musculação)
-          </label>
-          <input type="text" value={descricao} onChange={e => setDescricao(e.target.value)}
-            placeholder="Ex: Pilates avançado"
-            style={{ width: '100%', padding: '10px 12px', border: '1px solid #ddd', borderRadius: '8px', fontSize: '14px', boxSizing: 'border-box' }} />
+          <Input label="Nome da turma" value={descricao} onChange={e => setDescricao(e.target.value)} placeholder="Ex: Pilates avançado" />
         </div>
 
         {/* Modalidade */}
@@ -243,51 +184,39 @@ export default function AgendaAulaModal({ userId, editandoAula, colaboradores = 
 
         {/* Capacidade */}
         <div style={{ marginBottom: '16px' }}>
-          <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: '#555', marginBottom: '8px' }}>
-            Capacidade (vagas)
-          </label>
-          <input type="number" min="1" max="100" value={capacidade}
+          <Input
+            label="Capacidade (vagas)"
+            type="number" min="1" max="100" inputMode="numeric"
+            value={capacidade}
             onChange={e => setCapacidade(e.target.value.replace(/\D/g, '').slice(0, 3))}
-            style={{ width: '100%', padding: '10px 12px', border: '1px solid #ddd', borderRadius: '8px', fontSize: '16px', boxSizing: 'border-box' }} />
+          />
         </div>
 
         {/* Professor */}
-        <div style={{ marginBottom: '20px' }}>
-          <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: '#555', marginBottom: '8px' }}>
-            Professor <span style={{ color: '#999', fontWeight: '400' }}>(opcional)</span>
-          </label>
-          <select value={professorId} onChange={e => setProfessorId(e.target.value)}
-            style={{ width: '100%', padding: '10px 12px', border: '1px solid #ddd', borderRadius: '8px', fontSize: '14px', boxSizing: 'border-box', backgroundColor: '#fff' }}>
-            <option value="">— Sem professor —</option>
-            {colaboradores.map(c => (
-              <option key={c.id} value={c.id}>
-                {c.nome}{!c.ativo ? ' (inativo)' : ''}
-              </option>
-            ))}
-          </select>
+        <div>
+          <Select
+            label="Professor"
+            options={colaboradores.map(c => ({ value: c.id, label: `${c.nome}${!c.ativo ? ' (inativo)' : ''}` }))}
+            value={professorId}
+            onChange={(v) => setProfessorId(v || '')}
+            searchable
+            clearable
+            portal
+            placeholder="— Sem professor —"
+            searchPlaceholder="Buscar professor…"
+            emptyMessage="Nenhum professor encontrado"
+          />
           {colaboradores.length === 0 && (
-            <p style={{ margin: '6px 0 0', fontSize: '12px', color: '#888' }}>
-              Cadastre colaboradores em <em>Configurações &gt; Colaboradores</em>.
-            </p>
+            <p className="agd-ajuda">Cadastre professores em Configurações › Colaboradores.</p>
           )}
         </div>
-
-        <div style={{ display: 'flex', gap: '10px' }}>
-          <button onClick={onClose} style={{
-            flex: 1, padding: '12px', backgroundColor: '#f5f5f5', color: '#333',
-            border: 'none', borderRadius: '8px', fontSize: '14px', fontWeight: '600', cursor: 'pointer'
-          }}>Cancelar</button>
-          <button onClick={salvar} disabled={salvando}
-            style={{
-              flex: 2, padding: '12px',
-              backgroundColor: salvando ? '#ccc' : '#344848', color: 'white',
-              border: 'none', borderRadius: '8px', fontSize: '14px', fontWeight: '600',
-              cursor: salvando ? 'not-allowed' : 'pointer'
-            }}>
-            {salvando ? 'Salvando...' : (ehEdicao ? 'Salvar' : 'Criar')}
-          </button>
-        </div>
-      </div>
-    </div>
+      </Modal.Body>
+      <Modal.Footer>
+        <Button variant="outline" onClick={onClose} disabled={salvando} style={{ flex: 1 }}>Cancelar</Button>
+        <Button variant="primary" onClick={salvar} loading={salvando} style={{ flex: 2 }}>
+          {ehEdicao ? 'Salvar' : 'Criar turma'}
+        </Button>
+      </Modal.Footer>
+    </Modal>
   )
 }

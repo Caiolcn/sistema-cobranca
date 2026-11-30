@@ -4,6 +4,8 @@ import { supabase } from './supabaseClient'
 import { Icon } from '@iconify/react'
 import { SkeletonList } from './components/Skeleton'
 import ConfirmModal from './ConfirmModal'
+import Modal from './design-system/components/Modal'
+import './AgendaPartes.css'
 import useWindowSize from './hooks/useWindowSize'
 import { useUser } from './contexts/UserContext'
 import AgendaPresencaModal from './AgendaPresencaModal'
@@ -34,7 +36,7 @@ const presKey3 = (data, aulaId, devedorId) => `${data}_${aulaId}_${devedorId}`
 export default function AgendaNovaSemana({
   enviarNotifPresenca, dataSel, setDataSel,
   aulas, fixos, creditos, onCredito, versao,
-  filtroAlunoId,
+  filtroAlunoIds,
   onEditarAula, onToggleAtivoAula, onExcluirAula, onAddFixo, onRemoverFixo,
   onRemoverAluno, onRecarregarBase
 }) {
@@ -66,18 +68,18 @@ export default function AgendaNovaSemana({
   // - aula individual só aparece se devedor_id bate
   const aulasTurma = useMemo(() => {
     const lista = aulas.filter(a => !a.devedor_id)
-    if (!filtroAlunoId) return lista
+    if (!filtroAlunoIds) return lista
     return lista.filter(a =>
-      fixos.some(f => f.aula_id === a.id && f.devedor_id === filtroAlunoId)
-      || agendamentos.some(ag => ag.aula_id === a.id && ag.devedor_id === filtroAlunoId)
+      fixos.some(f => f.aula_id === a.id && filtroAlunoIds.has(f.devedor_id))
+      || agendamentos.some(ag => ag.aula_id === a.id && filtroAlunoIds.has(ag.devedor_id))
     )
-  }, [aulas, fixos, agendamentos, filtroAlunoId])
+  }, [aulas, fixos, agendamentos, filtroAlunoIds])
 
   const aulasAluno = useMemo(() =>
     aulas
       .filter(a => !!a.devedor_id)
-      .filter(a => !filtroAlunoId || a.devedor_id === filtroAlunoId)
-  , [aulas, filtroAlunoId])
+      .filter(a => !filtroAlunoIds || filtroAlunoIds.has(a.devedor_id))
+  , [aulas, filtroAlunoIds])
 
   // Skeleton só na primeira carga e quando muda a semana. Recarga do mesmo
   // período (evento do Realtime em agendamentos, cancelamento, presença)
@@ -397,7 +399,7 @@ export default function AgendaNovaSemana({
 
       {aulas.length === 0 && !loadingSemana && (
         <p style={{ textAlign: 'center', fontSize: '13px', color: '#999', marginTop: '14px' }}>
-          Nenhuma turma ou aluno ainda — clique em "+ Nova" para começar.
+          Nenhuma turma ou aula ainda. Clique em Adicionar para criar a primeira.
         </p>
       )}
       {aulas.length > 0 && !loadingSemana && (
@@ -420,46 +422,26 @@ export default function AgendaNovaSemana({
         const dObj = parseISO(data)
         const fila = listaEspera.filter(f => f.aula_id === aula.id && f.data === data)
         const ocupadas = detalheRoster.length
-        const marcadas = detalheRoster.filter(r => presencas[presKey3(data, aula.id, r.devedorId)]).length
         return (
-          <div onClick={e => { if (e.target === e.currentTarget) setDetalhe(null) }}
-            style={{
-              position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 10000,
-              backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center',
-              justifyContent: 'center', padding: '20px'
-            }}>
-            <div style={{ backgroundColor: 'white', borderRadius: '16px', width: '100%', maxWidth: '460px', maxHeight: '85vh', display: 'flex', flexDirection: 'column' }}>
-              <div style={{ padding: '16px 18px 14px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '6px' }}>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: '15px', fontWeight: '700', color: '#1a1a1a' }}>
-                      {aula.horario?.substring(0, 5)}{aula.descricao ? ` · ${aula.descricao}` : ''}
-                    </div>
-                    <div style={{ fontSize: '12px', color: '#888', marginTop: '2px' }}>
-                      {DIAS_LONGO[dObj.getDay()]}, {dObj.getDate()} de {MESES[dObj.getMonth()]}
-                      {aula.colaboradores?.nome && <span style={{ color: '#4338ca', fontWeight: '600' }}> · Prof. {aula.colaboradores.nome}</span>}
-                      {' · '}{ocupadas}/{aula.capacidade} vagas
-                      {marcadas > 0 && <span style={{ color: '#16a34a', fontWeight: '600' }}> · {marcadas} marcada(s)</span>}
-                    </div>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '2px', flexShrink: 0 }}>
-                    <MenuTurma aula={aula}
-                      onToggle={() => onToggleAtivoAula(aula)}
-                      onEdit={() => { onEditarAula(aula); setDetalhe(null) }}
-                      onDelete={() => { onExcluirAula(aula); setDetalhe(null) }} />
-                    <button onClick={() => setDetalhe(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '4px' }}>
-                      <Icon icon="mdi:close" width="20" style={{ color: '#999' }} />
-                    </button>
-                  </div>
-                </div>
-                <div style={{ marginTop: '14px' }}>
-                  <BotaoAdicionarAluno onClick={() => { onAddFixo(aula, data); setDetalhe(null) }} />
-                </div>
-              </div>
+          <Modal isOpen onClose={() => setDetalhe(null)} size="md" hideHeader>
+            <Modal.Header
+              title={`${aula.horario?.substring(0, 5)}${aula.descricao ? ` · ${aula.descricao}` : ''}`}
+              subtitle={`${DIAS_LONGO[dObj.getDay()]}, ${dObj.getDate()} de ${MESES[dObj.getMonth()].toLowerCase()}${aula.colaboradores?.nome ? ` · Prof. ${aula.colaboradores.nome.split(' ')[0]}` : ''} · ${ocupadas}/${aula.capacidade} vagas`}
+              actions={
+                <MenuTurma aula={aula}
+                  onToggle={() => onToggleAtivoAula(aula)}
+                  onEdit={() => { onEditarAula(aula); setDetalhe(null) }}
+                  onDelete={() => { onExcluirAula(aula); setDetalhe(null) }} />
+              }
+              onClose={() => setDetalhe(null)}
+            />
+            <div style={{ padding: '0 var(--space-6) var(--space-4)' }}>
+              <BotaoAdicionarAluno onClick={() => { onAddFixo(aula, data); setDetalhe(null) }} />
+            </div>
+            <Modal.Body style={{ padding: 0 }}>
 
-              <div style={{ overflowY: 'auto', padding: '4px 0' }}>
                 {detalheRoster.length === 0 ? (
-                  <div style={{ padding: '24px 18px', fontSize: '13px', color: '#aaa', textAlign: 'center' }}>
+                  <div className="agd-turma__vazia" style={{ textAlign: 'center', borderTop: 'none' }}>
                     Nenhum aluno nesta turma.
                   </div>
                 ) : detalheRoster.map(r => {
@@ -483,13 +465,12 @@ export default function AgendaNovaSemana({
                 })}
                 <FilaEspera fila={fila} />
                 {detalheIsFuturo && detalheRoster.length > 0 && (
-                  <div style={{ padding: '10px 18px', fontSize: '11px', color: '#aaa', textAlign: 'center' }}>
+                  <div className="agd-ajuda" style={{ padding: '10px 18px', textAlign: 'center' }}>
                     Aula futura — a presença é marcada no dia ou depois.
                   </div>
                 )}
-              </div>
-            </div>
-          </div>
+            </Modal.Body>
+          </Modal>
         )
       })()}
 

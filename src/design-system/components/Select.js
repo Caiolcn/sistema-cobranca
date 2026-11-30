@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useId, useMemo } from 'react'
+import React, { useState, useRef, useEffect, useLayoutEffect, useId, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { Icon } from '@iconify/react'
 import './Select.css'
@@ -19,6 +19,10 @@ import './Select.css'
 
    Props (dados):
      options       — Array<{ value: string, label: string, icon?: string|ReactNode, disabled?: boolean }>
+                     ÍCONE: só no menu de SEÇÃO do topo da tela (ex.: "Templates de
+                     mensagens" no WhatsApp, seções de Configurações). Menu ou lista
+                     DENTRO da tela (categoria, filtro, campo de formulário) vai sem
+                     ícone. Padrão definido pelo dono em 28/11/2026.
                      group?: string — opções seguidas com o mesmo group ganham um
                      título de seção na lista (ex.: abas de Configurações)
      value         — string (single) ou string[] (multiple)
@@ -108,30 +112,62 @@ export default function Select({
   const searchInputRef = useRef(null)
   const dropdownRef = useRef(null)
 
-  // Posição do dropdown no modo portal (position: fixed)
+  // Dentro de um Modal do DS a lista abre NO FLUXO do modal: empurra o
+  // conteúdo e o modal cresce para caber (até o limite dele, depois rola).
+  // Antes ela abria absoluta dentro do corpo do modal, espremida numa rolagem
+  // minúscula; e com `portal` saía por fora do modal — o dono não gostou de
+  // nenhum dos dois (28/11/2026). Fora de modal, nada muda.
+  const [emModal, setEmModal] = useState(false)
+  const usaPortal = portal && !emModal
+
+  // Posição do dropdown no modo portal (position: fixed). Abre para baixo se
+  // couber; se não, abre para cima. A altura usa o espaço que sobra na tela.
   const [portalPos, setPortalPos] = useState({ top: 0, left: 0, width: 0 })
 
   const recalcPortalPos = () => {
-    if (!portal || !fieldRef.current) return
-    const rect = fieldRef.current.getBoundingClientRect()
+    if (!fieldRef.current) return
+    const rect = (triggerRef.current || fieldRef.current).getBoundingClientRect()
     const margin = 8
+    const gap = 4
     const vw = window.innerWidth
+    // Com teclado aberto no celular, a área visível é menor que a janela
+    const vh = window.visualViewport ? Math.min(window.innerHeight, window.visualViewport.height + window.visualViewport.offsetTop) : window.innerHeight
     const width = Math.max(220, rect.width)
     let left = rect.left
     if (left + width > vw - margin) left = vw - width - margin
     if (left < margin) left = margin
-    setPortalPos({ top: rect.bottom + 4, left, width })
+
+    const desejado = showAll ? vh : 320
+    const abaixo = vh - rect.bottom - gap - margin
+    const acima = rect.top - gap - margin
+    const paraCima = abaixo < Math.min(desejado, 240) && acima > abaixo
+    const maxHeight = Math.max(120, Math.min(desejado, paraCima ? acima : abaixo))
+    setPortalPos(paraCima
+      ? { bottom: window.innerHeight - rect.top + gap, left, width, maxHeight }
+      : { top: rect.bottom + gap, left, width, maxHeight })
   }
 
-  useEffect(() => {
-    if (!isOpen) return
-    recalcPortalPos()
+  // useLayoutEffect: decide portal/posição antes de pintar (sem piscar a
+  // lista dentro do modal no primeiro quadro)
+  useLayoutEffect(() => {
+    if (!isOpen) { setEmModal(false); return }
+    const dentro = !!fieldRef.current?.closest('.ds-modal')
+    if (dentro) {
+      setEmModal(true)
+      // Mostra a lista inteira: rola o corpo do modal até ela, se precisar
+      requestAnimationFrame(() => dropdownRef.current?.scrollIntoView({ block: 'nearest' }))
+      return
+    }
     if (!portal) return
+    recalcPortalPos()
+    const vv = window.visualViewport
     window.addEventListener('scroll', recalcPortalPos, true)
     window.addEventListener('resize', recalcPortalPos)
+    vv?.addEventListener('resize', recalcPortalPos)
     return () => {
       window.removeEventListener('scroll', recalcPortalPos, true)
       window.removeEventListener('resize', recalcPortalPos)
+      vv?.removeEventListener('resize', recalcPortalPos)
     }
     // eslint-disable-next-line
   }, [isOpen, portal])
@@ -367,10 +403,12 @@ export default function Select({
 
       {isOpen && (() => {
         const dropdown = (
-        <div ref={dropdownRef} className={`ds-select-dropdown${showAll ? ' ds-select-dropdown--full' : ''}`} role="presentation"
-          style={portal ? {
-            position: 'fixed', top: portalPos.top, left: portalPos.left,
-            width: portalPos.width, zIndex: 'var(--z-popover)'
+        <div ref={dropdownRef} className={`ds-select-dropdown${showAll ? ' ds-select-dropdown--full' : ''}${emModal ? ' ds-select-dropdown--fluxo' : ''}`} role="presentation"
+          style={usaPortal ? {
+            // 'auto' no lado que não usa: a classe já define top: calc(100% + 4px)
+            position: 'fixed', top: portalPos.top ?? 'auto', bottom: portalPos.bottom ?? 'auto', left: portalPos.left,
+            right: 'auto', width: portalPos.width, maxHeight: portalPos.maxHeight,
+            zIndex: 'var(--z-popover)'
           } : undefined}>
           {searchable && (
             <div className="ds-select-search">
@@ -458,7 +496,7 @@ export default function Select({
           )}
         </div>
         )
-        return portal ? createPortal(dropdown, document.body) : dropdown
+        return usaPortal ? createPortal(dropdown, document.body) : dropdown
       })()}
       </div>{/* /ds-select-control */}
 

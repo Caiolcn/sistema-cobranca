@@ -429,3 +429,11 @@
 /* showAll — lista inteira, sem rolagem interna */
 .ds-select-dropdown--full { max-height: none; }
 .ds-select-dropdown--full .ds-select-list { max-height: none; overflow: visible; }
+
+/* Dentro de Modal: a lista entra no fluxo e o modal cresce para caber */
+.ds-select-dropdown--fluxo {
+  position: static;
+  margin-top: 4px;
+  box-shadow: var(--shadow-sm);
+  animation: none;
+}

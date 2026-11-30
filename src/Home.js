@@ -2,7 +2,6 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from './supabaseClient';
 import { Icon } from '@iconify/react';
-import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { useUser } from './contexts/UserContext';
 import { SkeletonDashboard } from './components/Skeleton';
 import OnboardingGuiado from './OnboardingGuiado';
@@ -15,10 +14,14 @@ import { useUserPlan } from './hooks/useUserPlan';
 import FeatureLocked from './FeatureLocked';
 import ModalCobranca from './components/ModalCobranca';
 import { agruparEnviosPorMensalidade, ehLogDeCobranca } from './utils/logsCobranca';
+import Card from './design-system/components/Card';
+import StatCard from './design-system/components/StatCard';
+import Button from './design-system/components/Button';
+import Badge from './design-system/components/Badge';
+import useWindowSize from './hooks/useWindowSize';
 import './Home.css';
 import buscarTodas from './utils/buscarTodas';
 
-const MESES_CURTOS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 
 // Fila "Precisam de você hoje": a mensalidade aparece a partir de N dias de atraso
 // (3 dias da cobrança automática + 1 de folga) se ainda não estiver paga.
@@ -51,6 +54,7 @@ const salvarDispensada = (userId, mensalidadeId) => {
 };
 
 function Home() {
+  const { isMobile } = useWindowSize();
   const navigate = useNavigate();
   const { userId, nomeEmpresa: nomeEmpresaContext, nomeCompleto, isAdmin, adminViewingAs, userData, loading: loadingUser, lojaAtiva, refreshUserData } = useUser();
   // "Precisam de você hoje" (fila de ação + cobrança direta) é exclusivo do plano Pro
@@ -85,7 +89,6 @@ function Home() {
   // Quantos atrasados existem no total — a fila só exibe os TAMANHO_FILA mais antigos
   const [totalAtrasados, setTotalAtrasados] = useState(0);
   const [ultimosPagamentos, setUltimosPagamentos] = useState([]);
-  const [tendencia, setTendencia] = useState([]);
 
   // Agenda de hoje (aulas do dia) e aniversariantes da semana
   const [aulasHojeLista, setAulasHojeLista] = useState([]);
@@ -412,14 +415,6 @@ function Home() {
 
       const taxaInadimplencia = venciasTotal > 0 ? (venciasNaoPagas / venciasTotal) * 100 : 0;
 
-      // Monta a série dos últimos 6 meses (do mais antigo ao atual), preenchendo zeros
-      const serieTendencia = [];
-      for (let i = 5; i >= 0; i--) {
-        const d = new Date(hoje.getFullYear(), hoje.getMonth() - i, 1);
-        const chave = `${d.getFullYear()}-${d.getMonth()}`;
-        serieTendencia.push({ mes: MESES_CURTOS[d.getMonth()], valor: Math.round(recebidoPorMes[chave] || 0) });
-      }
-
       // A fila mostra as mais antigas primeiro, mas o total inteiro vai pro badge:
       // mostrar o tamanho da lista cortada fazia o gestor ler "só tenho 5 em atraso".
       const filaAcoes = atrasados.sort((a, b) => b.dias - a.dias).slice(0, TAMANHO_FILA);
@@ -428,7 +423,6 @@ function Home() {
       setAcoesHoje(filaAcoes);
       setTotalAtrasados(atrasados.length);
       setUltimosPagamentos(feedPagamentos);
-      setTendencia(serieTendencia);
 
       // Incluir vendas (cobranças avulsas) nos KPIs
       vendasData?.forEach(v => {
@@ -637,7 +631,7 @@ function Home() {
     );
   }
 
-  const { mrr, assinaturasAtivas, recebimentosMes, recebimentosMesPassado, valorEmAtraso, alunosEmRisco, aulasHoje, taxaInadimplencia, qtdInadimplentes, recuperadoValor, recuperadoQtd, cobrancasEnviadas, despesasMes, lucroMes } = dashboardData;
+  const { mrr, assinaturasAtivas, recebimentosMes, recebimentosMesPassado, valorEmAtraso, alunosEmRisco, aulasHoje, qtdInadimplentes, recuperadoValor, cobrancasEnviadas, despesasMes, lucroMes } = dashboardData;
 
   const nomeEmpresa = nomeEmpresaContext || 'Empresa';
 
@@ -666,11 +660,6 @@ function Home() {
   const deltaRecebimentos = recebimentosMesPassado > 0
     ? ((recebimentosMes - recebimentosMesPassado) / recebimentosMesPassado) * 100
     : null;
-
-  const formatarMoedaCurta = (valor) => {
-    if (valor >= 1000) return `R$ ${(valor / 1000).toFixed(1).replace('.', ',')}k`;
-    return `R$ ${Math.round(valor)}`;
-  };
 
   const formatarDiaMes = (dataStr) => {
     if (!dataStr) return '';
@@ -706,16 +695,24 @@ function Home() {
 
   return (
     <div className="home-container">
-      {/* Header de Boas-vindas */}
-      <div className="home-header">
-        <div className="home-welcome">
-          <h1>{getHoraSaudacao()}! 👋</h1>
-          <p>{subtitulo}, <strong>{nomeCompleto ? nomeCompleto.split(' ')[0] : nomeEmpresa}</strong></p>
+      {/* ============================================================
+          Home enxuta (repaginada 28/11/2026). Ordem pensada no dia do dono:
+            1. saudação (+ quadro de indicação)
+            2. Precisam de você hoje — a ação do dia
+            3. Resumo do mês — 5 números (StatCard do DS)
+            4. Hoje — agenda + aniversariantes
+            5. Últimos pagamentos
+          Saíram: gráfico de 6 meses (fica em Relatórios), taxa de
+          inadimplência (o "Em atraso" já diz quantas estão vencidas) e o
+          cartão grande "Recuperado" (virou a linha de apoio do Recebido).
+          ============================================================ */}
+      <div className="hm-topo">
+        <div className="hm-saudacao">
+          <h1>{getHoraSaudacao()}, {nomeCompleto ? nomeCompleto.split(' ')[0] : nomeEmpresa}!</h1>
+          <p>{subtitulo}</p>
         </div>
-
-        {/* Programa de indicação: fixo no cabeçalho, no espaço que sobrava ao lado
-            da saudação — não soma mais uma linha ao painel. Não vai pro pop-up de
-            novidades, que fica só pra lançamento de funcionalidade. */}
+        {/* Programa de indicação: o quadro verde (o dono preferiu ao link
+            discreto). Só para quem já paga. */}
         {planoPago && (
           <div className="home-indicacao">
             <div className="home-indicacao-icon">
@@ -750,373 +747,227 @@ function Home() {
         <OnboardingGuiado sinais={onboardingSteps} onConcluir={aoConcluirOnboarding} />
       )}
 
-      {/* Novidades do produto. Vem DEPOIS do onboarding de propósito: conta nova
-          precisa conectar o WhatsApp, não descobrir feature. Quando os primeiros
-          passos fecham, o painel some e a barra assume o topo. */}
+      {/* Novidades do produto. Vem DEPOIS do onboarding de propósito. */}
       <NovidadesPainel segurarAnuncio={!perfilResolvido} />
       {perfilNegocioModal}
 
-      {/* Card-herói: prova de valor do Mensalli (dinheiro recuperado pela cobrança automática).
-          Um herói de cada vez: enquanto o painel de primeiros passos está na tela, este só
-          aparece se tiver algo real pra mostrar. Numa conta que ainda não conectou o
-          WhatsApp ele só pode marcar R$ 0,00 — dois blocos grandes empilhados, e o de
-          baixo vazio. Assim que o onboarding fecha, o painel some e este assume o topo. */}
-      {mostrarHeroRecuperado && (
-      <div className="home-hero-recuperado" onClick={() => navigate('/app/financeiro?status=pago')}>
-        <div className="hero-recuperado-main">
-          <div className="hero-recuperado-icon">
-            <Icon icon="material-symbols:savings-outline-rounded" width="28" />
-          </div>
-          <div className="hero-recuperado-texto">
-            <span className="hero-recuperado-label">Recuperado pela cobrança automática este mês</span>
-            <span className="hero-recuperado-valor">{formatarMoeda(recuperadoValor)}</span>
-            <span className="hero-recuperado-sub">
-              {recuperadoQtd === 0
-                ? 'Nenhuma mensalidade paga após lembrete ainda este mês'
-                : `${recuperadoQtd} ${recuperadoQtd === 1 ? 'mensalidade paga' : 'mensalidades pagas'} depois do lembrete no WhatsApp`}
-            </span>
-          </div>
-        </div>
-        <div className="hero-recuperado-stat">
-          <span className="hero-recuperado-stat-valor">{cobrancasEnviadas}</span>
-          <span className="hero-recuperado-stat-label">
-            {cobrancasEnviadas === 1 ? 'cobrança enviada' : 'cobranças enviadas'} no piloto automático
-          </span>
-        </div>
-      </div>
-      )}
-
-      {/* KPIs financeiros */}
-      <div className="home-cards-grid home-cards-3">
-        {/* 1. MRR */}
-        <div className="home-card card-mrr" onClick={() => navigate('/app/clientes?status=ativo')}>
-          <div className="card-header">
-            <span className="card-label">Receita Mensal Recorrente</span>
-            <div className="card-icon">
-              <Icon icon="material-symbols:trending-up" width="20" />
+      {/* 1. Precisam de você hoje — exclusivo Pro */}
+      <FeatureLocked locked={!isProOrAbove} requiredPlan="Pro" featureName='A fila "Precisam de você hoje"'>
+        <Card padding="none" className="hm-bloco">
+          <div className="hm-bloco__topo">
+            <div>
+              <h2 className="hm-bloco__titulo">Precisam de você hoje</h2>
+              <p className="hm-bloco__sub">Vencidas há {DIAS_PARA_FILA}+ dias e ainda sem pagamento</p>
             </div>
+            {isProOrAbove && totalAtrasados > 0 && <Badge variant="danger" size="md">{totalAtrasados}</Badge>}
           </div>
-          <div className="card-body">
-            <span className="card-value">{formatarMoeda(mrr)}</span>
-            <span className="card-subtitle">{assinaturasAtivas} assinaturas ativas</span>
-          </div>
-        </div>
-
-        {/* 2. Recebimentos do Mês */}
-        <div className="home-card card-recebimentos" onClick={() => navigate('/app/financeiro?status=pago')}>
-          <div className="card-header">
-            <span className="card-label">Recebimentos do Mês</span>
-            <div className="card-icon">
-              <Icon icon="material-symbols:attach-money" width="20" />
-            </div>
-          </div>
-          <div className="card-body">
-            <span className="card-value">{formatarMoeda(recebimentosMes)}</span>
-            <span className="card-subtitle">
-              {deltaRecebimentos === null ? (
-                <span className="card-trend neutro">Sem base do mês passado</span>
-              ) : (
-                <span className={`card-trend ${deltaRecebimentos >= 0 ? 'sobe' : 'desce'}`}>
-                  <Icon icon={deltaRecebimentos >= 0 ? 'mdi:trending-up' : 'mdi:trending-down'} width="15" />
-                  {`${deltaRecebimentos >= 0 ? '+' : ''}${deltaRecebimentos.toFixed(0)}% vs. mês passado`}
-                </span>
-              )}
-            </span>
-          </div>
-        </div>
-
-        {/* 3. Resultado do Mês (lucro = recebido - despesas pagas) */}
-        <div className="home-card card-lucro" onClick={() => navigate('/app/financeiro?aba=despesas')}>
-          <div className="card-header">
-            <span className="card-label">Resultado do Mês</span>
-            <div className="card-icon">
-              <Icon icon="material-symbols:account-balance-wallet-outline" width="20" />
-            </div>
-          </div>
-          <div className="card-body">
-            <span className="card-value" style={{ color: lucroMes > 0 ? '#16a34a' : lucroMes < 0 ? '#f44336' : '#374151' }}>
-              {formatarMoeda(lucroMes)}
-            </span>
-            <span className="card-subtitle">
-              {formatarMoeda(recebimentosMes)} recebido − {formatarMoeda(despesasMes)} despesas
-            </span>
-          </div>
-        </div>
-
-      </div>
-
-      {/* Indicadores de risco/inadimplência — prioridade máxima, logo abaixo dos financeiros */}
-      <div className="home-cards-grid home-cards-3">
-        {/* 1. Valor em Atraso */}
-        <div className="home-card card-atraso" onClick={() => navigate('/app/financeiro?status=atrasado')}>
-          <div className="card-header">
-            <span className="card-label">Valor em Atraso</span>
-            <div className="card-icon">
-              <Icon icon="material-symbols:warning-outline" width="20" />
-            </div>
-          </div>
-          <div className="card-body">
-            <span className="card-value" style={{ color: valorEmAtraso > 0 ? '#f44336' : '#4CAF50' }}>
-              {formatarMoeda(valorEmAtraso)}
-            </span>
-            <span className="card-subtitle">&nbsp;</span>
-          </div>
-        </div>
-
-        {/* 2. Taxa de Inadimplência */}
-        <div className="home-card card-inadimplencia" onClick={() => navigate('/app/financeiro?status=atrasado')}>
-          <div className="card-header">
-            <span className="card-label">Taxa de Inadimplência</span>
-            <div className="card-icon">
-              <Icon icon="material-symbols:percent" width="20" />
-            </div>
-          </div>
-          <div className="card-body">
-            <span className="card-value" style={{ color: taxaInadimplencia >= 15 ? '#f44336' : taxaInadimplencia > 0 ? '#FF9800' : '#4CAF50' }}>
-              {taxaInadimplencia.toFixed(1).replace('.', ',')}%
-            </span>
-            <span className="card-subtitle">
-              {qtdInadimplentes === 1 ? '1 mensalidade vencida em aberto' : `${qtdInadimplentes} mensalidades vencidas em aberto`}
-            </span>
-          </div>
-        </div>
-
-        {/* 3. Alunos em Risco de Evasão */}
-        <div className="home-card card-radar" onClick={() => navigate('/app/clientes?aba=radar')}>
-          <div className="card-header">
-            <span className="card-label">Alunos em Risco de Evasão</span>
-            <div className="card-icon">
-              <Icon icon="material-symbols:radar" width="20" />
-            </div>
-          </div>
-          <div className="card-body">
-            <span className="card-value" style={{ color: alunosEmRisco > 0 ? '#f44336' : '#4CAF50' }}>
-              {alunosEmRisco}
-            </span>
-            <span className="card-subtitle">
-              {alunosEmRisco === 1 ? 'aluno com risco alto/crítico' : 'alunos com risco alto/crítico'}
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* Vendas da Loja (Mensalli Vendas): só com a loja no ar */}
-      {lojaAtiva && (
-        <div className="home-cards-grid" style={{ gridTemplateColumns: '1fr' }}>
-          <LojaResumoCard userId={userId} />
-        </div>
-      )}
-
-      {/* Agenda de hoje + Aniversariantes da semana */}
-      <div className="home-two-columns home-acao-vitoria">
-        {/* Sua agenda de hoje */}
-        <div className="home-section home-painel">
-          <div className="section-header">
-            <Icon icon="fluent:calendar-20-regular" width="22" />
-            <div className="section-header-texto">
-              <h2>Sua agenda de hoje</h2>
-              <span className="section-header-sub">{aulasHoje} {aulasHoje === 1 ? 'aula na grade' : 'aulas na grade'}</span>
-            </div>
-          </div>
-          {aulasHojeLista.length === 0 ? (
-            <div className="empty-state compact">
-              <Icon icon="material-symbols:free-cancellation-rounded" width="22" />
-              <p>Nenhuma aula na grade de hoje.</p>
-            </div>
+          {acoesHoje.length === 0 ? (
+            <p className="hm-vazio">
+              <Icon icon="mdi:check-circle-outline" width="18" />
+              Ninguém vencido há mais de {DIAS_PARA_FILA} dias. Tudo em dia!
+            </p>
           ) : (
-            <div className="agenda-hoje-lista">
-              {aulasHojeLista.map((a, idx) => (
-                <div key={a.id} className={`agenda-hoje-item ${idx === idxProximaAula ? 'proxima' : ''}`}>
-                  <span
-                    className="agenda-hoje-hora"
-                    style={a.cor ? { borderColor: a.cor, color: a.cor } : undefined}
-                  >
-                    {a.horario || '--:--'}
-                  </span>
-                  <div className="agenda-hoje-info">
-                    <span className="agenda-hoje-titulo">
-                      {a.individual && <Icon icon="material-symbols:person-outline" width="14" />}
-                      {a.titulo}
-                    </span>
-                    {a.meta && <span className="agenda-hoje-prof">{a.meta}</span>}
+            <div>
+              {acoesHoje.map((a) => (
+                <div key={a.id} className="hm-linha">
+                  <div className="hm-linha__info">
+                    <span className="hm-linha__nome">{a.nome}</span>
+                    <span className="hm-linha__sub">{a.dias} {a.dias === 1 ? 'dia' : 'dias'} em atraso · {formatarMoeda(a.valor)}</span>
                   </div>
-                  {idx === idxProximaAula && <span className="agenda-hoje-badge">Próxima</span>}
+                  <Button variant="whatsapp" size="sm" icon="ic:baseline-whatsapp" onClick={() => setItemCobranca(a)}>
+                    Cobrar
+                  </Button>
+                  <Button variant="ghost" size="sm" icon="mdi:close" iconOnly
+                    aria-label={`Tirar ${a.nome} da lista (não quero cobrar)`} title="Tirar da lista"
+                    onClick={() => dispensarAcao(a)} />
                 </div>
               ))}
             </div>
           )}
-          <button className="painel-footer-link" onClick={() => navigate('/app/horarios')}>
-            Ver agenda completa <Icon icon="mdi:arrow-right" width="15" />
-          </button>
-        </div>
-
-        {/* Aniversariantes da semana */}
-        <div className="home-section home-painel">
-          <div className="section-header">
-            <Icon icon="material-symbols:cake-outline" width="22" />
-            <div className="section-header-texto">
-              <h2>Aniversariantes da semana</h2>
-              <span className="section-header-sub">Próximos 7 dias</span>
+          {/* A fila é curta de propósito; o resto dos atrasados fica no Financeiro */}
+          {totalAtrasados > acoesHoje.length && (
+            <div className="hm-bloco__rodape">
+              <Button variant="ghost" size="sm" iconRight="mdi:arrow-right" onClick={() => navigate('/app/financeiro?status=atrasado')}>
+                Ver todas as {totalAtrasados} em atraso
+              </Button>
             </div>
-            {aniversariantes.length > 0 && <span className="badge-count">{aniversariantes.length}</span>}
+          )}
+        </Card>
+      </FeatureLocked>
+
+      {/* 2. Resumo do mês */}
+      <h2 className="hm-secao">Resumo do mês</h2>
+      <div className="hm-numeros">
+        <StatCard
+          size={isMobile ? 'sm' : 'md'}
+          label="Recebido no mês"
+          value={formatarMoeda(recebimentosMes)}
+          icon="mdi:cash-check"
+          accent="success"
+          delta={deltaRecebimentos === null ? undefined : {
+            value: `${deltaRecebimentos >= 0 ? '+' : ''}${deltaRecebimentos.toFixed(0)}%`,
+            direction: deltaRecebimentos > 0 ? 'up' : deltaRecebimentos < 0 ? 'down' : 'flat',
+            label: 'vs. mês passado'
+          }}
+          hint={mostrarHeroRecuperado && recuperadoValor > 0
+            ? `${formatarMoeda(recuperadoValor)} recuperados pela cobrança automática`
+            : (deltaRecebimentos === null ? 'Sem base do mês passado' : undefined)}
+          onClick={() => navigate('/app/financeiro?status=pago')}
+        />
+        <StatCard
+          size={isMobile ? 'sm' : 'md'}
+          label="Em atraso"
+          value={formatarMoeda(valorEmAtraso)}
+          icon="mdi:alert-outline"
+          accent={valorEmAtraso > 0 ? 'danger' : 'success'}
+          hint={qtdInadimplentes === 0 ? 'Nenhuma vencida' : qtdInadimplentes === 1 ? '1 mensalidade vencida' : `${qtdInadimplentes} mensalidades vencidas`}
+          onClick={() => navigate('/app/financeiro?status=atrasado')}
+        />
+        <StatCard
+          size={isMobile ? 'sm' : 'md'}
+          label="Resultado do mês"
+          value={<span style={{ color: lucroMes > 0 ? 'var(--success-700)' : lucroMes < 0 ? 'var(--danger-700)' : undefined }}>{formatarMoeda(lucroMes)}</span>}
+          icon="mdi:wallet-outline"
+          accent={lucroMes < 0 ? 'danger' : 'primary'}
+          hint={`${formatarMoeda(despesasMes)} em despesas`}
+          onClick={() => navigate('/app/financeiro?aba=despesas')}
+        />
+        <StatCard
+          size={isMobile ? 'sm' : 'md'}
+          label="Receita recorrente"
+          value={formatarMoeda(mrr)}
+          icon="mdi:trending-up"
+          accent="info"
+          hint={assinaturasAtivas === 1 ? '1 assinatura ativa' : `${assinaturasAtivas} assinaturas ativas`}
+          onClick={() => navigate('/app/clientes?status=ativo')}
+        />
+        <StatCard
+          size={isMobile ? 'sm' : 'md'}
+          label="Risco de evasão"
+          value={alunosEmRisco}
+          icon="mdi:radar"
+          accent={alunosEmRisco > 0 ? 'warning' : 'neutral'}
+          hint={alunosEmRisco === 1 ? 'aluno com risco alto' : 'alunos com risco alto'}
+          onClick={() => navigate('/app/clientes?aba=radar')}
+        />
+      </div>
+
+      {/* Vendas da Loja (Mensalli Vendas): só com a loja no ar */}
+      {lojaAtiva && (
+        <div className="hm-loja">
+          <LojaResumoCard userId={userId} />
+        </div>
+      )}
+
+      {/* 3. Hoje: agenda + aniversariantes */}
+      <div className="hm-duas">
+        <Card padding="none" className="hm-bloco">
+          <div className="hm-bloco__topo">
+            <div>
+              <h2 className="hm-bloco__titulo">Sua agenda de hoje</h2>
+              <p className="hm-bloco__sub">{aulasHoje} {aulasHoje === 1 ? 'aula na grade' : 'aulas na grade'}</p>
+            </div>
+          </div>
+          {aulasHojeLista.length === 0 ? (
+            <p className="hm-vazio">
+              <Icon icon="mdi:calendar-blank-outline" width="18" />
+              Nenhuma aula na grade de hoje.
+            </p>
+          ) : (
+            <div>
+              {aulasHojeLista.map((a, idx) => (
+                <div key={a.id} className="hm-linha">
+                  <span className="hm-hora" style={a.cor ? { color: a.cor, borderColor: a.cor } : undefined}>
+                    {a.horario || '--:--'}
+                  </span>
+                  <div className="hm-linha__info">
+                    <span className="hm-linha__nome">{a.titulo}</span>
+                    {a.meta && <span className="hm-linha__sub">{a.meta}</span>}
+                  </div>
+                  {idx === idxProximaAula && <Badge variant="success" size="sm">Próxima</Badge>}
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="hm-bloco__rodape">
+            <Button variant="ghost" size="sm" iconRight="mdi:arrow-right" onClick={() => navigate('/app/horarios')}>
+              Ver horários
+            </Button>
+          </div>
+        </Card>
+
+        <Card padding="none" className="hm-bloco">
+          <div className="hm-bloco__topo">
+            <div>
+              <h2 className="hm-bloco__titulo">Aniversariantes da semana</h2>
+              <p className="hm-bloco__sub">Próximos 7 dias</p>
+            </div>
+            {aniversariantes.length > 0 && <Badge variant="default" size="md">{aniversariantes.length}</Badge>}
           </div>
           {aniversariantes.length === 0 ? (
-            <div className="empty-state compact">
-              <Icon icon="material-symbols:cake-outline" width="22" />
-              <p>Nenhum aniversariante nos próximos 7 dias.</p>
-            </div>
+            <p className="hm-vazio">
+              <Icon icon="mdi:cake-variant-outline" width="18" />
+              Nenhum aniversariante nos próximos 7 dias.
+            </p>
           ) : (
-            <div className="painel-lista">
+            <div>
               {aniversariantes.map((a) => {
                 const enviado = parabensEnviados.has(a.id);
                 const quando = a.diffDias === 0
-                  ? 'Hoje 🎉'
+                  ? 'Hoje'
                   : a.diffDias === 1
                     ? 'Amanhã'
                     : `${String(a.dia).padStart(2, '0')}/${String(a.mes).padStart(2, '0')}`;
                 return (
-                  <div key={a.id} className="aniversario-item">
-                    <div className="aniversario-icon">
-                      <Icon icon="material-symbols:cake-rounded" width="16" />
+                  <div key={a.id} className="hm-linha">
+                    <div className="hm-linha__info">
+                      <span className="hm-linha__nome">{a.nome}</span>
+                      <span className="hm-linha__sub" style={a.diffDias === 0 ? { color: 'var(--color-brand-fill)', fontWeight: 600 } : undefined}>{quando}</span>
                     </div>
-                    <div className="aniversario-info">
-                      <span className="aniversario-nome">{a.nome}</span>
-                      <span className={`aniversario-data ${a.diffDias === 0 ? 'hoje' : ''}`}>{quando}</span>
-                    </div>
-                    <button
-                      className={`aniversario-btn ${enviado ? 'enviado' : ''}`}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      icon={enviado ? 'mdi:check' : 'ic:baseline-whatsapp'}
                       onClick={() => enviarParabens(a)}
                       disabled={enviado || !a.telefone}
                       title={!a.telefone ? 'Sem telefone cadastrado' : 'Enviar parabéns pelo WhatsApp'}
                     >
-                      {enviado ? (
-                        <><Icon icon="mdi:check" width="15" /> Enviado</>
-                      ) : (
-                        <><Icon icon="ic:baseline-whatsapp" width="15" /> Parabenizar</>
-                      )}
-                    </button>
+                      {enviado ? 'Enviado' : 'Parabenizar'}
+                    </Button>
                   </div>
                 );
               })}
             </div>
           )}
-        </div>
+        </Card>
       </div>
 
-      {/* Fila de ação + Feed de vitórias */}
-      <div className="home-two-columns home-acao-vitoria">
-        {/* Precisam de você hoje — exclusivo Pro */}
-        <FeatureLocked locked={!isProOrAbove} requiredPlan="Pro" featureName='A fila "Precisam de você hoje"'>
-          <div className="home-section home-painel">
-            <div className="section-header">
-              <Icon icon="material-symbols:notification-important-outline-rounded" width="22" />
-              <div className="section-header-texto">
-                <h2>Precisam de você hoje</h2>
-                <span className="section-header-sub">Vencidas há {DIAS_PARA_FILA}+ dias e ainda sem pagamento</span>
-              </div>
-              {isProOrAbove && totalAtrasados > 0 && <span className="badge-count">{totalAtrasados}</span>}
-            </div>
-            {acoesHoje.length === 0 ? (
-              <div className="empty-state compact">
-                <Icon icon="material-symbols:check-circle-outline-rounded" width="22" />
-                <p>Ninguém vencido há mais de {DIAS_PARA_FILA} dias. Tudo em dia! 🎉</p>
-              </div>
-            ) : (
-              <div className="painel-lista">
-                {acoesHoje.map((a) => (
-                  <div key={a.id} className="acao-item" onClick={() => setItemCobranca(a)}>
-                    <div className="acao-info">
-                      <span className="acao-nome">{a.nome}</span>
-                      <span className="acao-detalhe">{a.dias} {a.dias === 1 ? 'dia' : 'dias'} em atraso · {formatarMoeda(a.valor)}</span>
-                    </div>
-                    <div className="acao-acoes">
-                      <button className="acao-btn" onClick={(e) => { e.stopPropagation(); setItemCobranca(a); }}>
-                        <Icon icon="ic:baseline-whatsapp" width="16" /> Cobrar
-                      </button>
-                      <button
-                        className="acao-dispensar"
-                        title="Tirar da lista (não quero cobrar)"
-                        onClick={(e) => { e.stopPropagation(); dispensarAcao(a); }}
-                      >
-                        <Icon icon="mdi:close" width="16" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {/* A fila é curta de propósito; o resto dos atrasados fica no Financeiro */}
-            {totalAtrasados > acoesHoje.length && (
-              <button
-                className="painel-footer-link"
-                onClick={() => navigate('/app/financeiro?status=atrasado')}
-              >
-                Mostrando {acoesHoje.length} de {totalAtrasados} · Ver todas
-                <Icon icon="mdi:arrow-right" width="14" />
-              </button>
-            )}
+      {/* 4. Últimos pagamentos */}
+      <Card padding="none" className="hm-bloco">
+        <div className="hm-bloco__topo">
+          <div>
+            <h2 className="hm-bloco__titulo">Últimos pagamentos</h2>
           </div>
-        </FeatureLocked>
-
-        {/* Últimos pagamentos */}
-        <div className="home-section home-painel">
-          <div className="section-header">
-            <Icon icon="material-symbols:celebration-outline-rounded" width="22" />
-            <h2>Últimos pagamentos</h2>
-          </div>
-          {ultimosPagamentos.length === 0 ? (
-            <div className="empty-state compact">
-              <Icon icon="material-symbols:hourglass-empty-rounded" width="22" />
-              <p>Nenhum pagamento recebido este mês ainda.</p>
-            </div>
-          ) : (
-            <div className="painel-lista">
-              {ultimosPagamentos.map((p) => (
-                <div key={p.id} className="vitoria-item">
-                  <div className="vitoria-icon">
-                    <Icon icon="material-symbols:check-rounded" width="16" />
-                  </div>
-                  <div className="vitoria-info">
-                    <span className="vitoria-nome">{p.nome}</span>
-                    <span className="vitoria-data">{formatarDiaMes(p.data)}</span>
-                  </div>
-                  <span className="vitoria-valor">+{formatarMoeda(p.valor)}</span>
+        </div>
+        {ultimosPagamentos.length === 0 ? (
+          <p className="hm-vazio">
+            <Icon icon="mdi:timer-sand" width="18" />
+            Nenhum pagamento recebido este mês ainda.
+          </p>
+        ) : (
+          <div>
+            {ultimosPagamentos.map((p) => (
+              <div key={p.id} className="hm-linha">
+                <div className="hm-linha__info">
+                  <span className="hm-linha__nome">{p.nome}</span>
+                  <span className="hm-linha__sub">{formatarDiaMes(p.data)}</span>
                 </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Tendência de recebimentos - últimos 6 meses */}
-      <div className="home-section">
-        <div className="section-header">
-          <Icon icon="material-symbols:show-chart-rounded" width="22" />
-          <h2>Recebimentos dos últimos 6 meses</h2>
-        </div>
-        <div className="home-grafico-recharts" style={{ minHeight: 280 }}>
-          <ResponsiveContainer width="100%" height={260}>
-            <AreaChart data={tendencia} margin={{ top: 10, right: 16, left: 0, bottom: 0 }}>
-              <defs>
-                <linearGradient id="gradRecebido" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#8867A1" stopOpacity={0.35} />
-                  <stop offset="100%" stopColor="#8867A1" stopOpacity={0.02} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" vertical={false} />
-              <XAxis dataKey="mes" tickLine={false} axisLine={false} tick={{ fontSize: 12, fill: '#9ca3af' }} />
-              <YAxis tickFormatter={formatarMoedaCurta} tickLine={false} axisLine={false} tick={{ fontSize: 11, fill: '#9ca3af' }} width={56} />
-              <Tooltip
-                formatter={(v) => [formatarMoeda(v), 'Recebido']}
-                labelStyle={{ color: '#374151', fontWeight: 600 }}
-                contentStyle={{ borderRadius: 8, border: '1px solid #e5e7eb', fontSize: 13 }}
-              />
-              <Area type="monotone" dataKey="valor" stroke="#8867A1" strokeWidth={2.5} fill="url(#gradRecebido)" />
-            </AreaChart>
-          </ResponsiveContainer>
-        </div>
-      </div>
+                <span className="hm-valor-pago">+{formatarMoeda(p.valor)}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
 
       {itemCobranca && (
         <ModalCobranca
