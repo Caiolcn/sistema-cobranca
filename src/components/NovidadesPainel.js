@@ -67,6 +67,14 @@ import './NovidadesPainel.css'
    semana em que for publicado. Aqui é changelog recente, não arquivo. */
 const MAX_NOVIDADES = 4
 
+/* A barra da Home só aparece quando há novidade que a pessoa AINDA NÃO ABRIU
+   e que saiu há no máximo DIAS_NA_BARRA dias (decidido em 30/11/2026).
+   Os números mostraram por quê: com novidade saindo toda semana, 19 a 38
+   contas abriam por semana; depois que parou de sair (16/10), a barra virou
+   enfeite parado e caiu para 3 a 6 contas/semana. Sem novidade nova, a Home
+   fica limpa. O pop-up automático da leva continua igual. */
+const DIAS_NA_BARRA = 30
+
 // Sólido em vez de pastel: a 11px em caixa alta, o pastel some ao lado do
 // título em negrito. Todos passam de 5:1 de contraste (AA).
 const CORES_TAG = {
@@ -212,7 +220,10 @@ export default function NovidadesPainel({ segurarAnuncio = false } = {}) {
     // terceiro segmento. Uma janela deslizante (`slice(indice, indice + N)`)
     // daria um total diferente a cada item clicado — 4 segmentos no primeiro,
     // 1 no último — e a posição deixaria de bater com a bolinha de origem.
-    setModalLista(novidades.slice(0, MAX_NOVIDADES))
+    const limite = Date.now() - DIAS_NA_BARRA * 24 * 60 * 60 * 1000
+    setModalLista(novidades
+      .filter((n) => !n.visto && new Date(n.publicado_em).getTime() >= limite)
+      .slice(0, MAX_NOVIDADES))
     setSlide(novidadeIndice)
     setSlidesVistos(new Set([novidadeIndice]))
     // Abertura manual: a pessoa foi atrás. Não conta como "dispensou o aviso" —
@@ -243,26 +254,34 @@ export default function NovidadesPainel({ segurarAnuncio = false } = {}) {
   // Home carregar antes da busca terminar, pra barra não entrar empurrando o
   // card-herói pra baixo depois que a pessoa já está lendo a tela.
   if (!carregado) return <div className="nov-barra nov-barra-esqueleto" aria-hidden="true" />
-  if (novidades.length === 0) return null
 
   // A barra navega só dentro do que ela consegue mostrar. As setas iam até o
   // fim da lista enquanto os dots paravam no teto: com 16 novidades ativas, a
   // partir do primeiro item fora do teto nenhuma bolinha ficava acesa e a barra
   // lia como quebrada.
-  const naBarra = novidades.slice(0, MAX_NOVIDADES)
-  const atual = naBarra[indice] || naBarra[0]
+  const limite = Date.now() - DIAS_NA_BARRA * 24 * 60 * 60 * 1000
+  const naBarra = novidades
+    .filter((n) => !n.visto && new Date(n.publicado_em).getTime() >= limite)
+    .slice(0, MAX_NOVIDADES)
+  // Ao abrir uma novidade ela sai da barra; a posição volta pra dentro da lista
+  const indiceBarra = Math.max(0, Math.min(indice, naBarra.length - 1))
+  const atual = naBarra[indiceBarra]
   const noModal = modalLista?.[slide]
+
+  // Nada novo pra esta pessoa e nenhum modal aberto: não ocupa a Home.
+  if (!atual && !noModal) return null
 
   return (
     <>
-      {/* ---------- barra permanente ---------- */}
+      {/* ---------- barra (só com novidade não vista e recente) ---------- */}
+      {atual && (
       <div className="nov-barra">
         <div className="nov-barra-marca">
           <Icon icon="mdi:star-four-points-outline" width="18" />
           <span>Atualizações</span>
         </div>
 
-        <button type="button" className="nov-barra-conteudo" onClick={() => abrirDetalhe(indice)}>
+        <button type="button" className="nov-barra-conteudo" onClick={() => abrirDetalhe(indiceBarra)}>
           <span className="nov-barra-linha">
             <TagNovidade tag={atual.tag} />
             {!atual.visto && <span className="nov-barra-novo">novo pra você</span>}
@@ -277,7 +296,7 @@ export default function NovidadesPainel({ segurarAnuncio = false } = {}) {
               {atual.cta_label || 'Ver'}
             </Button>
           )}
-          <Button variant="secondary" size="sm" onClick={() => abrirDetalhe(indice)}>
+          <Button variant="secondary" size="sm" onClick={() => abrirDetalhe(indiceBarra)}>
             Ver detalhes
           </Button>
         </div>
@@ -287,8 +306,8 @@ export default function NovidadesPainel({ segurarAnuncio = false } = {}) {
             type="button"
             className="nov-nav-seta"
             aria-label="Atualização anterior"
-            disabled={indice === 0}
-            onClick={() => setIndice((i) => Math.max(0, i - 1))}
+            disabled={indiceBarra === 0}
+            onClick={() => setIndice(Math.max(0, indiceBarra - 1))}
           >
             <Chevron direcao="esquerda" />
           </button>
@@ -299,7 +318,7 @@ export default function NovidadesPainel({ segurarAnuncio = false } = {}) {
                 key={n.id}
                 type="button"
                 aria-label={`Atualização ${i + 1}: ${n.titulo}`}
-                className={`nov-dot ${i === indice ? 'ativo' : ''} ${!n.visto ? 'novo' : ''}`}
+                className={`nov-dot ${i === indiceBarra ? 'ativo' : ''} ${!n.visto ? 'novo' : ''}`}
                 onClick={() => setIndice(i)}
               />
             ))}
@@ -309,13 +328,14 @@ export default function NovidadesPainel({ segurarAnuncio = false } = {}) {
             type="button"
             className="nov-nav-seta"
             aria-label="Próxima atualização"
-            disabled={indice >= naBarra.length - 1}
-            onClick={() => setIndice((i) => Math.min(naBarra.length - 1, i + 1))}
+            disabled={indiceBarra >= naBarra.length - 1}
+            onClick={() => setIndice(Math.min(naBarra.length - 1, indiceBarra + 1))}
           >
             <Chevron direcao="direita" />
           </button>
         </div>
       </div>
+      )}
 
       {/* ---------- modal de detalhe ---------- */}
       <Modal
