@@ -54,8 +54,12 @@ serve(async (req) => {
       turmas = (data || []).map((a: any) => ({ id: a.id, dia: DIAS[a.dia_semana], horario: String(a.horario || '').slice(0, 5), descricao: a.descricao, modalidade: a.modalidades?.nome || null }))
     }
 
+    // Portal e contrato do aluno só voltam para quem comprou como aluno novo ou pelo
+    // link do próprio portal; nos demais casos esses links vão só pelo WhatsApp do cadastro.
+    const podeVerAluno = pedido.vinculo_aluno === 'token' || pedido.vinculo_aluno === 'novo'
+
     let contrato: { token: string; status: string } | null = null
-    if (pedido.contrato_enviado_id) {
+    if (podeVerAluno && pedido.contrato_enviado_id) {
       const { data } = await supabase.from('contratos_enviados').select('link_token, status').eq('id', pedido.contrato_enviado_id).maybeSingle()
       if (data) contrato = { token: data.link_token, status: data.status }
     }
@@ -63,7 +67,7 @@ serve(async (req) => {
     const pub = empresa ? empresaPublica(empresa) : null
     return json({
       pedido: pedidoPublico(pedido, {
-        portal_token: ['pago', 'turma_pendente', 'aguardando_retirada', 'concluido', 'retirado'].includes(pedido.status) ? (devedor?.portal_token || null) : null,
+        portal_token: podeVerAluno && ['pago', 'turma_pendente', 'aguardando_retirada', 'concluido', 'retirado'].includes(pedido.status) ? (devedor?.portal_token || null) : null,
         turmas,
         contrato,
         produto: produto ? {

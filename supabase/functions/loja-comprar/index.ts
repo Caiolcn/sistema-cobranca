@@ -25,8 +25,6 @@ const LIMITE_TELEFONE_HORA = 5
 const LIMITE_IP_HORA = 10
 const VALOR_MINIMO_ASAAS = 5
 
-const normalizarNome = (s: string) => String(s || '').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
-
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
   if (req.method !== 'POST') return erro('metodo', 'Método não permitido', 405)
@@ -141,26 +139,18 @@ serve(async (req) => {
       return erro('rate_limit', 'Muitas tentativas agora. Tente de novo em alguns minutos.', 429)
     }
 
-    // 5. Aluno: por token do portal (link pré-preenchido) ou por telefone + nome
+    // 5. Aluno: pelo token do portal (link pré-preenchido) ou cadastro novo.
+    // `vinculo` fica gravado no pedido; loja-pedido-status só devolve portal e contrato
+    // para 'token' e 'novo' (pedido antigo, sem marca, não devolve).
     let devedor: any = null
+    let vinculo: 'token' | 'novo' = 'novo'
     if (body.aluno_token) {
       const { data } = await supabase.from('devedores').select('*').eq('portal_token', String(body.aluno_token)).eq('user_id', empresa.id).or('lixo.is.null,lixo.eq.false').maybeSingle()
       devedor = data
+      if (devedor) vinculo = 'token'
     }
-    if (!devedor) {
-      const { data: existentes } = await supabase
-        .from('devedores')
-        .select('id, nome, telefone, responsavel_telefone, cpf, portal_token, experimental, assinatura_ativa, plano_id, data_inicio_assinatura, comunicacoes_ativas, bloquear_mensagens, responsavel_nome')
-        .eq('user_id', empresa.id)
-        .or('lixo.is.null,lixo.eq.false')
-      const nomeNorm = normalizarNome(nome)
-      const primeiro = nomeNorm.split(' ')[0]
-      const candidatos = (existentes || []).filter((d: any) =>
-        soDigitos(d.telefone) === telefonePrincipal || soDigitos(d.responsavel_telefone) === telefonePrincipal)
-      devedor = candidatos.find((d: any) => normalizarNome(d.nome) === nomeNorm)
-        || candidatos.find((d: any) => normalizarNome(d.nome).split(' ')[0] === primeiro)
-        || null
-    }
+    // Sem o token do portal, a compra nunca se liga a um aluno que já existe.
+    // Aluno da casa que compra pela vitrine vira cadastro novo; o gestor junta as fichas.
 
     if (!devedor) {
       const { data: novo, error: insertError } = await supabase
@@ -190,12 +180,12 @@ serve(async (req) => {
       }
       devedor = novo
     } else {
-      // Completa o que estiver vazio na ficha existente (nunca sobrescreve)
+      // Aluno que veio pelo próprio portal: completa o que estiver vazio na ficha
+      // (nunca sobrescreve).
       const patch: Record<string, unknown> = {}
       if (!devedor.cpf) patch.cpf = cpfPagador
       if (email && !devedor.email) patch.email = email
       if (menor && respNome && !devedor.responsavel_nome) { patch.responsavel_nome = respNome; patch.responsavel_telefone = respTelefone }
-      if (!devedor.portal_token) patch.portal_token = novoToken()
       if (Object.keys(patch).length) {
         await supabase.from('devedores').update(patch).eq('id', devedor.id)
         devedor = { ...devedor, ...patch }
@@ -227,6 +217,7 @@ serve(async (req) => {
         variacao, respostas: Object.keys(respostas).length ? respostas : null,
         valor, metodo, reservou_estoque: reservou,
         origem_link: texto(body.origem_link, 20), ip_hash: ipHash,
+        vinculo_aluno: vinculo,
       })
       .select('*')
       .single()
