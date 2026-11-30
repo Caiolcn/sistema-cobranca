@@ -38,13 +38,11 @@ export default function PaginaContrato() {
 
   useEffect(() => {
     async function carregar() {
+      // Leitura pelo servidor: devolve só este contrato, e só para quem tem o link.
       const { data, error } = await supabase
-        .from('contratos_enviados')
-        .select('*')
-        .eq('link_token', token)
-        .maybeSingle()
+        .rpc('contrato_por_token', { p_token: token })
 
-      if (error || !data) {
+      if (error || !data || data.erro) {
         setErro('Contrato não encontrado ou link inválido.')
       } else {
         setContrato(data)
@@ -66,27 +64,31 @@ export default function PaginaContrato() {
     setAssinando(true)
     try {
       const userAgent = navigator.userAgent?.slice(0, 500) || ''
-      const { error } = await supabase
-        .from('contratos_enviados')
-        .update({
-          status: 'assinado',
-          assinatura_nome: nome.trim(),
-          assinatura_fonte: fonteSelecionada,
-          aceitou_termos: true,
-          user_agent_assinatura: userAgent,
-          assinado_em: new Date().toISOString()
-        })
-        .eq('link_token', token)
-        .eq('status', 'enviado')
+      // Assinatura pelo servidor: grava só os campos de assinatura, com data e IP de lá.
+      const { data, error } = await supabase.rpc('assinar_contrato', {
+        p_token: token,
+        p_nome: nome.trim(),
+        p_fonte: fonteSelecionada,
+        p_user_agent: userAgent
+      })
 
       if (error) throw error
+      if (data?.erro) {
+        const mensagens = {
+          ja_assinado: 'Este contrato já foi assinado.',
+          nome_invalido: 'Digite seu nome completo pra assinar.',
+          fonte_invalida: 'Escolha uma das fontes de assinatura.',
+          nao_encontrado: 'Contrato não encontrado ou link inválido.'
+        }
+        throw new Error(mensagens[data.erro] || 'tente novamente.')
+      }
 
       setContrato(prev => ({
         ...prev,
         status: 'assinado',
-        assinatura_nome: nome.trim(),
-        assinatura_fonte: fonteSelecionada,
-        assinado_em: new Date().toISOString()
+        assinatura_nome: data.assinatura_nome,
+        assinatura_fonte: data.assinatura_fonte,
+        assinado_em: data.assinado_em
       }))
     } catch (err) {
       alert('Erro ao assinar: ' + (err.message || 'tente novamente.'))
