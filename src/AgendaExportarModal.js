@@ -6,6 +6,9 @@ import { exportarPresencas, exportarPresencasPDF } from './utils/exportUtils'
 import { isoDate, addDias } from './agendaUtils'
 import Select from './design-system/components/Select'
 import Button from './design-system/components/Button'
+import Modal from './design-system/components/Modal'
+import Tabs from './design-system/components/Tabs'
+import './AgendaPartes.css'
 import AgendaDatePicker from './AgendaDatePicker'
 
 // ==========================================
@@ -117,131 +120,81 @@ export default function AgendaExportarModal({ userId, colaboradores = [], client
   }
 
   return (
-    <div onClick={e => { if (e.target === e.currentTarget) onClose() }}
-      style={{
-        position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-        backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 10000,
-        display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px'
-      }}>
-      <div style={{ backgroundColor: 'white', borderRadius: '12px', padding: '24px', width: '100%', maxWidth: '460px', maxHeight: '90vh', overflowY: 'auto' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-          <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '600' }}>Exportar presenças</h3>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '4px' }}>
-            <Icon icon="mdi:close" width="20" style={{ color: '#999' }} />
-          </button>
-        </div>
-        <p style={{ margin: '0 0 18px', fontSize: '13px', color: '#888' }}>
-          Filtre por período, professor e/ou aluno e baixe em CSV ou PDF.
-        </p>
-
+    <Modal
+      isOpen
+      onClose={onClose}
+      title="Exportar presenças"
+      subtitle="Filtre por período, professor ou aluno e baixe em planilha ou PDF."
+      size="md"
+      closeOnBackdrop={!exportando}
+    >
+      <Modal.Body>
         {/* Período */}
         <div style={{ marginBottom: '16px' }}>
-          <label style={labelStyle}>Período</label>
-          <div style={{ display: 'grid', gridTemplateColumns: `repeat(${PRESETS.length}, 1fr)`, gap: '6px', marginBottom: '8px' }}>
-            {PRESETS.map(p => {
-              const sel = preset === p.v
-              return (
-                <button key={p.v} onClick={() => setPreset(p.v)}
-                  style={{
-                    padding: '8px 0', borderRadius: '8px', fontSize: '12px', fontWeight: '500',
-                    fontFamily: 'var(--font-sans)',
-                    border: sel ? '2px solid #344848' : '1px solid var(--neutral-300, #CBD5E1)',
-                    backgroundColor: sel ? '#f0f4f4' : 'var(--color-bg-surface, #fff)',
-                    color: sel ? '#344848' : 'var(--color-text-muted, #64748B)', cursor: 'pointer'
-                  }}>
-                  {p.label}
-                </button>
-              )
-            })}
+          <span className="ds-input-label agd-rotulo" id="agd-exp-periodo">Período</span>
+          <div className="agd-chips" role="group" aria-labelledby="agd-exp-periodo" style={{ marginBottom: '8px' }}>
+            {PRESETS.map(p => (
+              <button key={p.v} type="button" className="agd-chip" aria-pressed={preset === p.v} onClick={() => setPreset(p.v)}>
+                {p.label}
+              </button>
+            ))}
           </div>
           {preset !== 'tudo' && (
             <div style={{ display: 'flex', gap: '8px' }}>
-              <DateField
-                label="De"
-                value={dataIni}
-                onChange={(v) => { setPreset('custom'); setDataIni(v) }}
-              />
-              <DateField
-                label="Até"
-                value={dataFim}
-                onChange={(v) => { setPreset('custom'); setDataFim(v) }}
-              />
+              <DateField label="De" value={dataIni} onChange={(v) => { setPreset('custom'); setDataIni(v) }} />
+              <DateField label="Até" value={dataFim} onChange={(v) => { setPreset('custom'); setDataFim(v) }} />
             </div>
           )}
         </div>
 
-        {/* Professor */}
         <div style={{ marginBottom: '16px' }}>
           <Select
             label="Professor"
-            options={colaboradores.map(c => ({
-              value: c.id,
-              label: `${c.nome}${!c.ativo ? ' (inativo)' : ''}`
-            }))}
+            options={colaboradores.map(c => ({ value: c.id, label: `${c.nome}${!c.ativo ? ' (inativo)' : ''}` }))}
             value={colaboradorId}
             onChange={(v) => setColaboradorId(v)}
-            searchable
-            clearable
-            portal
+            searchable clearable portal
             placeholder="Todos"
             searchPlaceholder="Buscar professor…"
             emptyMessage="Nenhum professor encontrado"
           />
         </div>
 
-        {/* Aluno */}
         <div style={{ marginBottom: '16px' }}>
           <Select
             label="Aluno"
             options={clientes.map(c => ({ value: c.id, label: c.nome }))}
             value={devedorId}
             onChange={(v) => setDevedorId(v)}
-            searchable
-            clearable
-            portal
+            searchable clearable portal
             placeholder="Todos"
             searchPlaceholder="Buscar aluno…"
             emptyMessage="Nenhum aluno encontrado"
           />
         </div>
 
-        {/* Formato */}
-        <div style={{ marginBottom: '20px' }}>
-          <Select
-            label="Formato"
-            options={[
-              { value: 'csv', label: 'CSV (planilha)' },
-              { value: 'pdf', label: 'PDF (documento)' }
-            ]}
+        <div>
+          <span className="ds-input-label agd-rotulo">Formato</span>
+          <Tabs
+            variant="segmented"
+            fullWidth
             value={formato}
             onChange={(v) => setFormato(v || 'csv')}
-            portal
+            items={[
+              { value: 'csv', label: 'Planilha (CSV)', icon: 'mdi:file-excel-outline' },
+              { value: 'pdf', label: 'PDF', icon: 'mdi:file-pdf-box' }
+            ]}
           />
         </div>
-
-        {/* Botões */}
-        <div style={{ display: 'flex', gap: '8px' }}>
-          <Button variant="outline" onClick={onClose} disabled={exportando} style={{ flex: 1 }}>
-            Cancelar
-          </Button>
-          <Button
-            variant="primary"
-            icon={formato === 'pdf' ? 'mdi:file-pdf-box' : 'mdi:file-excel-outline'}
-            onClick={handleExport}
-            loading={exportando}
-            style={{ flex: 2 }}
-          >
-            Exportar
-          </Button>
-        </div>
-      </div>
-    </div>
+      </Modal.Body>
+      <Modal.Footer>
+        <Button variant="outline" onClick={onClose} disabled={exportando} style={{ flex: 1 }}>Cancelar</Button>
+        <Button variant="primary" icon="fluent:arrow-download-24-regular" onClick={handleExport} loading={exportando} style={{ flex: 2 }}>
+          Exportar
+        </Button>
+      </Modal.Footer>
+    </Modal>
   )
-}
-
-const labelStyle = {
-  display: 'block', fontSize: '13px', fontWeight: '600', color: 'var(--color-text-primary, #0f172a)', marginBottom: '8px',
-  fontFamily: 'var(--font-sans)'
 }
 
 // Trigger usa as MESMAS classes do Select DS pra garantir visual idêntico

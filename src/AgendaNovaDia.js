@@ -3,6 +3,9 @@ import { useNavigate } from 'react-router-dom'
 import { supabase } from './supabaseClient'
 import { Icon } from '@iconify/react'
 import { SkeletonList } from './components/Skeleton'
+import EmptyState from './design-system/components/EmptyState'
+import Badge from './design-system/components/Badge'
+import Avatar from './design-system/components/Avatar'
 import ConfirmModal from './ConfirmModal'
 import useWindowSize from './hooks/useWindowSize'
 import { useUser } from './contexts/UserContext'
@@ -11,11 +14,11 @@ import AgendaMudarHorarioModal from './AgendaMudarHorarioModal'
 import {
   DIAS_CURTO, DIAS_LONGO, MESES,
   isoDate, parseISO, addDias, inicioSemana, presKey, montarRoster,
-  corDaAula, iniciaisDe
+  corDaAula
 } from './agendaUtils'
 import { cancelarAgendamento, marcarPresencaRapida } from './agendaActions'
-import { StatCard, AcoesAula, LinhaAluno, FilaEspera, badge } from './AgendaPartes'
-import { AvatarStack } from './AgendaNovaPartes'
+import { MenuTurma, LinhaAluno, FilaEspera } from './AgendaPartes'
+import Button from './design-system/components/Button'
 
 // ==========================================
 // AgendaNovaDia — fork de AgendaDia para a Agenda Nova.
@@ -28,7 +31,7 @@ const COR = '#344848'
 export default function AgendaNovaDia({
   enviarNotifPresenca, dataSel, setDataSel,
   aulas, fixos, creditos, onCredito, versao,
-  filtroAlunoId,
+  filtroAlunoIds,
   onEditarAula, onToggleAtivoAula, onExcluirAula, onAddFixo, onRemoverFixo,
   onRemoverAluno, onRecarregarBase
 }) {
@@ -99,19 +102,19 @@ export default function AgendaNovaDia({
       .sort((a, b) => (a.horario || '').localeCompare(b.horario || ''))
       .map(aula => ({ aula, roster: montarRoster(aula.id, dataSel, fixos, agendamentos, ausencias) }))
       .filter(({ roster }) => {
-        if (!filtroAlunoId) return true
-        return roster.some(r => r.devedorId === filtroAlunoId)
+        if (!filtroAlunoIds) return true
+        return roster.some(r => filtroAlunoIds.has(r.devedorId))
       })
-  }, [aulas, fixos, agendamentos, ausencias, diaSemana, dataSel, filtroAlunoId])
+  }, [aulas, fixos, agendamentos, ausencias, diaSemana, dataSel, filtroAlunoIds])
 
   const aulasAlunoDia = useMemo(() => {
     return aulas
       .filter(a => !!a.devedor_id && a.dia_semana === diaSemana)
       // esconde aula individual cujo aluno foi pra lixeira (devedor null/lixo=true)
       .filter(a => a.devedores && !a.devedores.lixo)
-      .filter(a => !filtroAlunoId || a.devedor_id === filtroAlunoId)
+      .filter(a => !filtroAlunoIds || filtroAlunoIds.has(a.devedor_id))
       .sort((a, b) => (a.horario || '').localeCompare(b.horario || ''))
-  }, [aulas, diaSemana, filtroAlunoId])
+  }, [aulas, diaSemana, filtroAlunoIds])
 
   const resumo = useMemo(() => {
     let alunos = 0, marcadas = 0
@@ -227,15 +230,18 @@ export default function AgendaNovaDia({
       {loadingDia ? (
         <SkeletonList count={3} />
       ) : totalNoDia === 0 ? (
-        <div style={{ textAlign: 'center', padding: '48px 20px', color: '#999' }}>
-          <Icon icon="mdi:calendar-blank-outline" width="44" style={{ color: '#ddd' }} />
-          <p style={{ fontSize: '14px', fontWeight: '500', color: '#666', margin: '10px 0 2px' }}>
-            Nenhuma aula nesta {DIAS_LONGO[diaSemana].toLowerCase()}
-          </p>
-          <p style={{ fontSize: '13px', margin: 0 }}>
-            {aulas.length === 0 ? 'Clique em "+ Nova" para começar.' : 'Navegue para outro dia na faixa acima.'}
-          </p>
-        </div>
+        <EmptyState
+          variant={aulas.length === 0 ? 'first-use' : 'no-results'}
+          icon="mdi:calendar-blank-outline"
+          title={filtroAlunoIds
+            ? `Nenhum horário com esse aluno ${[0, 6].includes(diaSemana) ? 'neste' : 'nesta'} ${DIAS_LONGO[diaSemana].toLowerCase()}`
+            : `Nenhuma aula ${[0, 6].includes(diaSemana) ? 'neste' : 'nesta'} ${DIAS_LONGO[diaSemana].toLowerCase()}`}
+          description={filtroAlunoIds
+            ? 'Confira o nome ou use as setas para ver outro dia.'
+            : aulas.length === 0
+              ? 'Toque em Adicionar para criar a primeira turma ou aula.'
+              : 'Use as setas lá em cima para ver outro dia.'}
+        />
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
           {/* Cards de aluno individual */}
@@ -254,131 +260,55 @@ export default function AgendaNovaDia({
 
           {/* Cards de turma */}
           {aulasTurmaDia.map(({ aula, roster }) => {
-            const marcadas = roster.filter(r => presencas[presKey(aula.id, r.devedorId)]).length
             const fila = listaEspera.filter(f => f.aula_id === aula.id)
             const cor = corDaAula(aula.descricao)
-            // Status da turma define o acento da pill à direita
-            const cfgTurma = isFuturo
-              ? { label: 'Em breve', bg: '#ede9fe', txt: '#6b21a8', icon: 'mdi:calendar-clock-outline' }
-              : roster.length === 0
-                ? { label: 'Sem alunos', bg: '#f1f5f9', txt: '#64748b', icon: 'mdi:account-off-outline' }
-                : marcadas === roster.length
-                  ? { label: 'Tudo marcado', bg: '#dcfce7', txt: '#15803d', icon: 'mdi:check-circle' }
-                  : { label: `${marcadas}/${roster.length}`, bg: '#fef3c7', txt: '#92400e', icon: 'mdi:clock-outline' }
+
             return (
-              <div key={aula.id} style={{
-                backgroundColor: '#fff',
-                border: '1px solid #eef0f3',
-                borderLeft: `4px solid ${cor.border}`,
-                borderRadius: '14px',
-                overflow: 'hidden',
-                opacity: aula.ativo ? 1 : 0.55,
-                transition: 'box-shadow 0.18s ease'
-              }}
-              onMouseEnter={e => { e.currentTarget.style.boxShadow = '0 6px 16px rgba(15,23,42,0.06)' }}
-              onMouseLeave={e => { e.currentTarget.style.boxShadow = 'none' }}>
-                {/* Header */}
-                <div style={{
-                  display: 'flex', alignItems: 'center', gap: '12px',
-                  padding: '12px 14px'
-                }}>
-                  {/* Avatar/ícone da turma */}
-                  <div style={{
-                    width: '48px', height: '48px', borderRadius: '12px', flexShrink: 0,
-                    background: `linear-gradient(135deg, ${cor.bg}, ${cor.border}33)`,
-                    color: cor.text,
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    boxShadow: 'inset 0 0 0 1px rgba(15,23,42,0.04)'
-                  }}>
-                    <Icon icon="mdi:account-multiple" width="22" />
+              <div key={aula.id} className={`agd-turma${aula.ativo ? '' : ' agd-turma--pausada'}`}>
+                <div className="agd-turma__topo">
+                  {/* Horário em destaque, na cor da turma */}
+                  <div className="agd-turma__hora" style={{ backgroundColor: cor.bg, color: cor.text }}>
+                    {aula.horario?.substring(0, 5)}
                   </div>
 
-                  {/* Info */}
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{
-                      fontSize: '15px', fontWeight: '700', color: '#0f172a',
-                      display: 'flex', alignItems: 'center', gap: '8px',
-                      whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis'
-                    }}>
-                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                        {aula.horario?.substring(0, 5)}{aula.descricao ? ` · ${aula.descricao}` : ''}
+                  <div className="agd-turma__info">
+                    <div className="agd-turma__nome">{aula.descricao || 'Turma'}</div>
+                    <div className="agd-turma__meta">
+                      <span className="agd-turma__meta-item">
+                        <Icon icon="mdi:account-multiple-outline" width="14" />
+                        {roster.length}/{aula.capacidade} vagas
                       </span>
-                      {aula.modalidades?.nome && (
-                        <span style={{
-                          flexShrink: 0,
-                          display: 'inline-flex', alignItems: 'center', gap: '4px',
-                          padding: '1px 8px', borderRadius: '999px', fontSize: '11px', fontWeight: 700,
-                          color: aula.modalidades.cor, backgroundColor: aula.modalidades.cor + '1a'
-                        }}>
-                          <span style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: aula.modalidades.cor }} />
-                          {aula.modalidades.nome}
-                        </span>
-                      )}
-                    </div>
-                    <div style={{
-                      fontSize: '12px', color: '#64748b', marginTop: '2px',
-                      display: 'flex', alignItems: 'center', gap: '6px',
-                      whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis'
-                    }}>
+                      {isFuturo && <span className="agd-turma__meta-item">Em breve</span>}
                       {aula.colaboradores?.nome && (
-                        <>
-                          <span style={{
-                            height: '17px', padding: '0 6px',
-                            borderRadius: '8px', backgroundColor: '#344848', color: '#fff',
-                            fontSize: '9px', fontWeight: '700',
-                            lineHeight: '17px',
-                            display: 'inline-block', flexShrink: 0
-                          }}>{iniciaisDe(aula.colaboradores.nome)}</span>
-                          <span style={{ color: '#475569', fontWeight: '600', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                            Prof. {aula.colaboradores.nome.split(' ')[0]}
-                          </span>
-                          <span style={{ color: '#cbd5e1' }}>·</span>
-                        </>
+                        <span className="agd-turma__meta-item">Prof. {aula.colaboradores.nome.split(' ')[0]}</span>
                       )}
-                      <Icon icon="mdi:account-multiple-outline" width="13" style={{ flexShrink: 0 }} />
-                      <span style={{ fontWeight: '600' }}>{roster.length}/{aula.capacidade}</span>
-                      {fila.length > 0 && (
-                        <>
-                          <span style={{ color: '#cbd5e1' }}>·</span>
-                          <span style={{ color: '#b45309', fontWeight: '600' }}>{fila.length} na fila</span>
-                        </>
+                      {aula.modalidades?.nome && (
+                        <Badge size="xs" dot customColor={aula.modalidades.cor + '1a'} customTextColor={aula.modalidades.cor}>
+                          {aula.modalidades.nome}
+                        </Badge>
                       )}
+                      {fila.length > 0 && <Badge size="xs" variant="warning">{fila.length} na fila</Badge>}
+                      {!aula.ativo && <Badge size="xs" variant="default">Pausada</Badge>}
                     </div>
                   </div>
 
-                  {/* Status pill */}
-                  <div style={{
-                    flexShrink: 0,
-                    display: 'inline-flex', alignItems: 'center', gap: '5px',
-                    padding: '5px 10px', borderRadius: '999px',
-                    backgroundColor: cfgTurma.bg, color: cfgTurma.txt,
-                    fontSize: '11px', fontWeight: '700'
-                  }}>
-                    <Icon icon={cfgTurma.icon} width="13" />
-                    {cfgTurma.label}
-                  </div>
-                </div>
-
-                {/* Avatares + ações (estilo footer secundário) */}
-                <div style={{
-                  display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                  padding: '0 14px 10px 14px', gap: '8px'
-                }}>
-                  <AvatarStack roster={roster} max={6} capacidade={aula.capacidade} size={22} />
-                  <AcoesAula aula={aula}
-                    onAdd={() => onAddFixo(aula, dataSel)}
+                  {/* ⋮ no canto: mesma coluna dos ⋮ dos alunos */}
+                  <MenuTurma aula={aula}
                     onToggle={() => onToggleAtivoAula(aula)}
                     onEdit={() => onEditarAula(aula)}
                     onDelete={() => onExcluirAula(aula)} />
                 </div>
 
+                <div className="agd-turma__acoes">
+                  <Button variant="outline" icon="mdi:account-plus-outline" fullWidth onClick={() => onAddFixo(aula, dataSel)}>
+                    Adicionar aluno à turma
+                  </Button>
+                </div>
+
                 {/* Roster expandido (lista de alunos) */}
                 {roster.length === 0 ? (
-                  <div style={{
-                    padding: '12px 16px', fontSize: '12px', color: '#94a3b8',
-                    borderTop: '1px solid #f1f5f9'
-                  }}>Nenhum aluno nesta turma.</div>
-                ) : <div style={{ borderTop: '1px solid #f1f5f9' }}>{roster.map(r => {
+                  <div className="agd-turma__vazia">Nenhum aluno nesta turma.</div>
+                ) : <div>{roster.map(r => {
                   const pres = presencas[presKey(aula.id, r.devedorId)]
                   const fixoObj = r.tipo === 'fixo' ? fixos.find(f => f.aula_id === aula.id && f.devedor_id === r.devedorId) : null
                   const agObj = r.tipo === 'agendado' ? agendamentos.find(a => a.aula_id === aula.id && a.devedor_id === r.devedorId) : null
@@ -483,97 +413,33 @@ export default function AgendaNovaDia({
 //   • Hover: leve elevação por sombra
 function CardAluno({ aula, pres, isFuturo, onClick }) {
   const nome = aula.devedores?.nome || 'Aluno'
-  const foto = aula.devedores?.foto_url
-  const inicial = nome.charAt(0).toUpperCase()
-
   const status = pres
     ? (pres.presente ? 'presente' : 'falta')
     : (isFuturo ? 'futuro' : 'pendente')
-
-  const cfgStatus = {
-    presente: { accent: '#16a34a', pillBg: '#dcfce7', pillTxt: '#15803d', label: 'Presente', icon: 'mdi:check-circle' },
-    falta:    { accent: '#ef4444', pillBg: '#fee2e2', pillTxt: '#b91c1c', label: 'Falta',    icon: 'mdi:close-circle' },
-    pendente: { accent: '#f59e0b', pillBg: '#fef3c7', pillTxt: '#92400e', label: 'Pendente', icon: 'mdi:clock-outline' },
-    futuro:   { accent: '#8b5cf6', pillBg: '#ede9fe', pillTxt: '#6b21a8', label: 'Em breve', icon: 'mdi:calendar-clock-outline' }
+  const selo = {
+    presente: { variant: 'success', texto: 'Presente', icon: 'mdi:check-circle' },
+    falta:    { variant: 'danger',  texto: 'Falta',    icon: 'mdi:close-circle' },
+    pendente: { variant: 'warning', texto: 'Pendente', icon: 'mdi:clock-outline' },
+    futuro:   { variant: 'info',    texto: 'Em breve', icon: 'mdi:calendar-clock-outline' }
   }[status]
 
   return (
-    <div onClick={onClick}
-      style={{
-        backgroundColor: '#fff',
-        border: '1px solid #eef0f3',
-        borderLeft: `4px solid ${cfgStatus.accent}`,
-        borderRadius: '14px',
-        padding: '12px 14px',
-        cursor: 'pointer',
-        display: 'flex', alignItems: 'center', gap: '12px',
-        opacity: aula.ativo ? 1 : 0.55,
-        transition: 'box-shadow 0.18s ease, transform 0.18s ease'
-      }}
-      onMouseEnter={e => {
-        e.currentTarget.style.boxShadow = '0 6px 16px rgba(15,23,42,0.08)'
-        e.currentTarget.style.transform = 'translateY(-1px)'
-      }}
-      onMouseLeave={e => {
-        e.currentTarget.style.boxShadow = 'none'
-        e.currentTarget.style.transform = 'translateY(0)'
-      }}>
-
-      {/* Avatar */}
-      <div style={{
-        width: '48px', height: '48px', borderRadius: '50%', flexShrink: 0,
-        overflow: 'hidden',
-        background: foto ? '#eef2ff' : `linear-gradient(135deg, ${cfgStatus.accent}22, ${cfgStatus.accent}55)`,
-        color: cfgStatus.accent,
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-        fontSize: '18px', fontWeight: '700',
-        boxShadow: 'inset 0 0 0 1px rgba(15,23,42,0.04)'
-      }}>
-        {foto
-          ? <img src={foto} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-              onError={e => { e.target.style.display = 'none'; e.target.parentElement.textContent = inicial }} />
-          : inicial}
-      </div>
-
-      {/* Info */}
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{
-          fontSize: '15px', fontWeight: '700', color: '#0f172a',
-          whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis'
-        }}>
-          {nome}
-        </div>
-        <div style={{
-          fontSize: '12px', color: '#64748b', marginTop: '2px',
-          whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
-          display: 'flex', alignItems: 'center', gap: '6px'
-        }}>
-          <Icon icon="mdi:clock-outline" width="13" style={{ flexShrink: 0 }} />
-          <span style={{ fontWeight: '600', color: '#475569' }}>
+    <button type="button" onClick={onClick}
+      className={`agd-individual${aula.ativo ? '' : ' agd-individual--pausada'}`}
+      aria-label={`${nome}, ${aula.horario?.substring(0, 5)}. ${selo.texto}. Abrir presença`}>
+      <Avatar name={nome} src={aula.devedores?.foto_url || undefined} size="md" />
+      <div className="agd-turma__info">
+        <div className="agd-turma__nome">{nome}</div>
+        <div className="agd-turma__meta">
+          <span className="agd-turma__meta-item">
+            <Icon icon="mdi:clock-outline" width="14" />
             {aula.horario?.substring(0, 5)}
           </span>
-          {aula.descricao && (
-            <>
-              <span style={{ color: '#cbd5e1' }}>·</span>
-              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{aula.descricao}</span>
-            </>
-          )}
+          {aula.descricao && <span className="agd-turma__meta-item">{aula.descricao}</span>}
         </div>
       </div>
-
-      {/* Status pill */}
-      <div style={{
-        flexShrink: 0,
-        display: 'inline-flex', alignItems: 'center', gap: '5px',
-        padding: '5px 10px', borderRadius: '999px',
-        backgroundColor: cfgStatus.pillBg, color: cfgStatus.pillTxt,
-        fontSize: '11px', fontWeight: '700',
-        textTransform: 'none'
-      }}>
-        <Icon icon={cfgStatus.icon} width="13" />
-        {cfgStatus.label}
-      </div>
-    </div>
+      <Badge variant={selo.variant} icon={selo.icon} size="sm">{selo.texto}</Badge>
+    </button>
   )
 }
 

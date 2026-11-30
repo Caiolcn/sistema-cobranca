@@ -2,9 +2,14 @@ import { useState, useMemo, useEffect } from 'react'
 import { supabase } from './supabaseClient'
 import { Icon } from '@iconify/react'
 import { showToast } from './Toast'
-import { parseISO, DIAS_LONGO, DIAS_CURTO, MESES, corDaAula } from './agendaUtils'
+import { parseISO, DIAS_LONGO, DIAS_CURTO, MESES } from './agendaUtils'
 import Select from './design-system/components/Select'
 import Button from './design-system/components/Button'
+import Modal from './design-system/components/Modal'
+import Tabs from './design-system/components/Tabs'
+import Badge from './design-system/components/Badge'
+import Checkbox from './design-system/components/Checkbox'
+import './AgendaPartes.css'
 
 // ==========================================
 // Modal de adicionar aluno a uma turma
@@ -193,66 +198,37 @@ export default function AgendaFixoModal({
   }
 
   return (
-    <div onClick={e => { if (e.target === e.currentTarget) onClose() }}
-      style={{
-        position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-        backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 10000,
-        display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px'
-      }}>
-      <div style={{
-        backgroundColor: 'white', borderRadius: '12px', padding: '24px',
-        width: '100%', maxWidth: '480px', maxHeight: '90vh', overflowY: 'auto'
-      }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-          <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '600' }}>Adicionar aluno</h3>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '4px' }}>
-            <Icon icon="mdi:close" width="20" style={{ color: '#999' }} />
-          </button>
-        </div>
-        <p style={{ margin: '0 0 16px', fontSize: '13px', color: '#888' }}>
-          {tipo === 'fixo'
-            ? 'Escolha o aluno e marque todas as turmas que ele frequenta.'
-            : 'O aluno será adicionado apenas nesta data.'}
-        </p>
-
-        {/* Chip da turma de origem */}
-        <div style={{
-          padding: '10px 14px', backgroundColor: '#f8f9fa', borderRadius: '8px', marginBottom: '16px',
-          fontSize: '13px', color: '#555', display: 'flex', alignItems: 'center', gap: '8px'
-        }}>
-          <Icon icon="mdi:clock-outline" width={14} style={{ color: '#94a3b8' }} />
+    <Modal
+      isOpen
+      onClose={onClose}
+      title="Adicionar aluno à turma"
+      subtitle={tipo === 'fixo'
+        ? 'Escolha o aluno e marque todas as turmas que ele frequenta.'
+        : 'O aluno entra só nesta data.'}
+      size="md"
+      closeOnBackdrop={!salvando}
+    >
+      <Modal.Body>
+        {/* Turma de origem */}
+        <div className="agd-origem">
+          <Icon icon="mdi:clock-outline" width={16} />
           <strong>{aula.horario?.substring(0, 5)}</strong>
           {aula.descricao && <span>· {aula.descricao}</span>}
-          <span style={{ marginLeft: 'auto', color: '#888' }}>
-            {vagasOcupadas}/{aula.capacidade}
-          </span>
+          <span className="agd-origem__vagas">{vagasOcupadas}/{aula.capacidade} vagas</span>
         </div>
 
         {podeAvulso && (
           <div style={{ marginBottom: '16px' }}>
-            <label style={labelStyle}>Frequência</label>
-            <div style={{
-              display: 'flex', gap: '4px', backgroundColor: '#f3f4f6',
-              borderRadius: '10px', padding: '4px'
-            }}>
-              {TIPOS.map(o => (
-                <button key={o.v} onClick={() => setTipo(o.v)}
-                  style={{
-                    flex: 1, padding: '8px 12px', borderRadius: '8px', border: 'none', cursor: 'pointer',
-                    fontSize: '13px', fontWeight: tipo === o.v ? '600' : '500',
-                    backgroundColor: tipo === o.v ? '#fff' : 'transparent',
-                    color: tipo === o.v ? '#1a1a1a' : '#666',
-                    boxShadow: tipo === o.v ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
-                    display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px'
-                  }}>
-                  <Icon icon={o.icon} width={15} /> {o.label}
-                </button>
-              ))}
-            </div>
+            <span className="ds-input-label agd-rotulo">Frequência</span>
+            <Tabs
+              variant="segmented"
+              fullWidth
+              value={tipo}
+              onChange={setTipo}
+              items={TIPOS.map(o => ({ value: o.v, label: o.label, icon: o.icon }))}
+            />
             {tipo === 'avulso' && (
-              <div style={{ fontSize: '12px', color: '#888', marginTop: '6px' }}>
-                Será adicionado apenas em <strong style={{ color: '#344848' }}>{dataFmt}</strong>.
-              </div>
+              <p className="agd-ajuda">Entra só em <strong>{dataFmt}</strong>.</p>
             )}
           </div>
         )}
@@ -273,169 +249,77 @@ export default function AgendaFixoModal({
           />
         </div>
 
-        {/* Multi-select de turmas (só fixo + aluno escolhido) */}
+        {/* Várias turmas (só fixo + aluno escolhido) */}
         {tipo === 'fixo' && devedorId && (
-          <div style={{ marginBottom: '20px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px', marginBottom: '14px' }}>
+          <div>
+            <div className="agd-turmas-topo">
               <div>
-                <label style={{ ...labelStyle, marginBottom: '2px' }}>Turmas selecionadas</label>
-                <p style={{ margin: 0, fontSize: '12px', color: '#94a3b8' }}>
-                  Expanda os dias para adicionar em mais turmas.
-                </p>
+                <span className="ds-input-label">Turmas</span>
+                <p className="agd-ajuda" style={{ marginTop: 2 }}>Abra os dias para marcar mais turmas.</p>
               </div>
-              <span style={{ fontSize: '12px', color: '#94a3b8', flexShrink: 0, marginTop: '2px' }}>
+              <Badge variant={totalSelecionado ? 'success' : 'default'} size="sm">
                 {totalSelecionado} marcada{totalSelecionado === 1 ? '' : 's'}
-              </span>
+              </Badge>
             </div>
-            <div style={{
-              maxHeight: '260px', overflowY: 'auto',
-              border: '1px solid var(--neutral-200, #e2e8f0)', borderRadius: '10px'
-            }}>
+            <div className="agd-turmas">
               {turmasPorDia.map(grupo => {
                 const expandido = diasExpandidos.has(grupo.dia)
                 const marcadasNoDia = grupo.turmas.filter(t => turmasSelecionadas.has(t.id)).length
                 return (
-                <div key={grupo.dia}>
-                  <button
-                    type="button"
-                    onClick={() => toggleDia(grupo.dia)}
-                    style={{
-                      width: '100%', padding: '8px 14px', backgroundColor: '#f8fafc',
-                      fontSize: '11px', fontWeight: '700', color: '#64748b',
-                      textTransform: 'uppercase', letterSpacing: '0.04em',
-                      borderTop: '1px solid var(--neutral-100, #f1f5f9)',
-                      borderBottom: '1px solid var(--neutral-100, #f1f5f9)',
-                      border: 'none', cursor: 'pointer', textAlign: 'left',
-                      display: 'flex', alignItems: 'center', gap: '8px'
-                    }}>
-                    <Icon
-                      icon={expandido ? 'mdi:chevron-down' : 'mdi:chevron-right'}
-                      width={16}
-                      style={{ color: '#94a3b8', flexShrink: 0 }}
-                    />
-                    <span style={{ flex: 1 }}>{grupo.nome}</span>
-                    {marcadasNoDia > 0 && (
-                      <span style={{
-                        minWidth: '18px', height: '18px', padding: '0 6px',
-                        borderRadius: '9px', backgroundColor: '#16a34a', color: '#fff',
-                        fontSize: '11px', fontWeight: '700',
-                        display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                        textTransform: 'none', letterSpacing: '0'
-                      }}>
-                        {marcadasNoDia}
-                      </span>
-                    )}
-                    <span style={{
-                      fontSize: '10px', color: '#94a3b8', textTransform: 'none',
-                      letterSpacing: '0', fontWeight: '500'
-                    }}>
-                      {grupo.turmas.length} turma{grupo.turmas.length === 1 ? '' : 's'}
-                    </span>
-                  </button>
-                  {expandido && grupo.turmas.map(t => {
-                    const isOrigem = t.id === aula.id
-                    const ocup = ocupacaoDe(t.id)
-                    const lotada = ocup >= t.capacidade
-                    const jaFixo = alunoEhFixoEm(t.id)
-                    const marcada = turmasSelecionadas.has(t.id)
-                    const disabled = jaFixo || (lotada && !marcada)
-                    const corBarra = corDaAula(t.descricao)
-
-                    return (
-                      <div
-                        key={t.id}
-                        onClick={() => { if (!disabled) toggleTurma(t.id) }}
-                        style={{
-                          display: 'flex', alignItems: 'center', gap: '10px',
-                          padding: '10px 14px',
-                          cursor: disabled ? 'not-allowed' : 'pointer',
-                          opacity: disabled ? 0.55 : 1,
-                          borderLeft: `3px solid ${marcada ? corBarra : 'transparent'}`,
-                          backgroundColor: marcada ? '#f0fdf4' : 'transparent',
-                          transition: 'background-color 0.12s'
-                        }}
-                        onMouseEnter={e => { if (!disabled && !marcada) e.currentTarget.style.backgroundColor = '#f8fafc' }}
-                        onMouseLeave={e => { if (!disabled && !marcada) e.currentTarget.style.backgroundColor = 'transparent' }}>
-                        <div style={{
-                          width: '18px', height: '18px', borderRadius: '5px',
-                          border: marcada ? '2px solid #16a34a' : '1.5px solid var(--neutral-300, #cbd5e1)',
-                          backgroundColor: marcada ? '#16a34a' : '#fff',
-                          display: 'flex', alignItems: 'center', justifyContent: 'center',
-                          flexShrink: 0
-                        }}>
-                          {marcada && <Icon icon="mdi:check" width={14} style={{ color: '#fff' }} />}
+                  <div key={grupo.dia}>
+                    <button type="button" className="agd-turmas__dia" aria-expanded={expandido} onClick={() => toggleDia(grupo.dia)}>
+                      <Icon icon={expandido ? 'mdi:chevron-down' : 'mdi:chevron-right'} width={18} />
+                      <span style={{ flex: 1 }}>{grupo.nome}</span>
+                      {marcadasNoDia > 0 && <Badge variant="success" solid size="xs">{marcadasNoDia}</Badge>}
+                      <span className="agd-turmas__qtd">{grupo.turmas.length} turma{grupo.turmas.length === 1 ? '' : 's'}</span>
+                    </button>
+                    {expandido && grupo.turmas.map(t => {
+                      const isOrigem = t.id === aula.id
+                      const ocup = ocupacaoDe(t.id)
+                      const lotada = ocup >= t.capacidade
+                      const jaFixo = alunoEhFixoEm(t.id)
+                      const marcada = turmasSelecionadas.has(t.id)
+                      const disabled = jaFixo || (lotada && !marcada)
+                      return (
+                        <div key={t.id} className={`agd-turmas__item${marcada ? ' agd-turmas__item--marcada' : ''}`}>
+                          <Checkbox
+                            checked={marcada}
+                            disabled={disabled}
+                            onChange={() => { if (!disabled) toggleTurma(t.id) }}
+                            label={`${(t.horario || '').substring(0, 5)}${t.descricao ? ' · ' + t.descricao : ''}`}
+                          />
+                          <span className="agd-turmas__selos">
+                            {isOrigem && <Badge variant="info" size="xs">esta</Badge>}
+                            {jaFixo && <Badge variant="default" size="xs">Já está</Badge>}
+                            {!jaFixo && lotada && !marcada && <Badge variant="warning" size="xs">Lotada</Badge>}
+                            <span className="agd-turmas__qtd">{ocup}/{t.capacidade}</span>
+                          </span>
                         </div>
-                        <div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                          <strong style={{ fontSize: '13px', color: '#0f172a' }}>{(t.horario || '').substring(0, 5)}</strong>
-                          {t.descricao && <span style={{ fontSize: '13px', color: '#475569' }}>{t.descricao}</span>}
-                          {isOrigem && (
-                            <span style={{
-                              fontSize: '10px', padding: '1px 6px', borderRadius: '4px',
-                              backgroundColor: '#dbeafe', color: '#1e40af', fontWeight: '600'
-                            }}>esta</span>
-                          )}
-                        </div>
-                        <span style={{ fontSize: '12px', color: '#64748b', flexShrink: 0 }}>
-                          {ocup}/{t.capacidade}
-                        </span>
-                        {jaFixo && (
-                          <span style={{
-                            fontSize: '10px', padding: '2px 6px', borderRadius: '4px',
-                            backgroundColor: '#f1f5f9', color: '#64748b', fontWeight: '600', flexShrink: 0
-                          }}>Já está</span>
-                        )}
-                        {!jaFixo && lotada && !marcada && (
-                          <span style={{
-                            fontSize: '10px', padding: '2px 6px', borderRadius: '4px',
-                            backgroundColor: '#fef3c7', color: '#92400e', fontWeight: '600', flexShrink: 0
-                          }}>Lotada</span>
-                        )}
-                      </div>
-                    )
-                  })}
-                </div>
+                      )
+                    })}
+                  </div>
                 )
               })}
               {turmasPorDia.length === 0 && (
-                <div style={{ padding: '20px', textAlign: 'center', fontSize: '13px', color: '#94a3b8' }}>
-                  Nenhuma turma cadastrada.
-                </div>
+                <div className="agd-ajuda" style={{ padding: '20px', textAlign: 'center' }}>Nenhuma turma cadastrada.</div>
               )}
             </div>
           </div>
         )}
-
-        <div style={{ display: 'flex', gap: '8px' }}>
-          <Button variant="outline" onClick={onClose} disabled={salvando} style={{ flex: 1 }}>
-            Cancelar
-          </Button>
-          <Button
-            variant="primary"
-            icon="mdi:account-plus"
-            onClick={adicionar}
-            disabled={!podeSalvar}
-            loading={salvando}
-            style={{ flex: 2 }}
-          >
-            {tipo === 'avulso'
-              ? 'Adicionar'
-              : totalSelecionado > 1
-                ? `Adicionar em ${totalSelecionado} turmas`
-                : 'Adicionar'}
-          </Button>
-        </div>
-      </div>
-    </div>
+      </Modal.Body>
+      <Modal.Footer>
+        <Button variant="outline" onClick={onClose} disabled={salvando} style={{ flex: 1 }}>
+          Cancelar
+        </Button>
+        <Button variant="primary" onClick={adicionar} disabled={!podeSalvar} loading={salvando} style={{ flex: 2 }}>
+          {tipo === 'fixo' && totalSelecionado > 1 ? `Adicionar em ${totalSelecionado} turmas` : 'Adicionar'}
+        </Button>
+      </Modal.Footer>
+    </Modal>
   )
 }
 
 function rotuloTurma(t) {
   if (!t) return ''
   return `${DIAS_CURTO[Number(t.dia_semana)]} ${(t.horario || '').substring(0, 5)}`
-}
-
-const labelStyle = {
-  display: 'block', fontSize: '13px', fontWeight: '600',
-  color: 'var(--color-text-primary, #0f172a)', marginBottom: '8px',
-  fontFamily: 'var(--font-sans)'
 }

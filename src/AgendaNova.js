@@ -17,7 +17,7 @@ export default function AgendaNova() {
     }}>
       <div style={{ marginBottom: isMobile ? '16px' : '20px' }}>
         <h2 style={{ margin: 0, fontSize: isMobile ? '16px' : '18px', fontWeight: '600', color: '#344848' }}>
-          Agenda
+          Horários
         </h2>
         <p style={{ margin: '5px 0 0 0', fontSize: isMobile ? '13px' : '14px', color: '#666' }}>
           Aulas, presenças e agendamentos online em uma só tela.

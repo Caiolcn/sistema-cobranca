@@ -14,7 +14,9 @@ import AgendaFixoModal from './AgendaFixoModal'
 import AgendaDatePicker from './AgendaDatePicker'
 import AgendaExportarModal from './AgendaExportarModal'
 import AgendaNovaCriarModal from './AgendaNovaCriarModal'
-import Select from './design-system/components/Select'
+import SearchInput from './design-system/components/SearchInput'
+import Button from './design-system/components/Button'
+import Alert from './design-system/components/Alert'
 
 // ==========================================
 // Agenda NOVA — container experimental (rota /app/agenda-nova).
@@ -31,7 +33,8 @@ export default function AgendaNovaContainer() {
 
   const [dataSel, setDataSel] = useState(() => isoDate(new Date()))
 
-  // Notificação WhatsApp (toggle global)
+  // Aviso de presença no WhatsApp: só LÊ aqui. Liga/desliga em
+  // WhatsApp › Mensagens automáticas › Aulas › Presença e falta.
   const [enviarNotifPresenca, setEnviarNotifPresenca] = useState(false)
   useEffect(() => {
     if (!userId) return
@@ -39,14 +42,6 @@ export default function AgendaNovaContainer() {
       .eq('chave', `${userId}_notif_presenca_whatsapp`).maybeSingle()
       .then(({ data }) => setEnviarNotifPresenca(data?.valor === 'true'))
   }, [userId])
-  const toggleNotif = async (novo) => {
-    setEnviarNotifPresenca(novo)
-    await supabase.from('config').upsert({
-      chave: `${userId}_notif_presenca_whatsapp`,
-      valor: novo ? 'true' : 'false',
-      user_id: userId
-    }, { onConflict: 'chave' })
-  }
 
   // Base
   const [aulas, setAulas] = useState([])
@@ -66,12 +61,9 @@ export default function AgendaNovaContainer() {
   const [confirmExcluirAula, setConfirmExcluirAula] = useState(null)
   const [confirmRemoverFixo, setConfirmRemoverFixo] = useState(null)
 
-  // Filtro de aluno (esconde tudo que não tem o aluno selecionado)
-  const [filtroAlunoId, setFiltroAlunoId] = useState('')
-  const [filtroAberto, setFiltroAberto] = useState(false)
-
-  // Menu kebab de ações secundárias (mobile)
-  const [acoesMobAberto, setAcoesMobAberto] = useState(false)
+  // Busca por aluno (igual a Mensalidades): mostra só os horários que têm
+  // algum aluno com o nome digitado. Substituiu o botão Filtrar + modal.
+  const [buscaAluno, setBuscaAluno] = useState('')
 
   // --- carregar base ---
   const carregarBase = useCallback(async () => {
@@ -257,10 +249,14 @@ export default function AgendaNovaContainer() {
 
   const totalOcupado = useCallback((aulaId) => fixos.filter(f => f.aula_id === aulaId).length, [fixos])
 
-  // Opções pro Select de filtro (memo precisa vir ANTES de qualquer early return)
-  const opcoesAlunos = useMemo(() =>
-    clientes.map(c => ({ value: c.id, label: c.nome }))
-  , [clientes])
+  // Ids dos alunos que batem com a busca (null = sem busca). Ignora acento e
+  // maiúscula. Memo precisa vir ANTES de qualquer early return.
+  const filtroAlunoIds = useMemo(() => {
+    const norm = (t) => (t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
+    const q = norm(buscaAluno)
+    if (!q) return null
+    return new Set(clientes.filter(c => norm(c.nome).includes(q)).map(c => c.id))
+  }, [clientes, buscaAluno])
 
   if (loadingBase) {
     return <div style={{ paddingTop: '12px' }}><SkeletonList count={5} /></div>
@@ -270,7 +266,7 @@ export default function AgendaNovaContainer() {
     enviarNotifPresenca, dataSel, setDataSel,
     aulas: aulasVisiveis, fixos, creditos, onCredito: aplicarCredito,
     versao,
-    filtroAlunoId,
+    filtroAlunoIds,
     onEditarAula: abrirEditarAula,
     onToggleAtivoAula: toggleAtivoAula,
     onExcluirAula: (aula) => setConfirmExcluirAula(aula),
@@ -281,15 +277,12 @@ export default function AgendaNovaContainer() {
     onRecarregarBase: carregarBase
   }
 
-  const alunoFiltrado = filtroAlunoId
-    ? clientes.find(c => c.id === filtroAlunoId)
-    : null
-
   // Label do range de datas baseado no modo (mobile=Dia, desktop=Semana)
   const labelRange = (() => {
     const d = parseISO(dataSel)
     if (isMobile) {
-      return `${d.getDate()} de ${MESES[d.getMonth()].slice(0, 3)}. de ${d.getFullYear()}`
+      const dia = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'][d.getDay()]
+      return `${dia}, ${d.getDate()} de ${MESES[d.getMonth()].slice(0, 3).toLowerCase()}.`
     }
     const ini = parseISO(inicioSemana(dataSel))
     const fim = parseISO(addDias(inicioSemana(dataSel), 6))
@@ -301,285 +294,92 @@ export default function AgendaNovaContainer() {
 
   return (
     <div>
-      {/* Banner quando filtro ativo */}
-      {alunoFiltrado && (
-        <div style={{
-          backgroundColor: '#eef2ff', border: '1px solid #c7d2fe', borderRadius: '8px',
-          padding: '8px 12px', marginBottom: '12px',
-          display: 'flex', alignItems: 'center', gap: '8px',
-          fontSize: '13px', color: '#3730a3'
-        }}>
-          <Icon icon="mdi:filter-variant" width="16" style={{ color: '#4338ca', flexShrink: 0 }} />
-          <span style={{ flex: 1 }}>
-            Mostrando só horários de <strong>{alunoFiltrado.nome}</strong>.
-          </span>
-          <button onClick={() => setFiltroAlunoId('')}
-            style={{
-              background: 'none', border: 'none', cursor: 'pointer',
-              color: '#4338ca', fontSize: '12px', fontWeight: '600',
-              display: 'inline-flex', alignItems: 'center', gap: '4px',
-              padding: '4px 8px', borderRadius: '6px'
-            }}
-            onMouseEnter={e => e.currentTarget.style.backgroundColor = '#e0e7ff'}
-            onMouseLeave={e => e.currentTarget.style.backgroundColor = 'transparent'}>
-            <Icon icon="mdi:close" width="13" /> Limpar
-          </button>
-        </div>
-      )}
-
-      {/* Header: navegação à esquerda + ações à direita (linha única no mobile) */}
-      <div style={{
-        display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-        gap: isMobile ? '6px' : '10px', marginBottom: '14px',
-        flexWrap: isMobile ? 'nowrap' : 'wrap'
-      }}>
-        {/* Navegação de data: ←  Hoje  → */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? '2px' : '4px', flexShrink: 0 }}>
-          <button onClick={() => setDataSel(addDias(dataSel, isMobile ? -1 : -7))}
-            title={isMobile ? 'Dia anterior' : 'Semana anterior'}
-            style={{
-              width: '32px', height: '32px', borderRadius: '8px',
-              border: '1px solid #e5e7eb', backgroundColor: '#fff', color: '#475569',
-              cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center'
-            }}
-            onMouseEnter={e => e.currentTarget.style.backgroundColor = '#f8fafc'}
-            onMouseLeave={e => e.currentTarget.style.backgroundColor = '#fff'}>
-            <Icon icon="mdi:chevron-left" width="18" />
-          </button>
-          <button onClick={() => setDataSel(isoDate(new Date()))}
-            title="Ir pra hoje"
-            style={{
-              height: '32px', padding: '0 14px', borderRadius: '8px',
-              border: '1px solid #e5e7eb', backgroundColor: '#fff', color: '#344848',
-              fontSize: '13px', fontWeight: '600', cursor: 'pointer',
-              display: 'flex', alignItems: 'center'
-            }}
-            onMouseEnter={e => e.currentTarget.style.backgroundColor = '#f8fafc'}
-            onMouseLeave={e => e.currentTarget.style.backgroundColor = '#fff'}>
-            Hoje
-          </button>
-          <button onClick={() => setDataSel(addDias(dataSel, isMobile ? 1 : 7))}
-            title={isMobile ? 'Próximo dia' : 'Próxima semana'}
-            style={{
-              width: '32px', height: '32px', borderRadius: '8px',
-              border: '1px solid #e5e7eb', backgroundColor: '#fff', color: '#475569',
-              cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center'
-            }}
-            onMouseEnter={e => e.currentTarget.style.backgroundColor = '#f8fafc'}
-            onMouseLeave={e => e.currentTarget.style.backgroundColor = '#fff'}>
-            <Icon icon="mdi:chevron-right" width="18" />
-          </button>
-
-          {/* Botão de data: ícone + range. Click abre o calendário via AgendaDatePicker */}
+      {/* Barra de cima
+          Celular: linha 1 = ‹ data ›; linha 2 = busca; linha 3 = Exportar · Adicionar
+          (mesmo trio de Alunos/Financeiro, sem ícones).
+          Computador: tudo numa linha, com texto e ícone. */}
+      <div className="agd-barra">
+        <div className="agd-nav">
+          <Button variant="outline" size="sm" icon="mdi:chevron-left" iconOnly
+            aria-label={isMobile ? 'Dia anterior' : 'Semana anterior'}
+            onClick={() => setDataSel(addDias(dataSel, isMobile ? -1 : -7))} />
           <AgendaDatePicker
             value={dataSel}
             onChange={setDataSel}
-            align={isMobile ? 'left' : 'right'}
-            renderTrigger={({ aberto, abrir }) => (
-              <button onClick={abrir}
-                title={isMobile ? `Data: ${labelRange}` : 'Selecionar data'}
-                style={{
-                  height: '32px', padding: isMobile ? '0 8px' : '0 12px', marginLeft: isMobile ? '2px' : '6px',
-                  borderRadius: '8px',
-                  border: '1px solid transparent',
-                  backgroundColor: aberto ? '#f1f5f9' : 'transparent',
-                  color: '#344848', fontSize: '13px', fontWeight: '500',
-                  cursor: 'pointer',
-                  display: 'flex', alignItems: 'center', gap: isMobile ? '0' : '8px',
-                  transition: 'background-color 0.12s, border-color 0.12s'
-                }}
-                onMouseEnter={e => {
-                  e.currentTarget.style.backgroundColor = '#f1f5f9'
-                  e.currentTarget.style.borderColor = '#e2e8f0'
-                }}
-                onMouseLeave={e => {
-                  e.currentTarget.style.backgroundColor = aberto ? '#f1f5f9' : 'transparent'
-                  e.currentTarget.style.borderColor = aberto ? '#e2e8f0' : 'transparent'
-                }}>
-                <Icon icon="mdi:calendar-blank-outline" width="16" />
-                {!isMobile && labelRange}
+            align="left"
+            renderTrigger={({ abrir }) => (
+              <button type="button" className="agd-data" onClick={abrir} aria-label={`Escolher data. Atual: ${labelRange}`}>
+                <Icon icon="mdi:calendar-blank-outline" width="18" />
+                <span>{labelRange}</span>
               </button>
             )}
           />
-        </div>
-
-        {/* Ações à direita */}
-        <div style={{
-          display: 'flex', alignItems: 'center',
-          gap: isMobile ? '6px' : '10px',
-          flexWrap: isMobile ? 'nowrap' : 'wrap',
-          flexShrink: 0
-        }}>
-        {/* Toggle notificação WhatsApp — escondido no mobile, vai pro kebab */}
-        {!isMobile && (
-          <label style={{
-            display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer',
-            fontSize: '12px', color: enviarNotifPresenca ? '#16a34a' : '#999', fontWeight: '500'
-          }}>
-            <div onClick={() => toggleNotif(!enviarNotifPresenca)}
-              style={{
-                width: '36px', height: '20px', borderRadius: '10px',
-                backgroundColor: enviarNotifPresenca ? '#16a34a' : '#d1d5db',
-                position: 'relative', transition: 'background-color 0.2s', cursor: 'pointer', flexShrink: 0
-              }}>
-              <div style={{
-                width: '16px', height: '16px', borderRadius: '50%', backgroundColor: 'white',
-                position: 'absolute', top: '2px',
-                left: enviarNotifPresenca ? '18px' : '2px',
-                transition: 'left 0.2s', boxShadow: '0 1px 2px rgba(0,0,0,0.2)'
-              }} />
-            </div>
-            <Icon icon="mdi:whatsapp" width={16} style={{ color: enviarNotifPresenca ? '#25D366' : '#999' }} />
-            {enviarNotifPresenca ? 'Notificar aluno' : 'Notificação off'}
-          </label>
-        )}
-
-        {/* Botão Filtrar (popup com Select de aluno) */}
-        <div style={{ position: 'relative' }}>
-          <button onClick={() => setFiltroAberto(v => !v)}
-            title="Filtrar por aluno"
-            style={{
-              padding: isMobile ? '8px 10px' : '9px 11px',
-              backgroundColor: filtroAlunoId ? '#eef2ff' : '#fff',
-              color: filtroAlunoId ? '#4338ca' : '#344848',
-              border: `1px solid ${filtroAlunoId ? '#c7d2fe' : '#d1d5db'}`,
-              borderRadius: '8px',
-              fontSize: '13px', fontWeight: '600', cursor: 'pointer',
-              display: 'flex', alignItems: 'center', position: 'relative'
-            }}>
-            <Icon icon="mdi:filter-variant" width="16" />
-            {filtroAlunoId && (
-              <div style={{
-                position: 'absolute', top: '6px', right: '6px',
-                width: '7px', height: '7px', borderRadius: '50%',
-                backgroundColor: '#4338ca'
-              }} />
-            )}
-          </button>
-          {filtroAberto && (
-            <>
-              <div onClick={() => setFiltroAberto(false)}
-                style={{ position: 'fixed', inset: 0, zIndex: 99 }} />
-              <div style={{
-                position: 'absolute', top: 'calc(100% + 6px)', right: 0,
-                width: '280px', zIndex: 100,
-                backgroundColor: '#fff', borderRadius: '10px',
-                border: '1px solid #e5e7eb', boxShadow: '0 8px 20px rgba(0,0,0,0.12)',
-                padding: '10px'
-              }}>
-                <Select
-                  options={opcoesAlunos}
-                  value={filtroAlunoId}
-                  onChange={(v) => { setFiltroAlunoId(v); if (v) setFiltroAberto(false) }}
-                  searchable
-                  clearable
-                  placeholder="Selecione um aluno…"
-                  searchPlaceholder="Buscar aluno…"
-                  emptyMessage="Nenhum aluno encontrado"
-                />
-              </div>
-            </>
+          <Button variant="outline" size="sm" icon="mdi:chevron-right" iconOnly
+            aria-label={isMobile ? 'Próximo dia' : 'Próxima semana'}
+            onClick={() => setDataSel(addDias(dataSel, isMobile ? 1 : 7))} />
+          {/* No celular o "Hoje" fica só dentro do calendário */}
+          {!isMobile && (
+            <Button variant="ghost" size="sm" onClick={() => setDataSel(isoDate(new Date()))}>
+              Hoje
+            </Button>
           )}
         </div>
 
-        {/* Exportar — só desktop. No mobile vai pro kebab */}
-        {!isMobile && (
-          <button onClick={() => setExportarAberto(true)} title="Exportar presenças"
-            style={{
-              padding: '9px 11px',
-              backgroundColor: '#fff', color: '#344848',
-              border: '1px solid #d1d5db', borderRadius: '8px',
-              fontSize: '13px', fontWeight: '600', cursor: 'pointer',
-              display: 'flex', alignItems: 'center'
-            }}>
-            <Icon icon="fluent:arrow-download-24-regular" width="16" />
-          </button>
-        )}
+        <div className="agd-acoes">
+          <SearchInput
+            className="agd-busca"
+            placeholder="Buscar aluno..."
+            aria-label="Buscar aluno nos horários"
+            value={buscaAluno}
+            onChange={(e) => setBuscaAluno(e.target.value)}
+            style={isMobile ? undefined : { width: '260px' }}
+          />
 
-        {/* Kebab de ações secundárias — só mobile */}
-        {isMobile && (
-          <div style={{ position: 'relative' }}>
-            <button onClick={() => setAcoesMobAberto(v => !v)}
-              title="Mais opções"
-              style={{
-                padding: '8px 10px',
-                backgroundColor: '#fff', color: '#344848',
-                border: '1px solid #d1d5db', borderRadius: '8px',
-                cursor: 'pointer', display: 'flex', alignItems: 'center'
-              }}>
-              <Icon icon="mdi:dots-vertical" width="18" />
-            </button>
-            {acoesMobAberto && (
-              <>
-                <div onClick={() => setAcoesMobAberto(false)}
-                  style={{ position: 'fixed', inset: 0, zIndex: 99 }} />
-                <div style={{
-                  position: 'absolute', top: 'calc(100% + 6px)', right: 0,
-                  minWidth: '220px', zIndex: 100,
-                  backgroundColor: '#fff', borderRadius: '10px',
-                  border: '1px solid #e5e7eb', boxShadow: '0 8px 20px rgba(0,0,0,0.12)',
-                  padding: '4px 0', overflow: 'hidden'
-                }}>
-                  <button onClick={() => { toggleNotif(!enviarNotifPresenca); setAcoesMobAberto(false) }}
-                    style={{
-                      display: 'flex', alignItems: 'center', gap: '10px',
-                      width: '100%', padding: '10px 14px',
-                      background: 'none', border: 'none', cursor: 'pointer',
-                      fontSize: '13px', fontWeight: '500', color: '#344848', textAlign: 'left'
-                    }}>
-                    <Icon icon="mdi:whatsapp" width="16"
-                      style={{ color: enviarNotifPresenca ? '#25D366' : '#999' }} />
-                    <span style={{ flex: 1 }}>Notificar aluno</span>
-                    <span style={{
-                      fontSize: '11px', fontWeight: '700',
-                      color: enviarNotifPresenca ? '#16a34a' : '#999'
-                    }}>
-                      {enviarNotifPresenca ? 'On' : 'Off'}
-                    </span>
-                  </button>
-                  <button onClick={() => { setExportarAberto(true); setAcoesMobAberto(false) }}
-                    style={{
-                      display: 'flex', alignItems: 'center', gap: '10px',
-                      width: '100%', padding: '10px 14px',
-                      background: 'none', border: 'none', cursor: 'pointer',
-                      fontSize: '13px', fontWeight: '500', color: '#344848', textAlign: 'left'
-                    }}>
-                    <Icon icon="fluent:arrow-download-24-regular" width="16" />
-                    Exportar presenças
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
-        )}
+          <Button variant="outline" icon={isMobile ? undefined : 'fluent:arrow-download-24-regular'} onClick={() => setExportarAberto(true)} className="agd-btn">
+            Exportar
+          </Button>
 
-        <button onClick={() => setCriarAberto(true)}
-          style={{
-            padding: isMobile ? '8px 14px' : '9px 18px',
-            backgroundColor: '#333', color: 'white', border: 'none', borderRadius: '8px',
-            fontSize: '13px', fontWeight: '600', cursor: 'pointer',
-            display: 'flex', alignItems: 'center', gap: '6px'
-          }}>
-          <Icon icon="mdi:plus" width="16" /> {!isMobile && 'Adicionar'}
-        </button>
+          <Button variant="primary" icon={isMobile ? undefined : 'mdi:plus'} onClick={() => setCriarAberto(true)} className="agd-btn">
+            Adicionar
+          </Button>
         </div>
       </div>
 
       {/* Alerta créditos baixos */}
       {lowCredit.length > 0 && (
-        <div style={{
-          backgroundColor: '#fffbeb', border: '1px solid #fde68a', borderRadius: '8px',
-          padding: '10px 14px', marginBottom: '14px',
-          display: 'flex', alignItems: 'center', gap: '8px'
-        }}>
-          <Icon icon="mdi:alert" width="18" style={{ color: '#d97706', flexShrink: 0 }} />
-          <span style={{ fontSize: '13px', color: '#92400e' }}>
-            {lowCredit.length} aluno{lowCredit.length > 1 ? 's' : ''} com poucas aulas restantes:{' '}
-            <strong>{lowCredit.slice(0, 3).map(c => `${(c.nome || '').split(' ')[0]} (${c.aulas_restantes})`).join(', ')}</strong>
-            {lowCredit.length > 3 && ` +${lowCredit.length - 3}`}
-          </span>
-        </div>
+        <Alert variant="warning" style={{ marginBottom: '12px' }}>
+          {lowCredit.length} aluno{lowCredit.length > 1 ? 's' : ''} com poucas aulas restantes:{' '}
+          <strong>{lowCredit.slice(0, 3).map(c => `${(c.nome || '').split(' ')[0]} (${c.aulas_restantes})`).join(', ')}</strong>
+          {lowCredit.length > 3 && ` +${lowCredit.length - 3}`}
+        </Alert>
       )}
+
+
+      <style>{`
+        .agd-barra { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+        .agd-nav { display: flex; align-items: center; gap: 4px; min-width: 0; }
+        .agd-acoes { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .agd-data {
+          display: inline-flex; align-items: center; gap: 8px;
+          height: 36px; padding: 0 10px; margin: 0 2px;
+          border: 1px solid transparent; border-radius: var(--radius-md);
+          background: transparent; color: var(--color-text-primary);
+          font-family: inherit; font-size: var(--text-sm); font-weight: var(--weight-semibold);
+          cursor: pointer; white-space: nowrap;
+        }
+        .agd-data:hover { background: var(--color-bg-muted); border-color: var(--color-border-subtle); }
+        .agd-data:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+        @media (max-width: 640px) {
+          .agd-barra { flex-direction: column; align-items: stretch; gap: 8px; }
+          .agd-nav { justify-content: space-between; }
+          .agd-nav > div { flex: 1; min-width: 0; display: flex; justify-content: center; text-align: center; }
+          .agd-data { height: 40px; }
+          /* grade de 3 colunas iguais: com flex o padding dos botões entra
+             fora da conta e os botões ficavam de tamanhos diferentes */
+          .agd-acoes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+          .agd-acoes .agd-busca { grid-column: 1 / -1; }
+        }
+      `}</style>
 
       {/* Visão única responsiva: mobile=Dia, desktop=Semana */}
       {isMobile ? <AgendaNovaDia {...subProps} /> : <AgendaNovaSemana {...subProps} />}
