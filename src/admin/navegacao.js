@@ -9,6 +9,12 @@
 
 export const GRUPOS_ADMIN = [
   {
+    grupo: 'Planejamento',
+    itens: [
+      { slug: 'planejamento', label: 'Planejamento', descricao: 'Meta do ano, projetos e conteúdo', icon: 'mdi:flag-checkered' },
+    ],
+  },
+  {
     grupo: 'Negócio',
     itens: [
       { slug: 'visao-geral', label: 'Visão Geral', descricao: 'Como está o Mensalli hoje', icon: 'mdi:view-dashboard-outline' },
@@ -22,26 +28,14 @@ export const GRUPOS_ADMIN = [
   {
     grupo: 'Aquisição',
     itens: [
-      { slug: 'meta-attribution', label: 'Meta Ads Attribution', descricao: 'Lead → Conta → WhatsApp → Pagante', icon: 'mdi:facebook' },
-      { slug: 'google-metrics', label: 'Google Ads Performance', descricao: 'Conversões por landing page', icon: 'mdi:google' },
-      { slug: 'outbound', label: 'Outbound Prospecting', descricao: 'Gestão de leads e acompanhamento', icon: 'mdi:phone-outgoing' },
       { slug: 'leads', label: 'Leads', icon: 'mdi:account-multiple-plus-outline' },
-      { slug: 'organico', label: 'Orgânico', descricao: 'Calendário e métricas do Instagram', icon: 'mdi:instagram' },
-      { slug: 'prospeccao', label: 'Prospecção', icon: 'mdi:map-search-outline' },
     ],
   },
   {
     grupo: 'Operação',
     itens: [
       { slug: 'mensagens', label: 'Central de mensagens', icon: 'mdi:message-alert-outline' },
-      { slug: 'whatsapp-saude', label: 'Saúde do WhatsApp', icon: 'mdi:heart-pulse' },
       { slug: 'whatsapp-master', label: 'WhatsApp Master', icon: 'mdi:whatsapp' },
-      { slug: 'cron', label: 'Cron', icon: 'mdi:clock-outline' },
-    ],
-  },
-  {
-    grupo: 'Produto',
-    itens: [
       { slug: 'atualizacoes', label: 'Atualizações', icon: 'mdi:bullhorn-outline' },
     ],
   },
@@ -53,7 +47,20 @@ export const GRUPOS_ADMIN = [
   },
 ]
 
-export const ITENS_ADMIN = GRUPOS_ADMIN.flatMap(g => g.itens)
+// Telas que saíram do menu em 30/11/26 (sem uso ou sem funcionar). As rotas
+// continuam de pé — o endereço direto abre, e a Central de mensagens ainda
+// aponta para a Saúde do WhatsApp. Para apagar de vez: tirar daqui, a rota no
+// App.js e o arquivo da tela.
+export const ITENS_FORA_DO_MENU = [
+  { slug: 'meta-attribution', label: 'Meta Ads Attribution', descricao: 'Lead → Conta → WhatsApp → Pagante', icon: 'mdi:facebook' },
+  { slug: 'google-metrics', label: 'Google Ads Performance', descricao: 'Conversões por landing page', icon: 'mdi:google' },
+  { slug: 'outbound', label: 'Outbound Prospecting', descricao: 'Gestão de leads e acompanhamento', icon: 'mdi:phone-outgoing' },
+  { slug: 'prospeccao', label: 'Prospecção', icon: 'mdi:map-search-outline' },
+  { slug: 'whatsapp-saude', label: 'Saúde do WhatsApp', icon: 'mdi:heart-pulse' },
+  { slug: 'cron', label: 'Cron', icon: 'mdi:clock-outline' },
+]
+
+export const ITENS_ADMIN = [...GRUPOS_ADMIN.flatMap(g => g.itens), ...ITENS_FORA_DO_MENU]
 
 // Slug da primeira parte do caminho (/admin/contas?x=1 -> 'contas')
 export function slugDoCaminho(pathname) {
