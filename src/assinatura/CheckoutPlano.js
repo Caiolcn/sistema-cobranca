@@ -3,6 +3,8 @@ import { Icon } from '@iconify/react'
 import Modal from '../design-system/components/Modal'
 import Button from '../design-system/components/Button'
 import { mercadoPagoService } from '../services/mercadoPagoService'
+import { asaasMensalliService, STATUS_PAGO_ASAAS } from '../services/asaasMensalliService'
+import Input from '../design-system/components/Input'
 import { supabase } from '../supabaseClient'
 import { trackInitiateCheckout } from '../utils/metaPixel'
 import { planoPorId, nomeDoPlano, formatarBRL } from '../planosMensalli'
@@ -29,6 +31,11 @@ import PrecosIndisponiveis from './PrecosIndisponiveis'
                    decide o valor cobrado é o servidor, e o Pix mostra o que
                    ele cobrou.
      erroPrecos / onTentarDeNovo — a cotação falhou: mostra o erro e o botão.
+     gateway     — 'asaas' | 'mercadopago' | null (carregando). Com o Asaas
+                   ligado para a conta, Pix e cartão saem pelo Asaas do
+                   Mensalli (assinatura-asaas-pagar); senão, Mercado Pago.
+     temDocumento — a conta já tem CPF/CNPJ válido. Sem ele, no Asaas, a caixa
+                   pede o documento (é gravado na conta e não é pedido de novo).
      motivo      — 'renovacao' | 'upgrade' | 'downgrade' | 'assinatura'
      onClose     — fecha o modal
      onPago      — chamado quando o Pix é confirmado (recarrega a conta)
@@ -44,8 +51,11 @@ const TITULO_POR_MOTIVO = {
   assinatura: 'Assinar o Mensalli'
 }
 
+const soDigitos = (v) => String(v || '').replace(/\D/g, '')
+
 export default function CheckoutPlano({
   plano, valor = null, erroPrecos = null, onTentarDeNovo, motivo = 'assinatura', onClose, onPago,
+  gateway = 'mercadopago', temDocumento = true,
 }) {
   const [loading, setLoading] = useState(false)
   const [metodo, setMetodo] = useState(null)
@@ -54,6 +64,11 @@ export default function CheckoutPlano({
   const [confirmado, setConfirmado] = useState(false)
   const [erro, setErro] = useState(null)
   const pollingRef = useRef(null)
+  const ehAsaas = gateway === 'asaas'
+  const [pedirDocumento, setPedirDocumento] = useState(ehAsaas && !temDocumento)
+  const [documento, setDocumento] = useState('')
+  const docDigitos = soDigitos(documento)
+  const documentoOk = !pedirDocumento || docDigitos.length === 11 || docDigitos.length === 14
 
   const info = planoPorId(plano)
   // O deep link abre o modal antes de a conta responder: aqui `plano` ainda é
@@ -62,6 +77,8 @@ export default function CheckoutPlano({
   const resolvendoPlano = !plano
   // Sem o valor da conta vindo do banco, não mostra preço nem deixa pagar.
   const semValor = valor == null
+  // Ainda não sabemos por onde a conta paga (Asaas ou MP): não deixa pagar.
+  const semGateway = gateway == null
 
   // Polling do Pix: confere o pagamento ESPECÍFICO, não `plano_pago`.
   // Numa renovação a flag já está true antes de pagar — olhar pra ela daria
@@ -71,13 +88,19 @@ export default function CheckoutPlano({
 
     pollingRef.current = setInterval(async () => {
       try {
-        const { data: pagamento } = await supabase
-          .from('pagamentos_mercadopago')
-          .select('status')
-          .eq('payment_id', String(pixData.payment_id))
-          .maybeSingle()
+        let pago = false
+        if (ehAsaas) {
+          pago = STATUS_PAGO_ASAAS.includes(await asaasMensalliService.statusDoPagamento(pixData.payment_id))
+        } else {
+          const { data: pagamento } = await supabase
+            .from('pagamentos_mercadopago')
+            .select('status')
+            .eq('payment_id', String(pixData.payment_id))
+            .maybeSingle()
+          pago = pagamento?.status === 'approved'
+        }
 
-        if (pagamento?.status === 'approved') {
+        if (pago) {
           clearInterval(pollingRef.current)
           setConfirmado(true)
           // Purchase NÃO sai daqui: quem dispara é o trigger do banco quando
@@ -98,41 +121,62 @@ export default function CheckoutPlano({
       if (pollingRef.current) clearInterval(pollingRef.current)
       clearTimeout(timeout)
     }
-  }, [pixData, confirmado, onPago])
+  }, [pixData, confirmado, onPago, ehAsaas])
 
   const pagarComPix = useCallback(async () => {
     setMetodo('pix')
     setErro(null)
     setLoading(true)
     try {
-      const data = await mercadoPagoService.criarPagamentoPix(plano)
+      const data = ehAsaas
+        ? await asaasMensalliService.pagar({ forma: 'pix', plano, cpf_cnpj: pedirDocumento ? docDigitos : undefined })
+        : await mercadoPagoService.criarPagamentoPix(plano)
       setPixData(data)
+      setPedirDocumento(false)
       trackInitiateCheckout(data?.valor ?? valor, plano)
     } catch (e) {
       console.error('Erro ao gerar Pix:', e)
-      setErro(e.message || 'Não consegui gerar o Pix agora. Tente de novo em instantes.')
+      if (e.codigo === 'cpf_obrigatorio') {
+        setPedirDocumento(true)
+        setErro('Precisamos do seu CPF ou CNPJ para emitir a cobrança.')
+      } else {
+        setErro(e.message || 'Não consegui gerar o Pix agora. Tente de novo em instantes.')
+      }
       setMetodo(null)
     } finally {
       setLoading(false)
     }
-  }, [plano, valor])
+  }, [plano, valor, ehAsaas, pedirDocumento, docDigitos])
 
   const pagarComCartao = useCallback(async () => {
     setMetodo('cartao')
     setErro(null)
     setLoading(true)
     try {
+      if (ehAsaas) {
+        // O cartão é digitado na página do Asaas (não passa pelo nosso site).
+        const data = await asaasMensalliService.pagar({ forma: 'cartao', plano, cpf_cnpj: pedirDocumento ? docDigitos : undefined })
+        trackInitiateCheckout(data?.valor ?? valor, plano)
+        if (!data?.invoice_url) throw new Error('Não foi possível abrir a página do cartão.')
+        window.location.href = data.invoice_url
+        return
+      }
       const data = await mercadoPagoService.criarAssinatura(plano)
       trackInitiateCheckout(valor, plano)
       if (!data?.init_point) throw new Error('Não foi possível abrir o checkout do cartão.')
       window.location.href = data.init_point
     } catch (e) {
       console.error('Erro ao criar assinatura:', e)
-      setErro(e.message || 'Não consegui abrir o checkout do cartão. Tente de novo em instantes.')
+      if (e.codigo === 'cpf_obrigatorio') {
+        setPedirDocumento(true)
+        setErro('Precisamos do seu CPF ou CNPJ para cadastrar o cartão.')
+      } else {
+        setErro(e.message || 'Não consegui abrir o checkout do cartão. Tente de novo em instantes.')
+      }
       setMetodo(null)
       setLoading(false)
     }
-  }, [plano, valor])
+  }, [plano, valor, ehAsaas, pedirDocumento, docDigitos])
 
   const copiarPix = () => {
     if (!pixData?.pix?.qr_code) return
@@ -236,6 +280,17 @@ export default function CheckoutPlano({
           <PrecosIndisponiveis erro={erroPrecos} onTentarDeNovo={onTentarDeNovo} />
         )}
 
+        {ehAsaas && pedirDocumento && (
+          <Input
+            label="CPF ou CNPJ"
+            helper="Usado só para emitir a cobrança. Fica salvo na sua conta."
+            inputMode="numeric"
+            value={documento}
+            onChange={(e) => setDocumento(e.target.value)}
+            placeholder="Somente números"
+          />
+        )}
+
         {info && (
           <ul className="ma-checkout__features">
             {info.features.slice(0, 4).map((f) => (
@@ -248,12 +303,14 @@ export default function CheckoutPlano({
           type="button"
           className="ma-checkout__metodo ma-checkout__metodo--destaque"
           onClick={pagarComCartao}
-          disabled={loading || resolvendoPlano || semValor}
+          disabled={loading || resolvendoPlano || semValor || semGateway || !documentoOk}
         >
           <Icon icon="mdi:credit-card-outline" width="28" />
           <span>
             <strong>{loading && metodo === 'cartao' ? 'Abrindo checkout…' : 'Cartão de crédito'}</strong>
-            <small>Renova sozinho todo mês. Cancele quando quiser.</small>
+            <small>{ehAsaas
+              ? 'Renova sozinho todo mês. A 1ª cobrança é no seu vencimento. Cancele quando quiser.'
+              : 'Renova sozinho todo mês. Cancele quando quiser.'}</small>
           </span>
         </button>
 
@@ -261,7 +318,7 @@ export default function CheckoutPlano({
           type="button"
           className="ma-checkout__metodo"
           onClick={pagarComPix}
-          disabled={loading || resolvendoPlano || semValor}
+          disabled={loading || resolvendoPlano || semValor || semGateway || !documentoOk}
         >
           <Icon icon="mdi:qrcode" width="28" />
           <span>

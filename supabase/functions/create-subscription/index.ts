@@ -55,6 +55,17 @@ serve(async (req) => {
     }
 
     const admin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
+
+    // Com o Asaas ligado para esta conta (asaas_ativo ou conta de teste), todo
+    // pagamento NOVO vai para o Asaas (assinatura-asaas-pagar). O MP segue
+    // recebendo só o que já existia (Pix atrasado, cartões ainda não migrados).
+    const { data: gateway, error: erroGateway } = await admin.rpc('mensalli_gateway', { p_user_id: user.id })
+    if (!erroGateway && gateway === 'asaas') {
+      return new Response(JSON.stringify({ error: 'gateway_asaas' }), {
+        status: 409, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
+    }
+
     const cotacao = await cotarPlano(admin, user.id, planoValido(body?.plano))
     const plano = cotacao.plano
     const valor = cotacao.valor

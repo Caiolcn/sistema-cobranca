@@ -170,7 +170,8 @@ serve(async (req) => {
       }
 
       // ---- 3. Ativar, uma vez só ----
-      // ativar_assinatura_usuario joga o vencimento pra now()+30 TODA vez que
+      // ativar_assinatura_usuario renova (maior entre o vencimento atual e
+      // agora + 30 dias) TODA vez que
       // roda. Como a tela de retorno chama isto em loop, a ativação tem que
       // acontecer só na virada pending → authorized: se a linha já estava
       // authorized, o dia de vencimento fica onde está.

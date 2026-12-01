@@ -685,7 +685,28 @@ const MOTIVO_TABELA = {
   manual: 'ajuste do admin',
 }
 
+const EVENTO_ASSINATURA = {
+  renovacao_cancelada: 'renovação automática cancelada (acesso mantido)',
+  cartao_asaas_criado: 'cartão cadastrado no Asaas (aguardando aprovação)',
+  cartao_mp_cancelado_migracao: 'cartão do MP cancelado (passou para o Asaas)',
+  falha_cancelar_cartao_mp: 'FALHA ao cancelar o cartão do MP — cancelar à mão',
+  possivel_cobranca_dupla: 'POSSÍVEL COBRANÇA DUPLA — conferir e estornar',
+  assinatura_desconhecida: 'assinatura no Asaas criada fora do sistema — conferir',
+  cartao_recusado: 'cartão recusado',
+  cobranca_vencida: 'cobrança vencida',
+  estorno_ou_contestacao: 'estorno ou contestação',
+  troca_de_plano: 'troca de plano (vale na próxima cobrança)',
+  valor_ajustado_d4: 'valor do cartão ajustado (passou para a tabela nova no D+4)',
+  valor_ajustado_tabela: 'valor do cartão ajustado para a tabela da conta',
+  cobranca_cartao_paga_por_pix: 'cobrança da assinatura paga por Pix',
+  cobranca_convertida_para_pix: 'cobrança da assinatura trocada para Pix (QR gerado, ainda sem pagamento)',
+  erro_sincronizar: 'ERRO na sincronização com o Asaas — conferir',
+  cartao_asaas_recuperado: 'cartão do Asaas sem resposta na criação — achado e adotado',
+  churn_marcado: 'marcada como perdida (vencida há 15+ dias sem pagamento; volta se pagar)',
+}
+
 const DIVERGENCIA = {
+  possivel_cobranca_dupla: 'possível cobrança dupla (MP e Asaas no mesmo ciclo)',
   valor_antigo_pos_d4: 'valor antigo pago depois do D+4',
   valor_diferente_da_tabela: 'valor diferente da tabela da conta',
   tabela_diferente_da_conta: 'tabela diferente da conta',
@@ -706,6 +727,8 @@ function PainelTabelas({ busca }) {
   const [cfg, setCfg] = useState(null)
   const [comCartaoMp, setComCartaoMp] = useState(() => new Set())
   const [divergencias, setDivergencias] = useState([])
+  const [asaasPorConta, setAsaasPorConta] = useState(() => new Map()) // user_id → status da assinatura no Asaas
+  const [eventos, setEventos] = useState([])
   const [simulacao, setSimulacao] = useState(null)
   const [simulando, setSimulando] = useState(false)
   const [revertendo, setRevertendo] = useState(null)
@@ -721,7 +744,7 @@ function PainelTabelas({ busca }) {
   const carregar = useCallback(async () => {
     setCarregando(true)
     setErro(null)
-    const [ass, contas, config, cartoes, diverg] = await Promise.all([
+    const [ass, contas, config, cartoes, diverg, asaasSubs, divergAsaas, evts] = await Promise.all([
       supabase.from('mensalli_assinatura')
         .select('user_id, tabela_preco, cortesia, cortesia_motivo, origem, tabela_mudou_em, tabela_mudou_motivo, tabela_mudou_ref_vencimento'),
       supabase.from('usuarios')
@@ -735,8 +758,26 @@ function PainelTabelas({ busca }) {
         .not('metadata->>divergencia', 'is', null)
         .order('created_at', { ascending: false })
         .limit(50),
+      // Asaas do Mensalli (Fase 2): assinatura viva por conta
+      supabase.from('mensalli_asaas_assinaturas')
+        .select('user_id, status, ambiente').in('status', ['criando', 'aguardando_cartao', 'ativa']),
+      // Cobranças do Asaas com divergência ou possível cobrança dupla
+      supabase.from('pagamentos_saas')
+        .select('asaas_payment_id, user_id, valor, pago_em, created_at, ambiente, metadata')
+        .or('metadata->>divergencia.not.is.null,metadata->>possivel_cobranca_dupla.not.is.null')
+        .order('created_at', { ascending: false })
+        .limit(50),
+      // Diário: cancelamentos, troca MP→Asaas, falhas
+      supabase.from('mensalli_eventos_assinatura')
+        .select('id, user_id, gateway, tipo, detalhe, created_at')
+        .order('created_at', { ascending: false })
+        .limit(40),
     ])
+    // As tabelas do Asaas (Fase 2) podem ainda não existir: erro nelas só
+    // esvazia aquela parte da aba, não derruba a aba inteira.
     const falha = ass.error || contas.error || config.error || cartoes.error || diverg.error
+    const faltaAsaas = asaasSubs.error || divergAsaas.error || evts.error
+    if (faltaAsaas) console.warn('Aba Tabela de preço: dados do Asaas indisponíveis —', faltaAsaas.message)
     if (falha) {
       setErro(falha.message)
       setCarregando(false)
@@ -757,7 +798,20 @@ function PainelTabelas({ busca }) {
     setLinhas([...porId.entries()].map(([id, v]) => ({ id, ...v })))
     setCfg(config.data || null)
     setComCartaoMp(new Set((cartoes.data || []).map(c => c.user_id)))
-    setDivergencias(diverg.data || [])
+    setDivergencias([
+      ...(diverg.data || []),
+      ...(divergAsaas.error ? [] : (divergAsaas.data || [])).map(d => ({
+        payment_id: `asaas-${d.asaas_payment_id}`, user_id: d.user_id, valor: d.valor,
+        data_aprovacao: d.pago_em, data_pagamento: d.created_at,
+        metadata: {
+          ...(d.metadata || {}),
+          divergencia: d.metadata?.possivel_cobranca_dupla ? 'possivel_cobranca_dupla' : d.metadata?.divergencia,
+          valor_pago: d.valor,
+        },
+      })),
+    ])
+    setAsaasPorConta(new Map((asaasSubs.error ? [] : (asaasSubs.data || [])).map(a => [a.user_id, a])))
+    setEventos(evts.error ? [] : (evts.data || []))
     setCarregando(false)
     // "Precisa ação" sai da mesma regra do cron (antes da virada, vem vazio).
     simular()
@@ -785,6 +839,7 @@ function PainelTabelas({ busca }) {
     nova: linhas.filter(l => !l.ass?.cortesia && tabelaDe(l) === nova).length,
     cortesia: linhas.filter(l => l.ass?.cortesia).length,
     cartaoMp: linhas.filter(l => comCartaoMp.has(l.id)).length,
+    noAsaas: linhas.filter(l => asaasPorConta.has(l.id)).length,
   }
 
   const precisaAcao = (simulacao || []).filter(s => s.acao !== 'viraria')
@@ -813,7 +868,13 @@ function PainelTabelas({ busca }) {
                 : <Badge variant="warning">{nova} (sem registro)</Badge>
             )
             : <Badge variant={l.ass.tabela_preco === antiga ? 'success' : 'warning'}>{l.ass.tabela_preco}</Badge>}
-          {comCartaoMp.has(l.id) && <Badge variant="info" size="sm">cartão MP</Badge>}
+          {comCartaoMp.has(l.id) && <Badge variant="info" size="sm">ainda no MP</Badge>}
+          {asaasPorConta.has(l.id) && (
+            <Badge variant={asaasPorConta.get(l.id).status === 'ativa' ? 'success' : 'warning'} size="sm">
+              {asaasPorConta.get(l.id).status === 'ativa' ? 'já no Asaas' : 'Asaas: aguardando cartão'}
+              {asaasPorConta.get(l.id).ambiente === 'sandbox' ? ' (teste)' : ''}
+            </Badge>
+          )}
         </div>
       ),
     },
@@ -847,7 +908,8 @@ function PainelTabelas({ busca }) {
         <div style={{ fontSize: 14, color: 'var(--text-secondary, #6b7280)' }}>
           {carregando ? 'Carregando…' : (
             <>Tabela {antiga}: <strong>{contagem.antiga}</strong> · tabela {nova}: <strong>{contagem.nova}</strong>
-              {' '}· cortesia: <strong>{contagem.cortesia}</strong> · cartão MP ativo: <strong>{contagem.cartaoMp}</strong>
+              {' '}· cortesia: <strong>{contagem.cortesia}</strong> · ainda no MP: <strong>{contagem.cartaoMp}</strong>
+              {' '}· já no Asaas: <strong>{contagem.noAsaas}</strong>
               {dataVirada && <> · virada em {dataVirada}</>}</>
           )}
         </div>
@@ -865,6 +927,23 @@ function PainelTabelas({ busca }) {
                 {s.nome} (venc. {data(s.vencimento + 'T12:00:00-03:00')}): {ACAO_SIMULACAO[s.acao] || s.acao}
               </li>
             ))}
+          </ul>
+        </div>
+      )}
+
+      {eventos.length > 0 && (
+        <div style={caixa}>
+          <strong>Últimos eventos da assinatura (MP e Asaas):</strong>
+          <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
+            {eventos.slice(0, 15).map(ev => {
+              const linha = linhas.find(l => l.id === ev.user_id)
+              return (
+                <li key={ev.id}>
+                  {dataHora(ev.created_at)} · {nomeConta(linha?.conta) !== '—' ? nomeConta(linha?.conta) : (ev.user_id || '—')}
+                  {' · '}{ev.gateway === 'asaas' ? 'Asaas' : 'Mercado Pago'}: {EVENTO_ASSINATURA[ev.tipo] || ev.tipo}
+                </li>
+              )
+            })}
           </ul>
         </div>
       )}

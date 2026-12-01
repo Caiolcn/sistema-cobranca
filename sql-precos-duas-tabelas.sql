@@ -20,7 +20,7 @@
 --   4. mensalli_tabela_historico  toda troca de tabela (quando, por quê, quem)
 --   5. assinaturas_mercadopago.tabela_preco  tabela cobrada no cartão do MP
 --   6. funções (cotação, virada, pagamento manual, reversão, admin)
---   7. vw_mensalli_cobranca_saas  VERSÃO FINAL, num lugar só (ver nota 7)
+--   7. (a view do lembrete agora mora em sql-asaas-mensalli.sql)
 --   8. planos_sistema             Pro com 600 mensagens (limite e texto)
 --   9. cron "virada-tabela-precos"  criado DESLIGADO
 --
@@ -227,16 +227,30 @@ $$;
 -- OU marcada como pagante). p_ignorar_payment_id = o pagamento que está
 -- sendo processado agora: o webhook grava o pagamento como aprovado ANTES de
 -- aplicar a tabela, e sem ignorá-lo todo cliente novo pareceria ex-cliente.
+-- Conta os dois gateways: Mercado Pago e Asaas (pagamentos_saas, criada em
+-- sql-asaas-mensalli.sql — consultada só se já existir, para este arquivo
+-- poder rodar antes ou depois daquele).
 CREATE OR REPLACE FUNCTION public.mensalli_ja_pagou(p_user_id uuid, p_ignorar_payment_id text DEFAULT NULL)
 RETURNS boolean
-LANGUAGE sql STABLE SECURITY DEFINER
+LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = public
 AS $$
-  SELECT EXISTS (SELECT 1 FROM public.pagamentos_mercadopago p
-                 WHERE p.user_id = p_user_id AND p.status = 'approved'
-                   AND p.payment_id IS DISTINCT FROM p_ignorar_payment_id)
-      OR EXISTS (SELECT 1 FROM public.usuarios u
-                 WHERE u.id = p_user_id AND u.virou_pagante_em IS NOT NULL)
+DECLARE
+  v boolean;
+BEGIN
+  v := EXISTS (SELECT 1 FROM public.pagamentos_mercadopago p
+               WHERE p.user_id = p_user_id AND p.status = 'approved'
+                 AND p.payment_id IS DISTINCT FROM p_ignorar_payment_id)
+    OR EXISTS (SELECT 1 FROM public.usuarios u
+               WHERE u.id = p_user_id AND u.virou_pagante_em IS NOT NULL);
+  IF NOT v AND to_regclass('public.pagamentos_saas') IS NOT NULL THEN
+    EXECUTE 'SELECT EXISTS (SELECT 1 FROM public.pagamentos_saas s
+               WHERE s.user_id = $1 AND s.status IN (''RECEIVED'', ''CONFIRMED'', ''RECEIVED_IN_CASH'')
+                 AND s.asaas_payment_id IS DISTINCT FROM $2)'
+      INTO v USING p_user_id, p_ignorar_payment_id;
+  END IF;
+  RETURN coalesce(v, false);
+END;
 $$;
 
 -- ---------------------------------------------------------------------
@@ -420,9 +434,12 @@ BEGIN
   IF NOT public.is_admin() THEN
     RAISE EXCEPTION 'Apenas admin';
   END IF;
+  -- Cortesia (Teste Mensalli, Carol Ribeiro) vale 0: não entra no MRR.
   RETURN QUERY
-  SELECT u.id, c.plano, c.tabela, c.valor
+  SELECT u.id, c.plano, c.tabela,
+         CASE WHEN coalesce(a.cortesia, false) THEN 0::numeric ELSE c.valor END
   FROM public.usuarios u
+  LEFT JOIN public.mensalli_assinatura a ON a.user_id = u.id
   CROSS JOIN LATERAL public.mensalli_cotacao_ou_nulo(u.id) c
   WHERE u.role IS DISTINCT FROM 'admin';
 END;
@@ -552,6 +569,7 @@ DECLARE
   v_cfg   record;
   v_hoje  date := public.mensalli_hoje();
   r       record;
+  v_pago_asaas boolean;
 BEGIN
   IF auth.uid() IS NOT NULL AND NOT public.is_admin() THEN
     RAISE EXCEPTION 'Apenas admin ou cron';
@@ -576,10 +594,19 @@ BEGIN
   LOOP
     user_id := r.uid; nome := r.nome_conta; vencimento := r.venc;
 
+    -- Pagamento aprovado no Asaas que não renovou (pagamentos_saas, se existir)
+    v_pago_asaas := false;
+    IF to_regclass('public.pagamentos_saas') IS NOT NULL THEN
+      EXECUTE 'SELECT EXISTS (SELECT 1 FROM public.pagamentos_saas s
+                 WHERE s.user_id = $1 AND s.status IN (''RECEIVED'', ''CONFIRMED'', ''RECEIVED_IN_CASH'')
+                   AND coalesce(s.pago_em, s.created_at) >= $2 - interval ''5 days'')'
+        INTO v_pago_asaas USING r.uid, r.venc_ts;
+    END IF;
+
     IF EXISTS (SELECT 1 FROM public.assinaturas_mercadopago s
                WHERE s.user_id = r.uid AND s.status = 'authorized') THEN
       acao := 'precisa_acao_cartao_mp';
-    ELSIF EXISTS (
+    ELSIF v_pago_asaas OR EXISTS (
       SELECT 1 FROM public.pagamentos_mercadopago p
       WHERE p.user_id = r.uid AND p.status = 'approved'
         AND coalesce(p.data_aprovacao, p.data_pagamento, p.created_at) >= r.venc_ts - interval '5 days'
@@ -625,6 +652,8 @@ DECLARE
   v_novo_venc  timestamptz;
   v_revertida  boolean := false;
   v_plano      text;
+  v_payment_id text := 'manual-' || gen_random_uuid()::text;
+  v_dupla      boolean := false;
 BEGIN
   IF NOT public.is_admin() THEN
     RAISE EXCEPTION 'Apenas admin';
@@ -677,7 +706,7 @@ BEGIN
     (user_id, payment_id, valor, status, status_detail, payment_type_id, payment_method_id,
      data_pagamento, data_aprovacao, metadata)
   VALUES
-    (p_user_id, 'manual-' || gen_random_uuid()::text, round(p_valor, 2), 'approved', 'registro_manual',
+    (p_user_id, v_payment_id, round(p_valor, 2), 'approved', 'registro_manual',
      'manual', 'manual', v_pago_ts, v_pago_ts,
      jsonb_build_object('lancado_manual', true, 'por_fora', true, 'registrado_por', v_admin,
                         'observacao', p_observacao, 'plano', v_plano,
@@ -692,7 +721,15 @@ BEGIN
          updated_at = now()
    WHERE id = p_user_id;
 
-  RETURN jsonb_build_object('plano_vencimento', v_novo_venc, 'tabela_revertida', v_revertida);
+  -- Cobrança dupla pela cobertura: o mês já estava pago com folga? (função de
+  -- sql-asaas-mensalli.sql; consultada só se já existir)
+  IF to_regprocedure('public.mensalli_checar_cobranca_dupla(uuid, text, text, text, timestamptz, timestamptz, timestamptz)') IS NOT NULL THEN
+    EXECUTE 'SELECT public.mensalli_checar_cobranca_dupla($1, ''mercadopago'', $2, ''manual'', $3, $4, $5)'
+      INTO v_dupla USING p_user_id, v_payment_id, v_pago_ts, v_conta.plano_vencimento, v_novo_venc;
+  END IF;
+
+  RETURN jsonb_build_object('plano_vencimento', v_novo_venc, 'tabela_revertida', v_revertida,
+                            'possivel_cobranca_dupla', coalesce(v_dupla, false));
 END;
 $$;
 
@@ -777,91 +814,12 @@ GRANT EXECUTE ON FUNCTION public.admin_reverter_tabela(uuid, text)              
 
 
 -- ------------------------------------------------------------
--- 7) View do lembrete de WhatsApp (cron cobranca-saas) — VERSÃO FINAL
---
---    Mora SÓ aqui. A parte do cartão recorrente (cartao_d3 / cartao_falhou,
---    sem venc_d3/venc_hoje para quem tem cartão ativo no MP) está dentro dela,
---    mas só vale com config.lembrete_cartao_ativo = true — quem liga é o
---    sql-cobranca-saas-cartao-recorrente.sql, depois de publicar
---    conciliar-cartao-mp. Assim rodar este arquivo de novo NÃO desliga o
---    cartão, e aquele arquivo não precisa recriar a view.
---
---    - valor = cotação da conta (muda sozinho na virada);
---    - contas cortesia ficam fora do lembrete;
---    - colunas antigas na mesma ordem; novas no fim: cartao, data_cobranca,
---      tabela_preco, valor_novo ({{valor_novo}} do aviso do D+3);
---    - mantém a trava pode_ver_painel_admin() (view definer).
---    Data do débito do cartão = vencimento − 3 (mesma TOLERANCIA_DIAS de
---    conciliar-cartao-mp).
+-- 7) View do lembrete de WhatsApp (vw_mensalli_cobranca_saas)
+--    MUDOU DE CASA em 01/12/2026: a versão final mora SÓ em
+--    sql-asaas-mensalli.sql (precisa das tabelas do Asaas para reconhecer o
+--    cartão do Asaas). Este arquivo não mexe mais na view — rodar de novo não
+--    desfaz nada lá.
 -- ------------------------------------------------------------
-CREATE OR REPLACE VIEW public.vw_mensalli_cobranca_saas AS
-SELECT bucket, usuario_id, nome_cliente, telefone, plano, valor, data_vencimento,
-       dias_para_vencer, dias, dias_atraso, cartao, data_cobranca, tabela_preco, valor_novo
-FROM (
-  WITH cfg AS (
-    SELECT * FROM public.mensalli_config_virada()
-  ),
-  cartao_mp AS (
-    SELECT DISTINCT s.user_id
-    FROM public.assinaturas_mercadopago s, cfg
-    WHERE s.status = 'authorized' AND cfg.lembrete_cartao_ativo
-  ),
-  base AS (
-    SELECT
-      u.id AS usuario_id,
-      -- {{nome}} é a PESSOA, não a empresa
-      COALESCE(NULLIF(TRIM(BOTH FROM u.nome_completo), ''), NULLIF(TRIM(BOTH FROM u.nome_empresa), ''), u.email) AS nome_cliente,
-      u.telefone,
-      u.plano,
-      ((u.plano_vencimento AT TIME ZONE 'America/Sao_Paulo'))::date AS data_vencimento,
-      (((u.plano_vencimento AT TIME ZONE 'America/Sao_Paulo'))::date
-         - ((now() AT TIME ZONE 'America/Sao_Paulo'))::date) AS dias_para_vencer,
-      (c.user_id IS NOT NULL) AS cartao
-    FROM public.usuarios u
-    LEFT JOIN cartao_mp c ON c.user_id = u.id
-    LEFT JOIN public.mensalli_assinatura a ON a.user_id = u.id
-    WHERE u.plano_pago = true
-      AND u.plano_vencimento IS NOT NULL
-      AND u.telefone IS NOT NULL
-      AND u.telefone <> ''
-      AND u.role IS DISTINCT FROM 'admin'
-      AND NOT coalesce(a.cortesia, false)
-  ),
-  marcos AS (
-    SELECT b.*,
-      CASE
-        WHEN b.cartao AND b.dias_para_vencer = 6 THEN 'cartao_d3'       -- débito em 3 dias
-        WHEN b.cartao AND b.dias_para_vencer = 2 THEN 'cartao_falhou'   -- débito foi ontem e não renovou
-        WHEN b.cartao AND b.dias_para_vencer IN (3, 0) THEN NULL
-        WHEN b.dias_para_vencer = 3  THEN 'venc_d3'
-        WHEN b.dias_para_vencer = 0  THEN 'venc_hoje'
-        WHEN b.dias_para_vencer = -3 THEN 'venc_vencido'
-      END AS bucket
-    FROM base b
-  )
-  SELECT
-    m.bucket,
-    m.usuario_id,
-    m.nome_cliente,
-    m.telefone,
-    m.plano,
-    coalesce(c.valor, 0)             AS valor,
-    m.data_vencimento,
-    m.dias_para_vencer,
-    GREATEST(m.dias_para_vencer, 0)  AS dias,
-    GREATEST(-m.dias_para_vencer, 0) AS dias_atraso,
-    m.cartao,
-    CASE WHEN m.cartao THEN m.data_vencimento - 3 END AS data_cobranca,
-    c.tabela                         AS tabela_preco,
-    (SELECT pp.preco FROM public.planos_precos pp, cfg
-      WHERE pp.tabela = cfg.tabela_nova AND pp.plano = c.plano) AS valor_novo
-  FROM marcos m
-  LEFT JOIN LATERAL public.mensalli_cotacao_ou_nulo(m.usuario_id) c ON true
-  WHERE m.bucket IS NOT NULL
-) alvos
--- Trava das views definer (ver sql-seguranca-view-*): sem ela qualquer
--- usuário logado leria nome/telefone/vencimento de todos os clientes.
-WHERE (SELECT pode_ver_painel_admin());
 
 
 -- ------------------------------------------------------------

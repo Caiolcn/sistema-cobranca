@@ -38,6 +38,7 @@ export default function useAdminContas(ativo) {
   const [contas, setContas] = useState([])
   const [pagamentos, setPagamentos] = useState([])
   const [assinaturas, setAssinaturas] = useState([])
+  const [assinaturasAsaas, setAssinaturasAsaas] = useState([])
   const [planos, setPlanos] = useState([])
   const [carregando, setCarregando] = useState(true)
   const [erro, setErro] = useState(null)
@@ -53,7 +54,7 @@ export default function useAdminContas(ativo) {
       // revogado, a mesma corrida vira 403 e a aba Contas nasce vazia.
       await supabase.auth.getSession()
 
-      const [contasRes, pagamentosRes, assinaturasRes, engajamentoRes, planosRes, precosRes] = await Promise.all([
+      const [contasRes, pagamentosRes, assinaturasRes, engajamentoRes, planosRes, precosRes, asaasRes, cortesiaRes, asaasSubsRes] = await Promise.all([
         supabase.from('vw_admin_contas').select('*').order('nome_empresa', { ascending: true, nullsFirst: false }),
         supabase
           .from('pagamentos_mercadopago')
@@ -65,6 +66,20 @@ export default function useAdminContas(ativo) {
         supabase.from('vw_mensalli_engajamento').select('usuario_id, score, temperatura, motivos'),
         supabase.from('planos_sistema').select('id, nome, preco, limite_mensal, nivel, ativo'),
         supabase.rpc('admin_precos_contas'),
+        // Recebimentos do Asaas do Mensalli (Fase 2). Só produção: cobrança de
+        // teste (sandbox) não é faturamento.
+        supabase
+          .from('pagamentos_saas')
+          .select('id, user_id, valor, status, pago_em, created_at, forma')
+          .eq('ambiente', 'production')
+          .in('status', ['RECEIVED', 'CONFIRMED', 'RECEIVED_IN_CASH']),
+        supabase.from('mensalli_assinatura').select('user_id').eq('cortesia', true),
+        // Cartões ativos no Asaas do Mensalli (produção) → MRR recorrente
+        supabase
+          .from('mensalli_asaas_assinaturas')
+          .select('user_id, valor, plano, status')
+          .eq('ambiente', 'production')
+          .eq('status', 'ativa'),
       ])
 
       if (contasRes.error) throw contasRes.error
@@ -88,7 +103,26 @@ export default function useAdminContas(ativo) {
         preco_mensal: precoMap[c.id]?.valor != null ? Number(precoMap[c.id].valor) : null,
         tabela_preco: precoMap[c.id]?.tabela || null,
       })))
-      setPagamentos(pagamentosRes.data || [])
+      // Faturamento: MP + Asaas (produção), no mesmo formato. Conta cortesia
+      // (ex.: Teste Mensalli) não entra.
+      if (asaasRes.error) console.error('Erro ao carregar recebimentos do Asaas:', asaasRes.error.message)
+      const cortesia = new Set((cortesiaRes.data || []).map(c => c.user_id))
+      const doAsaas = (asaasRes.data || [])
+        .filter(p => !cortesia.has(p.user_id))
+        .map(p => ({
+          id: `asaas-${p.id}`,
+          user_id: p.user_id,
+          valor: p.valor,
+          status: 'approved',
+          data_pagamento: p.pago_em || p.created_at,
+          data_aprovacao: p.pago_em || p.created_at,
+          payment_type_id: p.forma === 'cartao' ? 'credit_card' : 'pix',
+          created_at: p.created_at,
+        }))
+      setPagamentos([...(pagamentosRes.data || []), ...doAsaas])
+      // Tabelas do Asaas ainda não criadas → erro aqui só vira lista vazia
+      if (asaasSubsRes.error) console.error('Erro ao carregar cartões do Asaas:', asaasSubsRes.error.message)
+      setAssinaturasAsaas((asaasSubsRes.data || []).filter(a => !cortesia.has(a.user_id)))
       setAssinaturas(assinaturasRes.data || [])
       setPlanos(planosRes.data || [])
     } catch (e) {
@@ -208,7 +242,7 @@ export default function useAdminContas(ativo) {
   }), [porCiclo])
 
   return {
-    contas, pagamentos, assinaturas, planos,
+    contas, pagamentos, assinaturas, assinaturasAsaas, planos,
     carregando, erro, recarregar: carregar,
     kpis, porCiclo, contagem, bucketsVencimento, listasRecuperacao,
     precoDoPlano, nomeDoPlano,
