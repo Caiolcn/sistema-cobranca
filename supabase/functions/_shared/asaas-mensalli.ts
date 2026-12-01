@@ -67,6 +67,66 @@ export async function asaas(path: string, init: { method?: string; body?: unknow
   return dados
 }
 
+// ---------------------------------------------------------------- volta para o Mensalli
+// Depois de pagar numa página do Asaas (link da cobrança / da assinatura), o
+// Asaas manda a pessoa de volta para a tela Minha Assinatura com
+// ?pagamento=ok (callback.successUrl + autoRedirect). O parâmetro só muda a
+// mensagem da tela; quem confirma o pagamento é o webhook.
+//
+// A URL NUNCA vem do corpo da requisição (seria redirecionamento aberto):
+// vem do segredo ASAAS_MENSALLI_RETORNO_URL (só https) ou do padrão abaixo.
+// O domínio tem de estar cadastrado na conta do Asaas (Minha Conta →
+// Informações → site); se não estiver, o Asaas recusa e criamos SEM o
+// callback (criarComRetorno).
+const RETORNO_PADRAO = 'https://mensalli.com.br/app/assinatura'
+
+export function urlDeRetorno(): string {
+  let base = RETORNO_PADRAO
+  const doSegredo = (Deno.env.get('ASAAS_MENSALLI_RETORNO_URL') || '').trim()
+  if (doSegredo) {
+    try {
+      const u = new URL(doSegredo)
+      if (u.protocol === 'https:') base = `${u.origin}${u.pathname}`
+      else console.warn('⚠️ ASAAS_MENSALLI_RETORNO_URL não é https — usando o padrão')
+    } catch {
+      console.warn('⚠️ ASAAS_MENSALLI_RETORNO_URL inválida — usando o padrão')
+    }
+  }
+  return `${base.replace(/\/+$/, '')}?pagamento=ok`
+}
+
+export function callbackDeRetorno() {
+  return { successUrl: urlDeRetorno(), autoRedirect: true }
+}
+
+// Cria (POST) com o callback de retorno. Se o Asaas recusar (4xx que não é
+// instabilidade — ex.: domínio do successUrl não cadastrado na conta), cria
+// de novo SEM o callback: o pagamento nunca quebra por causa do retorno.
+// Um 4xx quer dizer que nada foi criado, então a 2ª tentativa não duplica.
+export async function criarComRetorno(path: string, body: Record<string, unknown>): Promise<any> {
+  try {
+    return await asaas(path, { method: 'POST', body: { ...body, callback: callbackDeRetorno() } })
+  } catch (e) {
+    if (e instanceof ErroAsaas && !e.temporario && e.status >= 400 && e.status < 500) {
+      console.warn(`⚠️ Asaas recusou o retorno automático em ${path.split('?')[0]} (${e.message}); criando sem ele. ` +
+        'Confira o site cadastrado em Minha Conta → Informações no Asaas.')
+      return await asaas(path, { method: 'POST', body })
+    }
+    throw e
+  }
+}
+
+// Cobrança que já existe e cujo link vamos devolver: tenta pôr o retorno nela.
+// Melhor esforço — se o Asaas recusar, segue sem (só registra o aviso).
+export async function porRetornoNaCobranca(paymentId: string): Promise<void> {
+  if (!paymentId) return
+  try {
+    await asaas(`/payments/${encodeURIComponent(paymentId)}`, { method: 'PUT', body: { callback: callbackDeRetorno() } })
+  } catch (e) {
+    console.warn(`⚠️ Não pus o retorno automático na cobrança ${paymentId}: ${(e as Error).message}`)
+  }
+}
+
 // ---------------------------------------------------------------- utilidades
 
 // Data de hoje em Brasília (YYYY-MM-DD)

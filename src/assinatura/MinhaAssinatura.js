@@ -155,6 +155,8 @@ export default function MinhaAssinatura({ comoPagina = false }) {
   const [verPlanos, setVerPlanos] = useState(false)
   const [confirmarCancelamento, setConfirmarCancelamento] = useState(false)
   const [cancelando, setCancelando] = useState(false)
+  // Volta do Asaas (?pagamento=ok): 'confirmando' → 'confirmado' | 'processando'
+  const [retornoPagamento, setRetornoPagamento] = useState(null)
   const jaConfirmeiCartao = useRef(false)
 
   // A cobrança é SEMPRE da conta logada: o checkout do Mercado Pago sai da
@@ -286,6 +288,52 @@ export default function MinhaAssinatura({ comoPagina = false }) {
     restante.delete('renovar')
     setSearchParams(restante, { replace: true })
   }, [searchParams, setSearchParams, checkout])
+
+  // Volta da página de pagamento do Asaas (callback successUrl, com
+  // ?pagamento=ok). O parâmetro SÓ muda a mensagem: quem confirma o pagamento
+  // e libera o acesso é o webhook do Asaas, no servidor. Aqui só
+  // recarregamos o status a cada 3 s, por até ~30 s, até a baixa aparecer.
+  useEffect(() => {
+    if (searchParams.get('pagamento') !== 'ok') return
+    const restante = new URLSearchParams(searchParams)
+    restante.delete('pagamento')
+    setSearchParams(restante, { replace: true })
+    setRetornoPagamento('confirmando')
+  }, [searchParams, setSearchParams])
+
+  useEffect(() => {
+    if (retornoPagamento !== 'confirmando' || !userId) return
+    let cancelado = false
+    let tentativas = 0
+    // Baixa recente = cobrança do Asaas paga e já processada (renovou_em) nos
+    // últimos 30 min — a pessoa acabou de pagar na página do Asaas.
+    const desde = new Date(Date.now() - 30 * 60 * 1000).toISOString()
+    const conferir = async () => {
+      tentativas += 1
+      const { data } = await supabase
+        .from('pagamentos_saas')
+        .select('id')
+        .eq('user_id', userId)
+        .in('status', STATUS_PAGO_ASAAS)
+        .gte('renovou_em', desde)
+        .limit(1)
+      if (cancelado) return
+      if (data && data.length) {
+        setRetornoPagamento('confirmado')
+        refreshUserData()
+        carregarCobranca()
+        recarregarGateway()
+        return
+      }
+      if (tentativas >= 10) {
+        setRetornoPagamento('processando')
+        return
+      }
+      timer = setTimeout(conferir, 3000)
+    }
+    let timer = setTimeout(conferir, 1500)
+    return () => { cancelado = true; clearTimeout(timer) }
+  }, [retornoPagamento, userId, refreshUserData, carregarCobranca, recarregarGateway])
 
   // Segunda fase do deep link: a conta chegou, preenche o plano que faltava.
   useEffect(() => {
@@ -550,6 +598,29 @@ export default function MinhaAssinatura({ comoPagina = false }) {
             limite={infoPlano?.limiteMensagens}
           />
         </section>
+
+        {/* ---------- Volta do pagamento no Asaas ---------- */}
+        {retornoPagamento && (
+          <div className={`ma-alerta ma-alerta--${retornoPagamento === 'confirmado' ? 'success' : (retornoPagamento === 'processando' ? 'warning' : 'info')}`} role="status">
+            <Icon
+              icon={retornoPagamento === 'confirmado' ? 'mdi:check-circle-outline'
+                : (retornoPagamento === 'processando' ? 'mdi:clock-outline' : 'mdi:timer-sand')}
+              width="20"
+            />
+            <div>
+              <strong>
+                {retornoPagamento === 'confirmado' && 'Pagamento confirmado!'}
+                {retornoPagamento === 'confirmando' && 'Pagamento recebido, confirmando…'}
+                {retornoPagamento === 'processando' && 'Seu pagamento está sendo processado'}
+              </strong>
+              <p>
+                {retornoPagamento === 'confirmado' && 'Tudo certo com a sua assinatura.'}
+                {retornoPagamento === 'confirmando' && 'Isso leva só alguns segundos.'}
+                {retornoPagamento === 'processando' && 'Atualize esta página em alguns minutos.'}
+              </p>
+            </div>
+          </div>
+        )}
 
         {/* ---------- Alerta (só quando há o que resolver) ---------- */}
         {situacao.alerta && (

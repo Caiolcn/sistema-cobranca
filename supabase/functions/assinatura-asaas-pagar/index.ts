@@ -32,6 +32,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { cotarPlano, planoValido } from '../_shared/mensalli-planos.ts'
 import {
   asaas, ambienteAsaasMensalli, garantirClienteAsaas, hojeBR, soDigitos, documentoValido, ErroAsaas,
+  criarComRetorno, porRetornoNaCobranca,
 } from '../_shared/asaas-mensalli.ts'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
@@ -186,16 +187,14 @@ serve(async (req) => {
       let paymentId = pendente?.asaas_payment_id as string | undefined
       let invoiceUrl = pendente?.invoice_url as string | undefined
       if (!paymentId) {
-        const pag = await asaas('/payments', {
-          method: 'POST',
-          body: {
-            customer: customerId,
-            billingType: 'PIX',
-            value: cotacao.valor,
-            dueDate: hoje,
-            description: `${descricao} (30 dias)`,
-            externalReference: referencia,
-          },
+        // Com o retorno automático para o Mensalli (se a pessoa pagar pelo link)
+        const pag = await criarComRetorno('/payments', {
+          customer: customerId,
+          billingType: 'PIX',
+          value: cotacao.valor,
+          dueDate: hoje,
+          description: `${descricao} (30 dias)`,
+          externalReference: referencia,
         })
         paymentId = pag.id
         invoiceUrl = pag.invoiceUrl
@@ -258,13 +257,15 @@ serve(async (req) => {
     if (viva?.status === 'aguardando_cartao') {
       // Não cria outra: devolve o link da cobrança que já existe.
       const { data: cob } = await admin.from('pagamentos_saas')
-        .select('invoice_url, vencimento, valor').eq('asaas_subscription_id', viva.asaas_subscription_id)
+        .select('asaas_payment_id, invoice_url, vencimento, valor').eq('asaas_subscription_id', viva.asaas_subscription_id)
         .eq('ambiente', ambiente).in('status', ['PENDING', 'OVERDUE']).order('vencimento', { ascending: true }).limit(1).maybeSingle()
       if (cob?.invoice_url) {
+        await porRetornoNaCobranca(cob.asaas_payment_id)
         return json({ forma: 'cartao', invoice_url: cob.invoice_url, primeira_cobranca: cob.vencimento, valor: cob.valor, reaproveitada: true })
       }
       const aberta = await adotar({ id: viva.asaas_subscription_id }, viva.id)
       if (aberta?.invoiceUrl) {
+        await porRetornoNaCobranca(aberta.id)
         return json({ forma: 'cartao', invoice_url: aberta.invoiceUrl, primeira_cobranca: aberta.dueDate, valor: aberta.value, reaproveitada: true })
       }
       return json({ error: 'Seu cartão já está cadastrado e aguardando a primeira cobrança. Fale com o suporte se precisar do link.' }, 409)
@@ -276,6 +277,7 @@ serve(async (req) => {
       const existente = await assinaturaNoAsaas()
       if (existente) {
         const aberta = await adotar(existente, viva.id)
+        if (aberta?.id) await porRetornoNaCobranca(aberta.id)
         return json({ forma: 'cartao', invoice_url: aberta?.invoiceUrl || null, primeira_cobranca: aberta?.dueDate || null,
                       valor: Number(existente.value), reaproveitada: true })
       }
@@ -288,6 +290,7 @@ serve(async (req) => {
     const jaNoAsaas = await assinaturaNoAsaas()
     if (jaNoAsaas) {
       const aberta = await adotar(jaNoAsaas, null)
+      if (aberta?.id) await porRetornoNaCobranca(aberta.id)
       return json({ forma: 'cartao', invoice_url: aberta?.invoiceUrl || null, primeira_cobranca: aberta?.dueDate || null,
                     valor: Number(jaNoAsaas.value), reaproveitada: true })
     }
@@ -309,17 +312,15 @@ serve(async (req) => {
 
     let sub: any
     try {
-      sub = await asaas('/subscriptions', {
-        method: 'POST',
-        body: {
-          customer: customerId,
-          billingType: 'CREDIT_CARD',
-          value: cotacao.valor,
-          nextDueDate: primeira,
-          cycle: 'MONTHLY',
-          description: descricao,
-          externalReference: referencia,
-        },
+      // Com o retorno automático para o Mensalli depois de pôr o cartão
+      sub = await criarComRetorno('/subscriptions', {
+        customer: customerId,
+        billingType: 'CREDIT_CARD',
+        value: cotacao.valor,
+        nextDueDate: primeira,
+        cycle: 'MONTHLY',
+        description: descricao,
+        externalReference: referencia,
       })
     } catch (e) {
       if (e instanceof ErroAsaas && e.temporario) {
@@ -346,6 +347,10 @@ serve(async (req) => {
     const lista = await asaas(`/subscriptions/${encodeURIComponent(sub.id)}/payments`)
     const primeiraCob = (lista?.data || []).sort((a: any, b: any) => String(a.dueDate).localeCompare(String(b.dueDate)))[0]
     if (primeiraCob?.id) {
+      // A documentação do Asaas aceita o retorno na criação da assinatura, mas
+      // não diz se ele passa para as cobranças que ela gera: pomos também na
+      // 1ª cobrança (melhor esforço; recusado = segue sem).
+      await porRetornoNaCobranca(primeiraCob.id)
       await admin.from('pagamentos_saas').upsert({
         user_id: user.id, ambiente, asaas_payment_id: primeiraCob.id, asaas_subscription_id: sub.id, forma: 'cartao',
         plano: cotacao.plano, tabela_preco: cotacao.tabela, valor: Number(primeiraCob.value ?? cotacao.valor),

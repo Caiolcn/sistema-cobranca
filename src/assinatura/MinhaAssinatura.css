@@ -281,6 +281,8 @@
 .ma-alerta--info    { background-color: var(--info-50);    color: var(--info-700); }
 .ma-alerta--warning { background-color: var(--warning-50); color: var(--warning-700); }
 .ma-alerta--danger  { background-color: var(--danger-50);  color: var(--danger-700); }
+/* volta do pagamento no Asaas confirmada */
+.ma-alerta--success { background-color: var(--success-50); color: var(--success-700); }
 
 /* ---------- Rodapé do card ---------- */
 
