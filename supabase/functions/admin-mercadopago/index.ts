@@ -418,8 +418,16 @@ async function lancar(supabase: any, body: any) {
     }
   }
 
+  // Cobrança dupla pela cobertura: o mês já estava pago com folga (>20 dias)?
+  const { data: dupla, error: errDupla } = await supabase.rpc('mensalli_checar_cobranca_dupla', {
+    p_user_id: userId, p_gateway: 'mercadopago', p_ref: paymentId, p_forma: 'manual',
+    p_pago_em: dataPagamento.toISOString(), p_venc_anterior: conta.plano_vencimento || null,
+    p_venc_novo: novoVencimento.toISOString(),
+  })
+  if (errDupla) console.error(`⚠️ Não conferi cobrança dupla do lançamento ${paymentId}:`, errDupla.message)
+
   console.log(`✅ Pagamento ${paymentId} lançado em ${userId} — ${plano} até ${novoVencimento.toISOString()}`)
-  return { ok: true, plano, plano_vencimento: novoVencimento.toISOString(), vinculo }
+  return { ok: true, plano, plano_vencimento: novoVencimento.toISOString(), vinculo, possivel_cobranca_dupla: dupla === true }
 }
 
 // ============================================

@@ -14,6 +14,8 @@ import { supabase } from '../supabaseClient'
 import { mercadoPagoService } from '../services/mercadoPagoService'
 import CheckoutPlano from './CheckoutPlano'
 import usePrecosMensalli from './usePrecosMensalli'
+import useGatewayMensalli from './useGatewayMensalli'
+import { asaasMensalliService, STATUS_PAGO_ASAAS } from '../services/asaasMensalliService'
 import PrecosIndisponiveis from './PrecosIndisponiveis'
 import {
   PLANOS, planoPorId, nomeDoPlano, nivelDoPlano,
@@ -59,6 +61,22 @@ const WHATSAPP_SUPORTE = 'https://wa.me/5562981618862?text=' +
   encodeURIComponent('Olá! Preciso de ajuda com o meu plano no Mensalli')
 
 const MAX_PAGAMENTOS = 6
+
+// Cobrança do Asaas do Mensalli no mesmo formato do histórico do MP
+function pagamentoAsaasNoHistorico(p) {
+  const status = STATUS_PAGO_ASAAS.includes(p.status) ? 'approved'
+    : (p.status === 'PENDING' ? 'pending' : String(p.status || '').toLowerCase())
+  return {
+    id: `asaas-${p.id}`,
+    valor: p.valor,
+    status,
+    data_aprovacao: p.pago_em,
+    data_pagamento: p.created_at,
+    created_at: p.created_at,
+    payment_method_id: p.forma === 'pix' ? 'pix' : 'credit_card',
+    payment_type_id: p.forma === 'pix' ? 'pix' : 'credit_card',
+  }
+}
 
 // O que conta como pagamento no histórico. Pix expirado (`cancelled`) e
 // recusado não são pagamento — são tentativa, e é a maioria absoluta das
@@ -137,6 +155,8 @@ export default function MinhaAssinatura({ comoPagina = false }) {
   const [verPlanos, setVerPlanos] = useState(false)
   const [confirmarCancelamento, setConfirmarCancelamento] = useState(false)
   const [cancelando, setCancelando] = useState(false)
+  // Volta do Asaas (?pagamento=ok): 'confirmando' → 'confirmado' | 'processando'
+  const [retornoPagamento, setRetornoPagamento] = useState(null)
   const jaConfirmeiCartao = useRef(false)
 
   // A cobrança é SEMPRE da conta logada: o checkout do Mercado Pago sai da
@@ -150,6 +170,14 @@ export default function MinhaAssinatura({ comoPagina = false }) {
   const contaVista = isAdmin && adminViewingAs ? adminViewingAs : null
   const { precoDe, erro: erroPrecos, tentarDeNovo } = usePrecosMensalli(userId, contaVista)
   const precosProntos = PLANOS.every((p) => precoDe(p.id) != null)
+  // Por onde a conta paga: Asaas do Mensalli (asaas_ativo ou conta de teste)
+  // ou Mercado Pago. Também diz se há cartão ativo em cada lado.
+  const {
+    gateway, cartaoMpAtivo, cartaoAsaas, temDocumento, recarregar: recarregarGateway,
+  } = useGatewayMensalli(userId)
+  const cartaoAsaasVivo = !!cartaoAsaas && ['ativa', 'aguardando_cartao'].includes(cartaoAsaas.status)
+  const [trocaNoCartao, setTrocaNoCartao] = useState(null) // plano escolhido com cartão Asaas ativo
+  const [trocandoPlano, setTrocandoPlano] = useState(false)
   const planoAtual = normalizarPlano(userData?.plano) || 'starter'
   const infoPlano = planoPorId(planoAtual)
   const eraPagante = !!trialStatus?.eraPagante
@@ -159,14 +187,18 @@ export default function MinhaAssinatura({ comoPagina = false }) {
 
   const carregarCobranca = useCallback(async () => {
     setCarregandoCobranca(true)
-    const [ass, pags] = await Promise.all([
+    const [ass, pags, pagsAsaas] = await Promise.all([
       mercadoPagoService.verificarAssinaturaAtiva(),
-      mercadoPagoService.buscarMeusPagamentos()
+      mercadoPagoService.buscarMeusPagamentos(),
+      asaasMensalliService.meusPagamentos(userId)
     ])
     setAssinatura(ass)
-    setPagamentos(pags || [])
+    // Histórico junta os dois gateways, do mais novo para o mais antigo
+    const todos = [...(pags || []), ...(pagsAsaas || []).map(pagamentoAsaasNoHistorico)]
+    const quando = (p) => new Date(p.data_aprovacao || p.data_pagamento || p.created_at || 0).getTime()
+    setPagamentos(todos.sort((a, b) => quando(b) - quando(a)))
     setCarregandoCobranca(false)
-  }, [])
+  }, [userId])
 
   useEffect(() => { carregarCobranca() }, [carregarCobranca])
 
@@ -257,6 +289,52 @@ export default function MinhaAssinatura({ comoPagina = false }) {
     setSearchParams(restante, { replace: true })
   }, [searchParams, setSearchParams, checkout])
 
+  // Volta da página de pagamento do Asaas (callback successUrl, com
+  // ?pagamento=ok). O parâmetro SÓ muda a mensagem: quem confirma o pagamento
+  // e libera o acesso é o webhook do Asaas, no servidor. Aqui só
+  // recarregamos o status a cada 3 s, por até ~30 s, até a baixa aparecer.
+  useEffect(() => {
+    if (searchParams.get('pagamento') !== 'ok') return
+    const restante = new URLSearchParams(searchParams)
+    restante.delete('pagamento')
+    setSearchParams(restante, { replace: true })
+    setRetornoPagamento('confirmando')
+  }, [searchParams, setSearchParams])
+
+  useEffect(() => {
+    if (retornoPagamento !== 'confirmando' || !userId) return
+    let cancelado = false
+    let tentativas = 0
+    // Baixa recente = cobrança do Asaas paga e já processada (renovou_em) nos
+    // últimos 30 min — a pessoa acabou de pagar na página do Asaas.
+    const desde = new Date(Date.now() - 30 * 60 * 1000).toISOString()
+    const conferir = async () => {
+      tentativas += 1
+      const { data } = await supabase
+        .from('pagamentos_saas')
+        .select('id')
+        .eq('user_id', userId)
+        .in('status', STATUS_PAGO_ASAAS)
+        .gte('renovou_em', desde)
+        .limit(1)
+      if (cancelado) return
+      if (data && data.length) {
+        setRetornoPagamento('confirmado')
+        refreshUserData()
+        carregarCobranca()
+        recarregarGateway()
+        return
+      }
+      if (tentativas >= 10) {
+        setRetornoPagamento('processando')
+        return
+      }
+      timer = setTimeout(conferir, 3000)
+    }
+    let timer = setTimeout(conferir, 1500)
+    return () => { cancelado = true; clearTimeout(timer) }
+  }, [retornoPagamento, userId, refreshUserData, carregarCobranca, recarregarGateway])
+
   // Segunda fase do deep link: a conta chegou, preenche o plano que faltava.
   useEffect(() => {
     if (!checkout || checkout.plano || carregandoConta || !userData) return
@@ -343,15 +421,53 @@ export default function MinhaAssinatura({ comoPagina = false }) {
       pagarPlanoAtual()
       return
     }
+    // Cartão ativo no Asaas: a troca vale na PRÓXIMA cobrança do cartão, sem
+    // cobrança extra agora (decisão do dono). Não abre o checkout.
+    if (gateway === 'asaas' && cartaoAsaas?.status === 'ativa') {
+      setVerPlanos(false)
+      setTrocaNoCartao(plano)
+      return
+    }
     abrirCheckout(plano, nivelDoPlano(plano) > nivelDoPlano(planoAtual) ? 'upgrade' : 'downgrade')
+  }
+
+  const confirmarTrocaNoCartao = async () => {
+    setTrocandoPlano(true)
+    try {
+      const r = await asaasMensalliService.trocarPlano(trocaNoCartao)
+      showSuccess(`Pronto! A partir da próxima cobrança do cartão, seu plano será o ${nomeDoPlano(r?.plano || trocaNoCartao)}.`)
+      recarregarGateway()
+    } catch (e) {
+      showError(e.message || 'Não consegui trocar o plano agora. Chame o suporte no WhatsApp.')
+    } finally {
+      setTrocandoPlano(false)
+      setTrocaNoCartao(null)
+    }
   }
 
   const cancelarAssinatura = async () => {
     setCancelando(true)
     try {
-      await mercadoPagoService.cancelarAssinatura()
-      setAssinatura(null)
-      showSuccess('Assinatura cancelada. Você segue com acesso até o fim do período já pago.')
+      // Cancelar a renovação automática não tira o acesso nem muda o valor.
+      // Com cartão vivo nos DOIS (durante a troca MP → Asaas), cancela os dois.
+      if (cartaoAsaasVivo) {
+        await asaasMensalliService.cancelar()
+        recarregarGateway()
+      }
+      let parcial = false
+      if (assinatura || cartaoMpAtivo) {
+        const r = await mercadoPagoService.cancelarAssinatura()
+        // cancel-subscription devolve success:false quando algum cartão do MP
+        // da conta não cancelou (os outros cancelaram).
+        parcial = r?.success === false
+        setAssinatura(null)
+        recarregarGateway()
+      }
+      if (parcial) {
+        showError('Não conseguimos cancelar um dos seus cartões. Fale com o suporte no WhatsApp para não ser cobrado.')
+      } else {
+        showSuccess('Assinatura cancelada. Você segue com acesso até o fim do período já pago.')
+      }
     } catch (e) {
       showError(e.message || 'Não consegui cancelar agora. Chame o suporte no WhatsApp.')
     } finally {
@@ -363,7 +479,10 @@ export default function MinhaAssinatura({ comoPagina = false }) {
   const aoPagar = useCallback(() => {
     refreshUserData()
     carregarCobranca()
-  }, [refreshUserData, carregarCobranca])
+    recarregarGateway()
+  }, [refreshUserData, carregarCobranca, recarregarGateway])
+
+  const temCartao = !!assinatura || cartaoAsaasVivo
 
   // No celular a coluna "Forma" sai: as quatro colunas empurravam o status
   // pra fora da tela, e hoje 100% dos pagamentos são Pix — é a coluna que
@@ -430,11 +549,13 @@ export default function MinhaAssinatura({ comoPagina = false }) {
             </dd>
           </div>
           <div className="ma-ficha__linha">
-            <dt><Icon icon={assinatura ? 'mdi:credit-card-outline' : 'mdi:qrcode'} width="18" />Forma de pagamento</dt>
+            <dt><Icon icon={temCartao ? 'mdi:credit-card-outline' : 'mdi:qrcode'} width="18" />Forma de pagamento</dt>
             <dd>
-              {assinatura ? 'Cartão de crédito' : 'Pix'}
+              {temCartao ? 'Cartão de crédito' : 'Pix'}
               <span className="ma-ficha__nota">
-                {assinatura ? 'renova sozinho' : 'você renova a cada mês'}
+                {cartaoAsaas?.status === 'aguardando_cartao'
+                  ? 'aguardando o cartão'
+                  : (temCartao ? 'renova sozinho' : 'você renova a cada mês')}
               </span>
             </dd>
           </div>
@@ -478,6 +599,29 @@ export default function MinhaAssinatura({ comoPagina = false }) {
           />
         </section>
 
+        {/* ---------- Volta do pagamento no Asaas ---------- */}
+        {retornoPagamento && (
+          <div className={`ma-alerta ma-alerta--${retornoPagamento === 'confirmado' ? 'success' : (retornoPagamento === 'processando' ? 'warning' : 'info')}`} role="status">
+            <Icon
+              icon={retornoPagamento === 'confirmado' ? 'mdi:check-circle-outline'
+                : (retornoPagamento === 'processando' ? 'mdi:clock-outline' : 'mdi:timer-sand')}
+              width="20"
+            />
+            <div>
+              <strong>
+                {retornoPagamento === 'confirmado' && 'Pagamento confirmado!'}
+                {retornoPagamento === 'confirmando' && 'Pagamento recebido, confirmando…'}
+                {retornoPagamento === 'processando' && 'Seu pagamento está sendo processado'}
+              </strong>
+              <p>
+                {retornoPagamento === 'confirmado' && 'Tudo certo com a sua assinatura.'}
+                {retornoPagamento === 'confirmando' && 'Isso leva só alguns segundos.'}
+                {retornoPagamento === 'processando' && 'Atualize esta página em alguns minutos.'}
+              </p>
+            </div>
+          </div>
+        )}
+
         {/* ---------- Alerta (só quando há o que resolver) ---------- */}
         {situacao.alerta && (
           <div className={`ma-alerta ma-alerta--${situacao.variant}`}>
@@ -503,13 +647,25 @@ export default function MinhaAssinatura({ comoPagina = false }) {
                 Mudar de plano
               </Button>
             )}
-            {assinatura && (
+            {gateway === 'asaas' && !cartaoAsaasVivo && (
+              <Button variant="ghost" onClick={() => abrirCheckout(planoAtual, eraPagante ? 'renovacao' : 'assinatura')}>
+                Cadastrar cartão
+              </Button>
+            )}
+            {temCartao && (
               <Button variant="ghost" onClick={() => setConfirmarCancelamento(true)}>
                 Cancelar renovação automática
               </Button>
             )}
           </div>
-          {!assinatura && (
+          {gateway === 'asaas' && cartaoMpAtivo && !cartaoAsaasVivo && (
+            <p className="ma-painel__nota">
+              <Icon icon="mdi:information-outline" width="15" />
+              Seu cartão está no Mercado Pago. Cadastre o cartão no novo sistema de cobrança: o valor do seu plano
+              continua o mesmo, e o cartão antigo é cancelado automaticamente, sem cobrança em dobro.
+            </p>
+          )}
+          {!temCartao && !(gateway === 'asaas' && cartaoMpAtivo) && (
             <p className="ma-painel__nota">
               <Icon icon="mdi:information-outline" width="15" />
               Pagando no cartão, a renovação vira automática.
@@ -542,7 +698,7 @@ export default function MinhaAssinatura({ comoPagina = false }) {
         <footer className="ma-rodape">
           <span>
             <Icon icon="mdi:shield-check-outline" width="16" />
-            Pagamento processado pelo Mercado Pago
+            Pagamento processado pelo {gateway === 'asaas' ? 'Asaas' : 'Mercado Pago'}
           </span>
           <span>
             <Icon icon="mdi:check-circle-outline" width="16" />
@@ -609,10 +765,22 @@ export default function MinhaAssinatura({ comoPagina = false }) {
           erroPrecos={erroPrecos}
           onTentarDeNovo={tentarDeNovo}
           motivo={checkout.motivo}
+          gateway={gateway}
+          temDocumento={temDocumento}
           onClose={() => setCheckout(null)}
           onPago={aoPagar}
         />
       )}
+
+      <ConfirmModal
+        isOpen={!!trocaNoCartao}
+        onClose={() => setTrocaNoCartao(null)}
+        onConfirm={confirmarTrocaNoCartao}
+        title={`Mudar para o ${nomeDoPlano(trocaNoCartao)}`}
+        message={`A mudança vale a partir da próxima cobrança do cartão${precoDe(trocaNoCartao) != null ? `, no valor de ${formatarBRL(precoDe(trocaNoCartao))}/mês` : ''}. Nada é cobrado agora.`}
+        confirmText={trocandoPlano ? 'Mudando...' : 'Confirmar'}
+        cancelText="Voltar"
+      />
 
       <ConfirmModal
         isOpen={confirmarCancelamento}

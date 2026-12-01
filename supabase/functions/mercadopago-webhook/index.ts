@@ -8,6 +8,32 @@ import {
   cotarPlano,
 } from '../_shared/mensalli-planos.ts'
 
+// A mensalidade que este pagamento cobre já estava paga? Decide pela
+// COBERTURA (vencimento antes/depois da baixa), não pela distância entre
+// datas: cartão que não estendeu o vencimento, ou Pix com o mês já coberto
+// por mais de 20 dias. Só registra no diário para o admin estornar
+// (mensalli_checar_cobranca_dupla, sql-asaas-mensalli.sql).
+async function checarCobrancaDupla(
+  supabase: any, userId: string, paymentId: string, forma: 'pix' | 'cartao_mp',
+  aprovadoEm: string | null, vencAnterior: string | null, vencNovo: string | null,
+) {
+  const { data, error } = await supabase.rpc('mensalli_checar_cobranca_dupla', {
+    p_user_id: userId, p_gateway: 'mercadopago', p_ref: paymentId, p_forma: forma,
+    p_pago_em: aprovadoEm || new Date().toISOString(),
+    p_venc_anterior: vencAnterior, p_venc_novo: vencNovo,
+  })
+  if (error) console.error(`⚠️ Não conferi cobrança dupla do pagamento ${paymentId}:`, error.message)
+  else if (data === true) {
+    await registrarDivergencia(supabase, paymentId, { possivel_cobranca_dupla: true })
+    console.warn(`⚠️ Possível cobrança dupla: pagamento ${paymentId} de ${userId}`)
+  }
+}
+
+async function vencimentoDaConta(supabase: any, userId: string): Promise<string | null> {
+  const { data } = await supabase.from('usuarios').select('plano_vencimento').eq('id', userId).maybeSingle()
+  return data?.plano_vencimento || null
+}
+
 // Soma uma anotação (divergência de valor/tabela) às que o pagamento já tem
 // em `metadata`, sem apagar nada.
 async function registrarDivergencia(supabase: any, paymentId: string, anotacao: Record<string, unknown>) {
@@ -254,12 +280,14 @@ async function handleSubscriptionWebhook(supabase: any, webhookData: any) {
     } else if (subscription.status === 'authorized') {
       console.log(`ℹ️ Preapproval ${subscriptionId} já estava ${statusAnterior} — não reativa; renovação só por cobrança aprovada`)
     } else if (subscription.status === 'cancelled') {
-      // Status vindo do MP, não do corpo do aviso
-      // Desativar assinatura
+      // Status vindo do MP, não do corpo do aviso.
+      // Cancelar o cartão NÃO tira o acesso nem muda a tabela (correção de
+      // dez/2026): a conta segue paga até plano_vencimento. A função só
+      // registra o cancelamento no diário (ver sql-asaas-mensalli.sql).
       await supabase.rpc('desativar_assinatura_usuario', {
         p_user_id: userId,
       })
-      console.log(`🚫 Usuário ${userId} desativado`)
+      console.log(`🔕 Cartão MP de ${userId} cancelado — acesso mantido até o vencimento`)
     }
 
     return { success: true, message: `Subscription ${action} processada` }
@@ -275,7 +303,8 @@ async function handleSubscriptionWebhook(supabase: any, webhookData: any) {
 // ============================================
 // Cada cobrança mensal de uma assinatura de cartão dispara este evento.
 // data.id = id de um "authorized payment"; buscamos no MP pra achar a preapproval
-// (assinatura) e o status do pagamento. Aprovado → estende +30 dias (ativar_assinatura).
+// (assinatura) e o status do pagamento. Aprovado → renova (ativar_assinatura:
+// maior entre o vencimento atual e agora + 30 dias).
 
 async function handleAuthorizedPaymentWebhook(supabase: any, webhookData: any) {
   try {
@@ -357,11 +386,16 @@ async function handleAuthorizedPaymentWebhook(supabase: any, webhookData: any) {
       // Antes de gravar o plano: a tabela que o cartão COBRA (valor fixo no MP).
       await aplicarTabelaDoPagamento(supabase, assinatura.user_id, assinatura.plano,
         assinatura.tabela_preco ?? null, paymentId ? paymentId.toString() : null)
-      // Estende +30 dias (ativar_assinatura_usuario seta plano_vencimento = NOW()+30)
+      const vencAntes = await vencimentoDaConta(supabase, assinatura.user_id)
+      // Renova: ativar_assinatura_usuario grava maior(vencimento atual,
+      // agora + 30 dias) — nunca encurta e não soma de novo se a autorização
+      // já tinha dado os 30 dias (1º débito minutos depois).
       await supabase.rpc('ativar_assinatura_usuario', {
         p_user_id: assinatura.user_id,
         p_plano: assinatura.plano,
       })
+      await checarCobrancaDupla(supabase, assinatura.user_id, paymentId.toString(), 'cartao_mp',
+        authPayment.date_created || null, vencAntes, await vencimentoDaConta(supabase, assinatura.user_id))
       console.log(`✅ Recorrência aprovada — usuário ${assinatura.user_id} renovado +30 dias`)
     } else if (paymentStatus === 'rejected') {
       await supabase
@@ -590,7 +624,7 @@ async function handlePaymentWebhook(supabase: any, webhookData: any) {
         // renovação reescreveria a data e a conta pareceria cliente novo.
         const { data: contaAtual } = await supabase
           .from('usuarios')
-          .select('virou_pagante_em')
+          .select('virou_pagante_em, plano_vencimento')
           .eq('id', userId)
           .maybeSingle()
 
@@ -610,6 +644,9 @@ async function handlePaymentWebhook(supabase: any, webhookData: any) {
         }).eq('user_id', userId)
         if (erroControle) console.error(`⚠️ Pix ${paymentId}: usuarios renovado, controle_planos NÃO atualizado:`, erroControle.message)
 
+        await checarCobrancaDupla(supabase, userId, paymentId.toString(), 'pix',
+          payment.date_approved, contaAtual?.plano_vencimento || null, dataExpiracao.toISOString())
+
         console.log(`✅ Pix aprovado - usuário ${userId} ativado com plano ${planoFromRef} por 30 dias`)
       }
       // Cobrança de assinatura aprovada. Não exige assinatura.status ===
@@ -628,6 +665,7 @@ async function handlePaymentWebhook(supabase: any, webhookData: any) {
         // seguem 49,90, igual ao débito. Este pagamento é ignorado em "já pagou".
         await aplicarTabelaDoPagamento(supabase, userId, assinatura.plano,
           assinatura.tabela_preco ?? null, paymentId.toString())
+        const vencAntesCartao = await vencimentoDaConta(supabase, userId)
         await supabase.rpc('ativar_assinatura_usuario', {
           p_user_id: userId,
           p_plano: assinatura.plano,
@@ -636,6 +674,9 @@ async function handlePaymentWebhook(supabase: any, webhookData: any) {
           .from('assinaturas_mercadopago')
           .update({ status: 'authorized', updated_at: new Date().toISOString() })
           .eq('subscription_id', subscriptionId)
+
+        await checarCobrancaDupla(supabase, userId, paymentId.toString(), 'cartao_mp',
+          payment.date_approved, vencAntesCartao, await vencimentoDaConta(supabase, userId))
 
         console.log(`✅ Cobrança do cartão aprovada - usuário ${userId} renovado +30 dias`)
       }

@@ -21,7 +21,7 @@
 --
 -- Rodar no SQL Editor DEPOIS de publicar `conciliar-cartao-mp` (--no-verify-jwt)
 -- e de conferir a simulação (sql-conciliar-cartao-mp-simulacao.sql).
--- E DEPOIS de sql-precos-duas-tabelas.sql (lá mora a view, com a parte do
+-- E DEPOIS de sql-asaas-mensalli.sql (lá mora a view, com a parte do
 -- cartão desligada; aqui só ligamos lembrete_cartao_ativo).
 -- `cobranca-saas` já está no ar com os modelos cartao_d3/cartao_falhou (06/11).
 -- ============================================================
@@ -43,10 +43,10 @@ ON CONFLICT (tipo) DO NOTHING;
 
 -- 2) Liga a parte do cartão na view do lembrete.
 --    ⚠️ ATUALIZADO em 01/12/2026 (reajuste jan/2027): a view
---    vw_mensalli_cobranca_saas agora mora SÓ em sql-precos-duas-tabelas.sql
+--    vw_mensalli_cobranca_saas agora mora SÓ em sql-asaas-mensalli.sql
 --    (versão final, com a parte do cartão dentro). Aqui só ligamos a chave.
 --    Assim nenhum dos dois arquivos desfaz o outro ao rodar de novo.
---    Precisa de sql-precos-duas-tabelas.sql rodado ANTES.
+--    (Em produção esta chave JÁ está ligada; rodar de novo não muda nada.)
 UPDATE mensalli_cobranca_saas_config
    SET lembrete_cartao_ativo = true, updated_at = now()
  WHERE id = true AND lembrete_cartao_ativo IS DISTINCT FROM true;

@@ -224,6 +224,16 @@ async function conciliar(supabase: any, dias: number, dryRun = false) {
     }
     pagamentosNovos.push(String(p.id))
     console.log(`💳 Cobrança ${p.id} (assinatura ${preId}) registrada para ${linha.user_id}`)
+
+    // Cobrança dupla: outro débito de cartão do MP da mesma conta a menos de
+    // 20 dias (dois cartões no mesmo mês — PERSONAL FIGHT TRAINER / Alto
+    // Santo). Só registra no diário para o admin estornar.
+    const { error: errDupla } = await supabase.rpc('mensalli_checar_cobranca_dupla', {
+      p_user_id: linha.user_id, p_gateway: 'mercadopago', p_ref: String(p.id), p_forma: 'cartao_mp_conciliar',
+      p_pago_em: p.date_approved || p.date_created || new Date().toISOString(),
+      p_venc_anterior: null, p_venc_novo: null,
+    })
+    if (errDupla) console.error(`⚠️ Não conferi cobrança dupla do débito ${p.id}:`, errDupla.message)
   }
 
   // ---- 3. Renovação: vencimento = próxima cobrança do MP + tolerância ----

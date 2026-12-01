@@ -43,66 +43,74 @@ serve(async (req) => {
 
     console.log('👤 Usuário autenticado:', user.id)
 
-    // Buscar assinatura ativa do usuário
-    const { data: assinatura, error: assinaturaError } = await supabase
+    // TODOS os cartões vivos do MP da conta (authorized/paused). Já houve conta
+    // com dois cartões cobrando no mesmo mês (PERSONAL FIGHT TRAINER, Alto
+    // Santo): cancelar só um deixava o outro debitando.
+    const admin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
+    const { data: cartoes, error: assinaturaError } = await admin
       .from('assinaturas_mercadopago')
-      .select('subscription_id, status, plano')
+      .select('subscription_id, status')
       .eq('user_id', user.id)
-      .eq('status', 'authorized')
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .single()
+      .in('status', ['authorized', 'paused'])
 
-    if (assinaturaError || !assinatura) {
+    const ids = [...new Set<string>((cartoes || []).map((c: any) => String(c.subscription_id)).filter(Boolean))]
+    if (assinaturaError || ids.length === 0) {
       throw new Error('Nenhuma assinatura ativa encontrada')
     }
 
-    console.log('📋 Assinatura encontrada:', assinatura.subscription_id)
-
-    // Cancelar no Mercado Pago
-    const mpResponse = await fetch(
-      `https://api.mercadopago.com/preapproval/${assinatura.subscription_id}`,
-      {
+    const cancelados: string[] = []
+    const falhas: string[] = []
+    for (const id of ids) {
+      if (!/^[A-Za-z0-9]{1,64}$/.test(id)) continue
+      console.log('📋 Cancelando assinatura:', id)
+      const mpResponse = await fetch(`https://api.mercadopago.com/preapproval/${id}`, {
         method: 'PUT',
         headers: {
           'Authorization': `Bearer ${MP_ACCESS_TOKEN}`,
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({ status: 'cancelled' }),
+      })
+      if (!mpResponse.ok) {
+        console.error('❌ Erro MP ao cancelar', id, mpResponse.status, await mpResponse.text())
+        falhas.push(id)
+        continue
       }
-    )
-
-    if (!mpResponse.ok) {
-      const errorData = await mpResponse.text()
-      console.error('❌ Erro MP:', errorData)
-      throw new Error(`Erro ao cancelar assinatura no MP: ${mpResponse.status}`)
+      cancelados.push(id)
+      // service_role: o gestor não grava mais nessa tabela
+      const { error: erroStatus } = await admin
+        .from('assinaturas_mercadopago')
+        .update({ status: 'cancelled', updated_at: new Date().toISOString() })
+        .eq('subscription_id', id)
+        .eq('user_id', user.id)
+      if (erroStatus) console.error('❌ Cancelada no MP mas status NÃO gravado:', id, erroStatus.message)
     }
 
-    console.log('✅ Assinatura cancelada no MP')
+    if (cancelados.length === 0) {
+      throw new Error('Não consegui cancelar a assinatura no Mercado Pago. Tente de novo ou chame o suporte.')
+    }
+    console.log(`✅ ${cancelados.length} assinatura(s) cancelada(s) no MP${falhas.length ? ` · ${falhas.length} falha(s)` : ''}`)
 
-    // Atualizar no banco (webhook também fará isso, mas garantimos aqui).
-    // service_role: o gestor não grava mais nessa tabela, e a RPC abaixo não é
-    // executável por usuário logado.
-    const admin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
-    const { error: erroStatus } = await admin
-      .from('assinaturas_mercadopago')
-      .update({ status: 'cancelled', updated_at: new Date().toISOString() })
-      .eq('subscription_id', assinatura.subscription_id)
-      .eq('user_id', user.id)
-    if (erroStatus) console.error('❌ Cancelada no MP mas status NÃO gravado:', assinatura.subscription_id, erroStatus.message)
-
-    // Desativar usuário
-    const { error: erroDesativar } = await admin.rpc('desativar_assinatura_usuario', {
+    // Cancelar a cobrança automática NÃO tira o acesso (correção de dez/2026,
+    // caso PERSONAL FIGHT TRAINER): a conta segue paga até plano_vencimento e
+    // só deixa de ser paga pelo caminho normal de inadimplência. A tabela de
+    // preço também não muda. desativar_assinatura_usuario agora só registra
+    // o cancelamento no diário (ver sql-asaas-mensalli.sql).
+    const { error: erroRegistro } = await admin.rpc('desativar_assinatura_usuario', {
       p_user_id: user.id,
     })
-    if (erroDesativar) console.error('❌ Cancelada no MP mas conta NÃO desativada:', user.id, erroDesativar.message)
+    if (erroRegistro) console.error('⚠️ Cancelada no MP mas o cancelamento não foi registrado:', user.id, erroRegistro.message)
 
-    console.log('🚫 Usuário desativado')
+    console.log('🔕 Renovação automática cancelada — acesso mantido até o vencimento')
 
     return new Response(
       JSON.stringify({
-        success: true,
-        message: 'Assinatura cancelada com sucesso',
+        success: falhas.length === 0,
+        message: falhas.length
+          ? 'Cancelamos parte das assinaturas; uma não respondeu. Chame o suporte.'
+          : 'Assinatura cancelada com sucesso',
+        cancelados,
+        falhas,
       }),
       {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },

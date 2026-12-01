@@ -10,7 +10,11 @@ import { precoDaConta } from './useAdminContas'
    Separa MRR real de MRR estimado — antes os dois apareciam misturados na
    mesma fileira de cards, e ninguém sabia qual estava lendo:
 
-     MRR real      = soma das assinaturas `authorized` no Mercado Pago.
+     MRR real      = soma das assinaturas de cartão ativas: `authorized` no
+                     Mercado Pago + `ativa` no Asaas do Mensalli (só produção,
+                     sem cortesia e sem conta de teste — useAdminContas).
+                     Uma vez por conta: dois cartões do MP na mesma conta contam
+                     um; cartão nos dois (durante a troca) conta pelo Asaas.
                      Só o cartão recorrente entra aqui.
      MRR estimado  = soma do preço do plano de cada conta pagante.
                      É o número maior, porque a maioria paga por Pix avulso,
@@ -22,7 +26,7 @@ import { precoDaConta } from './useAdminContas'
 const MESES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez']
 
 export default function AbaFinanceiro({ dados, isSmallScreen }) {
-  const { contas, pagamentos, assinaturas, carregando, nomeDoPlano, kpis } = dados
+  const { contas, pagamentos, assinaturas, assinaturasAsaas = [], carregando, nomeDoPlano, kpis } = dados
 
   // Depende de `contas` além de pagamentos/assinaturas. A versão antiga tinha
   // as deps incompletas (faltava `clientes`), então o MRR ficava parado depois
@@ -41,7 +45,17 @@ export default function AbaFinanceiro({ dados, isSmallScreen }) {
     const faturamentoMesAnterior = somar(doMes(mesAnterior))
     const faturamentoTotal = somar(pagamentos)
 
-    const assinaturasAtivas = assinaturas.filter(a => a.status === 'authorized')
+    // UMA assinatura por conta: dois cartões do MP na mesma conta (cobrança
+    // dobrada a corrigir) contam uma vez — a mais recente; conta que já está
+    // no Asaas conta pelo Asaas.
+    const porConta = new Map()
+    for (const a of assinaturas) {
+      if (a.status !== 'authorized') continue
+      const atual = porConta.get(a.user_id)
+      if (!atual || String(a.created_at || '') > String(atual.created_at || '')) porConta.set(a.user_id, a)
+    }
+    for (const a of assinaturasAsaas) porConta.set(a.user_id, a)
+    const assinaturasAtivas = [...porConta.values()]
     const mrrReal = assinaturasAtivas.reduce((s, a) => s + Number(a.valor || 0), 0)
 
     const pagantes = contas.filter(c => CICLOS_PAGANTES.includes(c.ciclo))
@@ -86,7 +100,7 @@ export default function AbaFinanceiro({ dados, isSmallScreen }) {
       pagamentosNoMes: pagamentosMes.length, totalPagamentos: pagamentos.length,
       pagantes: pagantes.length,
     }
-  }, [contas, pagamentos, assinaturas])
+  }, [contas, pagamentos, assinaturas, assinaturasAsaas])
 
   const maxSerie = Math.max(...fin.serie.map(s => s.valor), 1)
   const planosOrdenados = Object.entries(fin.porPlano).sort((a, b) => b[1].receita - a[1].receita)
