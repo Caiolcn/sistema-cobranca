@@ -3,6 +3,7 @@ import { Icon } from '@iconify/react'
 import StatCard from '../design-system/components/StatCard'
 import Button from '../design-system/components/Button'
 import { formatarBRL, nomeDaConta, textoVencimento } from './ciclo'
+import { precoDaConta } from './useAdminContas'
 
 /* ============================================================
    Aba Visão Geral
@@ -13,7 +14,7 @@ import { formatarBRL, nomeDaConta, textoVencimento } from './ciclo'
    ============================================================ */
 
 export default function AbaVisaoGeral({ dados, irPara, isSmallScreen }) {
-  const { kpis, contas, pagamentos, carregando, precoDoPlano } = dados
+  const { kpis, contas, pagamentos, carregando } = dados
 
   const financeiro = useMemo(() => {
     const hoje = new Date()
@@ -34,14 +35,14 @@ export default function AbaVisaoGeral({ dados, irPara, isSmallScreen }) {
     // aparecem separados na aba Financeiro.
     const mrrEstimado = contas
       .filter(c => c.plano_pago && !c.cancelado_em)
-      .reduce((s, c) => s + precoDoPlano(c.plano), 0)
+      .reduce((s, c) => s + precoDaConta(c), 0)
 
     const variacao = faturamentoMesAnterior > 0
       ? Math.round(((faturamentoMes - faturamentoMesAnterior) / faturamentoMesAnterior) * 100)
       : null
 
     return { faturamentoMes, faturamentoMesAnterior, mrrEstimado, variacao }
-  }, [pagamentos, contas, precoDoPlano])
+  }, [pagamentos, contas])
 
   // Tudo que merece uma ação hoje, em ordem de urgência. Todo item leva para a
   // aba Contas com o filtro aplicado — a lista de nomes no card é só amostra.

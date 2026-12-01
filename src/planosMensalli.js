@@ -7,12 +7,16 @@
 // vw_mensalli_cobranca_saas). Toda vez que um preço ou uma feature mudava,
 // alguém ficava pra trás — e o cliente via um valor na tela e outro no Pix.
 //
-// Aqui é o lado do app. O espelho no banco é o CASE de
-// vw_mensalli_cobranca_saas: se mexer no preço, mexa nos dois.
+// PREÇO COBRADO NÃO MORA AQUI (reajuste jan/2027). Existem duas tabelas
+// convivendo e quem sabe a de cada conta é o banco: planos_precos +
+// mensalli_cotacao (ver sql-precos-duas-tabelas.sql). Dentro do app a tela
+// de assinatura lê o preço da conta por usePrecosMensalli; o Pix sai com o
+// valor que o servidor calcula.
 //
-// `preco` é o valor REALMENTE cobrado (49,90 / 99,90 / 149,90). As landings
-// mostram o valor redondo (R$49) como vitrine; dentro do app, onde a pessoa
-// está decidindo pagar, o número tem que bater com o que vai sair no Pix.
+// `preco` aqui é só VITRINE das páginas PÚBLICAS que importam este arquivo
+// (VslComece). Tela de conta logada nunca usa este número: ela mostra
+// "carregando" até o banco responder (usePrecosMensalli). Por isso não existe
+// mais precoDoPlano() aqui.
 // ==========================================
 
 export const PLANOS = [
@@ -97,10 +101,6 @@ export function normalizarPlano(plano) {
 export function planoPorId(plano) {
   const id = normalizarPlano(plano)
   return PLANOS.find((p) => p.id === id) || null
-}
-
-export function precoDoPlano(plano) {
-  return planoPorId(plano)?.preco ?? 0
 }
 
 export function nomeDoPlano(plano) {

@@ -3,6 +3,21 @@
 
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import {
+  LIMITE_POR_PLANO, planoValido, planoPorValorSemReferencia, tabelaDaReferencia, aplicarTabelaDoPagamento,
+  cotarPlano,
+} from '../_shared/mensalli-planos.ts'
+
+// Soma uma anotação (divergência de valor/tabela) às que o pagamento já tem
+// em `metadata`, sem apagar nada.
+async function registrarDivergencia(supabase: any, paymentId: string, anotacao: Record<string, unknown>) {
+  const { data: atual } = await supabase
+    .from('pagamentos_mercadopago').select('metadata').eq('payment_id', paymentId).maybeSingle()
+  const metadata = { ...((atual?.metadata && typeof atual.metadata === 'object') ? atual.metadata : {}), ...anotacao,
+    divergencia_registrada_em: new Date().toISOString() }
+  const { error } = await supabase.from('pagamentos_mercadopago').update({ metadata }).eq('payment_id', paymentId)
+  if (error) console.error(`⚠️ Não gravei a divergência do pagamento ${paymentId}:`, error.message)
+}
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
@@ -170,7 +185,7 @@ async function handleSubscriptionWebhook(supabase: any, webhookData: any) {
     // /admin/assinaturas — o webhook não pode desfazer isso.
     const { data: existingSubscription } = await supabase
       .from('assinaturas_mercadopago')
-      .select('id, user_id, status')
+      .select('id, user_id, status, plano, tabela_preco')
       .eq('subscription_id', subscriptionId)
       .order('updated_at', { ascending: false })
       .limit(1)
@@ -185,17 +200,11 @@ async function handleSubscriptionWebhook(supabase: any, webhookData: any) {
       throw new Error('external_reference (user_id) não encontrado na assinatura')
     }
 
-    // Determinar plano baseado no valor
-    let plano = 'starter'
+    // Plano pela REFERÊNCIA: a linha que create-subscription gravou com o plano
+    // escolhido. Com duas tabelas de preço o valor não diz mais o plano com
+    // segurança; ele só decide quando a assinatura foi criada fora do sistema.
     const valor = parseFloat(subscription.transaction_amount || subscription.auto_recurring?.transaction_amount || 0)
-
-    if (valor >= 149) {
-      plano = 'premium'
-    } else if (valor >= 99) {
-      plano = 'pro'
-    } else {
-      plano = 'starter'
-    }
+    const plano = planoValido(existingSubscription?.plano) || planoPorValorSemReferencia(valor)
 
     // Atualizar ou criar registro de assinatura
     const subscriptionData = {
@@ -233,6 +242,10 @@ async function handleSubscriptionWebhook(supabase: any, webhookData: any) {
     // aprovada (subscription_authorized_payment, payment, conciliar-cartao-mp).
     const primeiraAutorizacao = statusAnterior === null || statusAnterior === 'pending'
     if (subscription.status === 'authorized' && primeiraAutorizacao) {
+      // Antes de gravar o plano: a tabela que o cartão COBRA (gravada por
+      // create-subscription; o valor da preapproval é fixo no MP) define a
+      // tabela da conta. Assinatura antiga sem tabela: o banco decide.
+      await aplicarTabelaDoPagamento(supabase, userId, plano, existingSubscription?.tabela_preco ?? null)
       await supabase.rpc('ativar_assinatura_usuario', {
         p_user_id: userId,
         p_plano: plano,
@@ -298,7 +311,7 @@ async function handleAuthorizedPaymentWebhook(supabase: any, webhookData: any) {
     // Localiza a assinatura (e o dono) pelo preapproval/subscription_id
     const { data: assinatura } = await supabase
       .from('assinaturas_mercadopago')
-      .select('id, user_id, plano, status')
+      .select('id, user_id, plano, status, tabela_preco')
       .eq('subscription_id', preapprovalId)
       .single()
 
@@ -341,6 +354,9 @@ async function handleAuthorizedPaymentWebhook(supabase: any, webhookData: any) {
       // Sem payment_id não dá para garantir que é a primeira vez; repetido não renova.
       console.log(`⏩ Recorrência ${paymentId || '(sem payment_id)'} já processada ou sem id — não renova de novo`)
     } else if (paymentStatus === 'approved') {
+      // Antes de gravar o plano: a tabela que o cartão COBRA (valor fixo no MP).
+      await aplicarTabelaDoPagamento(supabase, assinatura.user_id, assinatura.plano,
+        assinatura.tabela_preco ?? null, paymentId ? paymentId.toString() : null)
       // Estende +30 dias (ativar_assinatura_usuario seta plano_vencimento = NOW()+30)
       await supabase.rpc('ativar_assinatura_usuario', {
         p_user_id: assinatura.user_id,
@@ -405,13 +421,17 @@ async function handlePaymentWebhook(supabase: any, webhookData: any) {
     // Extrair user_id - pode vir como string ou JSON
     let userId = null
     let planoFromRef = null
+    let tabelaFromRef: string | null = null
     let tipoPagamento = null
 
     try {
       // Tentar parsear como JSON (pagamento Pix)
       const refData = JSON.parse(payment.external_reference)
       userId = refData.user_id
-      planoFromRef = refData.plano
+      planoFromRef = planoValido(refData.plano)
+      // Tabela de preço cobrada (Pix gerado depois do reajuste). Pix antigo
+      // não tem: aí o banco decide.
+      tabelaFromRef = tabelaDaReferencia(payment.external_reference)
       tipoPagamento = refData.tipo // 'pix_mensal'
     } catch {
       // Se não for JSON, é o user_id direto (assinatura)
@@ -441,7 +461,7 @@ async function handlePaymentWebhook(supabase: any, webhookData: any) {
     if (subscriptionId) {
       const { data } = await supabase
         .from('assinaturas_mercadopago')
-        .select('id, user_id, plano, status')
+        .select('id, user_id, plano, status, tabela_preco')
         .eq('subscription_id', subscriptionId)
         .order('updated_at', { ascending: false })
         .limit(1)
@@ -474,10 +494,12 @@ async function handlePaymentWebhook(supabase: any, webhookData: any) {
       payment_method_id: payment.payment_method_id,
       data_pagamento: payment.date_created,
       data_aprovacao: payment.date_approved,
+      // Mantém a tabela cobrada (create-pix-payment grava; o webhook não pode apagar)
       raw_webhook: {
         ...webhookData,
         plano: planoFromRef,
         tipo: tipoPagamento,
+        tabela: tabelaFromRef,
       },
     }
 
@@ -499,10 +521,46 @@ async function handlePaymentWebhook(supabase: any, webhookData: any) {
       if (isPix && planoFromRef && jaEstavaAprovado) {
         console.log(`⏩ Pix ${paymentId} já estava aprovado — não renova de novo`)
       } else if (isPix && planoFromRef) {
-        // Determinar limite mensal baseado no plano
-        let limiteMensal = 200 // starter
-        if (planoFromRef === 'pro') limiteMensal = 600
-        if (planoFromRef === 'premium') limiteMensal = 3000
+        const limiteMensal = LIMITE_POR_PLANO[planoFromRef]
+
+        // Antes de gravar o plano: conta sem tabela ganha a que pagou; upgrade
+        // pago na tabela nova passa a conta para a nova (sem volta). O próprio
+        // pagamento (já gravado como aprovado acima) é ignorado na pergunta
+        // "já pagou antes?" — senão cliente novo pareceria ex-cliente.
+        await aplicarTabelaDoPagamento(supabase, userId, planoFromRef, tabelaFromRef, paymentId.toString())
+
+        // Pix pago com valor/tabela diferente do que a conta paga hoje (ex.: QR
+        // antigo pago depois do D+4, ou Pix sem tabela na referência gerado
+        // antes do reajuste). Decisão do dono: aceita como pagamento do ciclo,
+        // sem cobrar diferença — só registra a divergência para conferência
+        // (aparece em /admin/assinaturas → Tabela de preço).
+        try {
+          const cot = await cotarPlano(supabase, userId, planoFromRef)
+          const valorPago = Number(payment.transaction_amount || 0)
+          const valorDiverge = Math.abs(valorPago - cot.valor) >= 0.01
+          const tabelaDiverge = !!tabelaFromRef && tabelaFromRef !== cot.tabela
+          if (valorDiverge || tabelaDiverge) {
+            const { data: linhaConta } = await supabase
+              .from('mensalli_assinatura')
+              .select('tabela_mudou_motivo')
+              .eq('user_id', userId)
+              .maybeSingle()
+            const divergencia = linhaConta?.tabela_mudou_motivo === 'inadimplencia_d4' && valorPago < cot.valor
+              ? 'valor_antigo_pos_d4'
+              : 'valor_diferente_da_tabela'
+            await registrarDivergencia(supabase, paymentId.toString(), {
+              divergencia,
+              tabela_paga: tabelaFromRef,
+              tabela_conta: cot.tabela,
+              valor_pago: valorPago,
+              valor_tabela_conta: cot.valor,
+              plano: planoFromRef,
+            })
+            console.warn(`⚠️ Pix ${paymentId}: pago R$ ${valorPago} (tabela ${tabelaFromRef ?? '?'}), conta paga R$ ${cot.valor} (tabela ${cot.tabela}) — ${divergencia}`)
+          }
+        } catch (e) {
+          console.error(`⚠️ Não consegui conferir a divergência do Pix ${paymentId}:`, (e as Error).message)
+        }
 
         // Calcular data de expiração (30 dias a partir da APROVAÇÃO do pagamento,
         // não de "agora": um aviso atrasado ou reenviado não empurra o vencimento)
@@ -542,6 +600,16 @@ async function handlePaymentWebhook(supabase: any, webhookData: any) {
 
         await supabase.from('usuarios').update(atualizacao).eq('id', userId)
 
+        // Alterar plano exige as DUAS tabelas (usuarios + controle_planos).
+        // Faltava aqui: era a origem das contas com controle_planos errado.
+        const { error: erroControle } = await supabase.from('controle_planos').update({
+          plano: planoFromRef,
+          limite_mensal: limiteMensal,
+          status: 'ativo',
+          updated_at: new Date().toISOString(),
+        }).eq('user_id', userId)
+        if (erroControle) console.error(`⚠️ Pix ${paymentId}: usuarios renovado, controle_planos NÃO atualizado:`, erroControle.message)
+
         console.log(`✅ Pix aprovado - usuário ${userId} ativado com plano ${planoFromRef} por 30 dias`)
       }
       // Cobrança de assinatura aprovada. Não exige assinatura.status ===
@@ -554,6 +622,12 @@ async function handlePaymentWebhook(supabase: any, webhookData: any) {
         console.log(`⏩ Cobrança ${paymentId} aprovada há mais de 35 dias — não renova`)
       }
       else if (assinatura && !jaEstavaAprovado) {
+        // Antes de gravar o plano: a tabela que o cartão COBRA (gravada por
+        // create-subscription; valor fixo no MP). Ex.: cartão assinado em
+        // dezembro a 49,90 cria a linha 2025 — em janeiro tela e lembrete
+        // seguem 49,90, igual ao débito. Este pagamento é ignorado em "já pagou".
+        await aplicarTabelaDoPagamento(supabase, userId, assinatura.plano,
+          assinatura.tabela_preco ?? null, paymentId.toString())
         await supabase.rpc('ativar_assinatura_usuario', {
           p_user_id: userId,
           p_plano: assinatura.plano,

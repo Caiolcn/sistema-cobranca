@@ -9,6 +9,7 @@ import { formatarBRL } from '../ciclo'
 import { PLANOS_ANUAIS } from './metas'
 import { calcularAno, calcularOrganico, calcularRetencao, calcularFunil, gerarSacadas } from './calculo'
 import useDadosPlanejamento from './useDadosPlanejamento'
+import { precoDaConta } from '../useAdminContas'
 
 /* ============================================================
    Planejamento › Visão do ano
@@ -105,7 +106,7 @@ export default function AbaAno({ ano, dados }) {
 
   const receitaMensal = useMemo(() => dados.contas
     .filter(c => c.ciclo === 'ativo' || c.ciclo === 'vencendo')
-    .reduce((s, c) => s + dados.precoDoPlano(c.plano), 0), [dados])
+    .reduce((s, c) => s + precoDaConta(c), 0), [dados])
 
   const temMetas = !!plano?.meses
   const anoCorrente = ano === hoje.getFullYear()

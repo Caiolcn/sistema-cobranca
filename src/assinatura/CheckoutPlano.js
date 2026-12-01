@@ -5,7 +5,8 @@ import Button from '../design-system/components/Button'
 import { mercadoPagoService } from '../services/mercadoPagoService'
 import { supabase } from '../supabaseClient'
 import { trackInitiateCheckout } from '../utils/metaPixel'
-import { planoPorId, precoDoPlano, nomeDoPlano, formatarBRL } from '../planosMensalli'
+import { planoPorId, nomeDoPlano, formatarBRL } from '../planosMensalli'
+import PrecosIndisponiveis from './PrecosIndisponiveis'
 
 /* ============================================================
    CheckoutPlano — pagar/renovar um plano do Mensalli
@@ -22,6 +23,12 @@ import { planoPorId, precoDoPlano, nomeDoPlano, formatarBRL } from '../planosMen
 
    Props:
      plano       — 'starter' | 'pro' | 'premium'
+     valor       — preço deste plano PARA ESTA CONTA (usePrecosMensalli:
+                   tabela 2025 ou 2027). null = ainda carregando: aí a caixa
+                   mostra "carregando" e não deixa pagar. Só exibição: quem
+                   decide o valor cobrado é o servidor, e o Pix mostra o que
+                   ele cobrou.
+     erroPrecos / onTentarDeNovo — a cotação falhou: mostra o erro e o botão.
      motivo      — 'renovacao' | 'upgrade' | 'downgrade' | 'assinatura'
      onClose     — fecha o modal
      onPago      — chamado quando o Pix é confirmado (recarrega a conta)
@@ -37,7 +44,9 @@ const TITULO_POR_MOTIVO = {
   assinatura: 'Assinar o Mensalli'
 }
 
-export default function CheckoutPlano({ plano, motivo = 'assinatura', onClose, onPago }) {
+export default function CheckoutPlano({
+  plano, valor = null, erroPrecos = null, onTentarDeNovo, motivo = 'assinatura', onClose, onPago,
+}) {
   const [loading, setLoading] = useState(false)
   const [metodo, setMetodo] = useState(null)
   const [pixData, setPixData] = useState(null)
@@ -47,11 +56,12 @@ export default function CheckoutPlano({ plano, motivo = 'assinatura', onClose, o
   const pollingRef = useRef(null)
 
   const info = planoPorId(plano)
-  const valor = precoDoPlano(plano)
   // O deep link abre o modal antes de a conta responder: aqui `plano` ainda é
   // null. Melhor a caixa aparecer na hora com um esqueleto do que a pessoa
   // ficar olhando a tela achando que o link não funcionou.
   const resolvendoPlano = !plano
+  // Sem o valor da conta vindo do banco, não mostra preço nem deixa pagar.
+  const semValor = valor == null
 
   // Polling do Pix: confere o pagamento ESPECÍFICO, não `plano_pago`.
   // Numa renovação a flag já está true antes de pagar — olhar pra ela daria
@@ -97,7 +107,7 @@ export default function CheckoutPlano({ plano, motivo = 'assinatura', onClose, o
     try {
       const data = await mercadoPagoService.criarPagamentoPix(plano)
       setPixData(data)
-      trackInitiateCheckout(valor, plano)
+      trackInitiateCheckout(data?.valor ?? valor, plano)
     } catch (e) {
       console.error('Erro ao gerar Pix:', e)
       setErro(e.message || 'Não consegui gerar o Pix agora. Tente de novo em instantes.')
@@ -209,7 +219,9 @@ export default function CheckoutPlano({ plano, motivo = 'assinatura', onClose, o
       isOpen
       onClose={onClose}
       title={TITULO_POR_MOTIVO[motivo] || 'Pagamento'}
-      subtitle={resolvendoPlano ? 'Carregando seu plano…' : `Plano ${nomeDoPlano(plano)} · ${formatarBRL(valor)}/mês`}
+      subtitle={resolvendoPlano
+        ? 'Carregando seu plano…'
+        : (semValor ? `Plano ${nomeDoPlano(plano)}` : `Plano ${nomeDoPlano(plano)} · ${formatarBRL(valor)}/mês`)}
       size="sm"
     >
       <Modal.Body>
@@ -218,6 +230,10 @@ export default function CheckoutPlano({ plano, motivo = 'assinatura', onClose, o
             <Icon icon="mdi:alert-circle-outline" width="18" />
             <span>{erro}</span>
           </div>
+        )}
+
+        {!resolvendoPlano && semValor && (
+          <PrecosIndisponiveis erro={erroPrecos} onTentarDeNovo={onTentarDeNovo} />
         )}
 
         {info && (
@@ -232,7 +248,7 @@ export default function CheckoutPlano({ plano, motivo = 'assinatura', onClose, o
           type="button"
           className="ma-checkout__metodo ma-checkout__metodo--destaque"
           onClick={pagarComCartao}
-          disabled={loading || resolvendoPlano}
+          disabled={loading || resolvendoPlano || semValor}
         >
           <Icon icon="mdi:credit-card-outline" width="28" />
           <span>
@@ -245,7 +261,7 @@ export default function CheckoutPlano({ plano, motivo = 'assinatura', onClose, o
           type="button"
           className="ma-checkout__metodo"
           onClick={pagarComPix}
-          disabled={loading || resolvendoPlano}
+          disabled={loading || resolvendoPlano || semValor}
         >
           <Icon icon="mdi:qrcode" width="28" />
           <span>

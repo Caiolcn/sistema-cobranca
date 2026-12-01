@@ -10,6 +10,7 @@ import Select from './design-system/components/Select'
 import SearchInput from './design-system/components/SearchInput'
 import EmptyState from './design-system/components/EmptyState'
 import Modal from './design-system/components/Modal'
+import Input from './design-system/components/Input'
 
 /* ============================================================
    Assinaturas — quem pagou o Mensalli, direto do Mercado Pago
@@ -160,6 +161,7 @@ export default function AdminAssinaturas() {
   const [lancando, setLancando] = useState(null) // pagamento aberto no modal
   const [vinculando, setVinculando] = useState(null) // assinatura aberta no modal
   const [detalhe, setDetalhe] = useState(null) // pagamento aberto no detalhe
+  const [manualAberto, setManualAberto] = useState(false) // pagamento por fora
 
   const carregar = useCallback(async () => {
     setCarregando(true)
@@ -398,6 +400,7 @@ export default function AdminAssinaturas() {
             <Select options={PERIODOS} value={periodo} onChange={setPeriodo} />
           </div>
           <Button variant="outline" icon="mdi:refresh" onClick={carregar} loading={carregando}>Atualizar</Button>
+          <Button variant="outline" icon="mdi:cash-plus" onClick={() => setManualAberto(true)}>Pagamento por fora</Button>
         </div>
       </div>
 
@@ -447,6 +450,7 @@ export default function AdminAssinaturas() {
               items={[
                 { value: 'recebimentos', label: 'Recebimentos', icon: 'mdi:cash-check', count: pagamentosVisiveis.length },
                 { value: 'assinaturas', label: 'Assinaturas no cartão', icon: 'mdi:credit-card-outline', count: assinaturasVisiveis.length },
+                { value: 'tabelas', label: 'Tabela de preço', icon: 'mdi:tag-outline' },
               ]}
               value={aba}
               onChange={setAba}
@@ -483,6 +487,8 @@ export default function AdminAssinaturas() {
               emptyMessage="Troque o filtro ou aumente o período."
               emptyIcon="mdi:cash-remove"
             />
+          ) : aba === 'tabelas' ? (
+            <PainelTabelas busca={termo} />
           ) : (
             <Table
               columns={colunasAssinaturas}
@@ -516,7 +522,443 @@ export default function AdminAssinaturas() {
         onClose={() => setVinculando(null)}
         onVinculado={() => { setVinculando(null); carregar() }}
       />
+
+      {manualAberto && (
+        <ModalPagamentoManual
+          onClose={() => setManualAberto(false)}
+          onRegistrado={() => { setManualAberto(false); carregar() }}
+        />
+      )}
     </div>
+  )
+}
+
+/* ---------- Pagamento por fora (chave Pix pessoal do dono) ----------
+   O sistema não vê esse dinheiro. Sem o registro, a conta vence e, depois
+   da virada de jan/2027, no D+4 passa sozinha para a tabela nova. Aqui o
+   admin dá baixa no ciclo: novo vencimento = maior(vencimento atual, data do
+   pagamento) + 30 dias — a mesma regra do "Lançar". Quem já tinha virado de
+   tabela por esse ciclo e pagou até o D+3 volta para a tabela antiga.
+   Tudo acontece numa função do banco (admin_registrar_pagamento_manual). */
+
+const hojeISO = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })
+const nomeConta = (c) => c?.nome_empresa?.trim() || c?.nome_completo || c?.email || '—'
+
+function ModalPagamentoManual({ onClose, onRegistrado }) {
+  const [contas, setContas] = useState([])
+  const [contaId, setContaId] = useState('')
+  const [valor, setValor] = useState('')
+  const [pagoEm, setPagoEm] = useState(hojeISO())
+  const [observacao, setObservacao] = useState('')
+  const [salvando, setSalvando] = useState(false)
+  const [erro, setErro] = useState(null)
+  const [feito, setFeito] = useState(null)
+
+  useEffect(() => {
+    let cancelado = false
+    supabase
+      .from('usuarios')
+      .select('id, nome_empresa, nome_completo, email, plano, plano_pago, plano_vencimento')
+      .or('role.is.null,role.neq.admin')
+      .then(({ data, error }) => {
+        if (cancelado) return
+        if (error) { setErro('Não consegui carregar as contas: ' + error.message); return }
+        // Pagantes primeiro: é quase sempre um deles.
+        setContas((data || []).sort((a, b) =>
+          (Number(!!b.plano_pago) - Number(!!a.plano_pago)) || nomeConta(a).localeCompare(nomeConta(b), 'pt-BR')))
+      })
+    return () => { cancelado = true }
+  }, [])
+
+  const conta = contas.find(c => c.id === contaId) || null
+
+  // Sugere o valor que a conta paga hoje (tabela dela). O admin pode mudar:
+  // vale o que caiu de verdade.
+  useEffect(() => {
+    if (!contaId) return
+    let cancelado = false
+    supabase.rpc('preco_mensalli', { p_user_id: contaId, p_plano: null }).then(({ data }) => {
+      if (!cancelado && data != null) setValor(String(Number(data).toFixed(2)))
+    })
+    return () => { cancelado = true }
+  }, [contaId])
+
+  let previa = null
+  if (conta && pagoEm) {
+    const pago = new Date(`${pagoEm}T12:00:00-03:00`)
+    const venc = conta.plano_vencimento ? new Date(conta.plano_vencimento) : null
+    const base = venc && venc > pago ? venc : pago
+    previa = new Date(base.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString()
+  }
+
+  const opcoes = contas.map(c => ({
+    value: c.id,
+    label: `${nomeConta(c)}${c.email ? ` — ${c.email}` : ''}${c.plano_pago ? '' : ' (sem plano pago)'}`,
+  }))
+
+  const valorNumero = Number(String(valor).replace(',', '.'))
+  const podeSalvar = !!contaId && Number.isFinite(valorNumero) && valorNumero > 0 && !!pagoEm
+
+  const confirmar = async () => {
+    setSalvando(true)
+    setErro(null)
+    try {
+      const { data, error } = await supabase.rpc('admin_registrar_pagamento_manual', {
+        p_user_id: contaId,
+        p_valor: valorNumero,
+        p_pago_em: pagoEm,
+        p_observacao: observacao.trim() || null,
+      })
+      if (error) throw new Error(error.message)
+      setFeito(data)
+    } catch (e) {
+      setErro(e.message)
+    } finally {
+      setSalvando(false)
+    }
+  }
+
+  if (feito) {
+    return (
+      <Modal isOpen onClose={onRegistrado} title="Pagamento registrado" size="sm">
+        <Modal.Body>
+          <div style={{ fontSize: 14, lineHeight: 1.6 }}>
+            <strong>{nomeConta(conta)}</strong> agora vence em <strong>{data(feito.plano_vencimento)}</strong>.
+            {feito.tabela_revertida && (
+              <><br />A conta tinha passado para a tabela nova por esse atraso e voltou para a tabela antiga.</>
+            )}
+          </div>
+        </Modal.Body>
+        <Modal.Footer>
+          <Button variant="primary" onClick={onRegistrado}>Fechar</Button>
+        </Modal.Footer>
+      </Modal>
+    )
+  }
+
+  return (
+    <Modal isOpen onClose={onClose} title="Registrar pagamento por fora" subtitle="Pix na chave pessoal ou outro pagamento que o sistema não viu" size="md">
+      <Modal.Body>
+        <div style={{ display: 'grid', gap: 14 }}>
+          <div>
+            <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6 }}>Conta do Mensalli</div>
+            <Select options={opcoes} value={contaId} onChange={setContaId} searchable placeholder="Escolha a conta que pagou" />
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12 }}>
+            <Input label="Valor recebido" prefix="R$" inputMode="decimal" value={valor} onChange={e => setValor(e.target.value)} />
+            <Input label="Data do pagamento" type="date" value={pagoEm} max={hojeISO()} onChange={e => setPagoEm(e.target.value)} />
+          </div>
+          <Input label="Observação (opcional)" value={observacao} onChange={e => setObservacao(e.target.value)} placeholder="Ex.: Pix na chave pessoal, comprovante no WhatsApp" />
+          <div style={{ fontSize: 13, color: 'var(--text-secondary, #6b7280)' }}>
+            Renova 30 dias a partir do vencimento atual (ou da data do pagamento, se já estava vencida). O plano não muda.
+            {previa && <> Novo vencimento: <strong>{data(previa)}</strong>.</>}
+          </div>
+          {erro && <div style={{ color: 'var(--danger-600, #dc2626)', fontSize: 14 }}>{erro}</div>}
+        </div>
+      </Modal.Body>
+      <Modal.Footer>
+        <Button variant="outline" onClick={onClose}>Cancelar</Button>
+        <Button variant="primary" icon="mdi:check" onClick={confirmar} loading={salvando} disabled={!podeSalvar}>
+          Registrar e renovar
+        </Button>
+      </Modal.Footer>
+    </Modal>
+  )
+}
+
+/* ---------- Tabela de preço de cada conta (reajuste jan/2027) ----------
+   Quem está na tabela antiga, quem passou para a nova, quando e por quê.
+   "Precisa ação": quem o cron do D+4 NÃO vira sozinho — cartão ativo no
+   Mercado Pago (o MP cobra o valor fixo da preapproval; esses cartões migram
+   à mão para o Asaas em janeiro) ou pagamento aprovado que não renovou.
+   "Pagamentos com valor diferente": Pix pago com valor/tabela que não é o
+   que a conta paga hoje (ex.: QR antigo pago depois do D+4) — aceito sem
+   cobrar diferença (decisão do dono), listado aqui para conferência.
+   "Simular a virada" mostra o que o cron faria hoje (não grava).
+   "Voltar para a antiga" desfaz uma troca feita por engano — só para conta
+   que já esteve na antiga; fica registrado como 'manual'. */
+
+const MOTIVO_TABELA = {
+  inadimplencia_d4: 'não pagou até o D+3',
+  upgrade: 'mudou para um plano maior',
+  retorno: 'ex-cliente que voltou',
+  manual: 'ajuste do admin',
+}
+
+const DIVERGENCIA = {
+  valor_antigo_pos_d4: 'valor antigo pago depois do D+4',
+  valor_diferente_da_tabela: 'valor diferente da tabela da conta',
+  tabela_diferente_da_conta: 'tabela diferente da conta',
+}
+
+const ACAO_SIMULACAO = {
+  viraria: 'passaria para a tabela nova',
+  precisa_acao_cartao_mp: 'tem cartão ativo no Mercado Pago — migrar à mão',
+  precisa_acao_pagamento_sem_renovar: 'tem pagamento aprovado que não renovou — confira',
+}
+
+const hojeBR = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })
+
+function PainelTabelas({ busca }) {
+  const [carregando, setCarregando] = useState(true)
+  const [erro, setErro] = useState(null)
+  const [linhas, setLinhas] = useState([])
+  const [cfg, setCfg] = useState(null)
+  const [comCartaoMp, setComCartaoMp] = useState(() => new Set())
+  const [divergencias, setDivergencias] = useState([])
+  const [simulacao, setSimulacao] = useState(null)
+  const [simulando, setSimulando] = useState(false)
+  const [revertendo, setRevertendo] = useState(null)
+
+  const simular = useCallback(async () => {
+    setSimulando(true)
+    const { data: res, error } = await supabase.rpc('mensalli_virada_tabela_rodar', { p_simular: true })
+    setSimulando(false)
+    if (error) { setErro(error.message); return }
+    setSimulacao(res || [])
+  }, [])
+
+  const carregar = useCallback(async () => {
+    setCarregando(true)
+    setErro(null)
+    const [ass, contas, config, cartoes, diverg] = await Promise.all([
+      supabase.from('mensalli_assinatura')
+        .select('user_id, tabela_preco, cortesia, cortesia_motivo, origem, tabela_mudou_em, tabela_mudou_motivo, tabela_mudou_ref_vencimento'),
+      supabase.from('usuarios')
+        .select('id, nome_empresa, nome_completo, email, plano, plano_pago, plano_vencimento')
+        .eq('plano_pago', true),
+      supabase.from('mensalli_cobranca_saas_config')
+        .select('virada_inicio, tabela_antiga, tabela_nova').eq('id', true).maybeSingle(),
+      supabase.from('assinaturas_mercadopago').select('user_id').eq('status', 'authorized'),
+      supabase.from('pagamentos_mercadopago')
+        .select('payment_id, user_id, valor, data_aprovacao, data_pagamento, metadata')
+        .not('metadata->>divergencia', 'is', null)
+        .order('created_at', { ascending: false })
+        .limit(50),
+    ])
+    const falha = ass.error || contas.error || config.error || cartoes.error || diverg.error
+    if (falha) {
+      setErro(falha.message)
+      setCarregando(false)
+      return
+    }
+    // Pagantes + quem tem linha (mesmo sem plano pago agora)
+    const porId = new Map((contas.data || []).map(c => [c.id, { conta: c, ass: null }]))
+    const faltando = []
+    for (const a of (ass.data || [])) {
+      if (porId.has(a.user_id)) porId.get(a.user_id).ass = a
+      else { porId.set(a.user_id, { conta: null, ass: a }); faltando.push(a.user_id) }
+    }
+    if (faltando.length) {
+      const { data: extras } = await supabase.from('usuarios')
+        .select('id, nome_empresa, nome_completo, email, plano, plano_pago, plano_vencimento').in('id', faltando)
+      for (const c of (extras || [])) if (porId.has(c.id)) porId.get(c.id).conta = c
+    }
+    setLinhas([...porId.entries()].map(([id, v]) => ({ id, ...v })))
+    setCfg(config.data || null)
+    setComCartaoMp(new Set((cartoes.data || []).map(c => c.user_id)))
+    setDivergencias(diverg.data || [])
+    setCarregando(false)
+    // "Precisa ação" sai da mesma regra do cron (antes da virada, vem vazio).
+    simular()
+  }, [simular])
+
+  useEffect(() => { carregar() }, [carregar])
+
+  const antiga = cfg?.tabela_antiga || '2025'
+  const nova = cfg?.tabela_nova || '2027'
+  const viradaInicio = cfg?.virada_inicio || null
+  const antesDaVirada = !!viradaInicio && hojeBR() < viradaInicio
+  const dataVirada = viradaInicio ? data(viradaInicio + 'T12:00:00-03:00') : null
+
+  // Tabela que a conta paga HOJE. Sem linha: antes da virada é a antiga
+  // (até virada_inicio); depois, a nova.
+  const tabelaDe = (l) => l.ass?.tabela_preco || (antesDaVirada ? antiga : nova)
+
+  const visiveis = linhas
+    .filter(l => !busca || [nomeConta(l.conta), l.conta?.email, tabelaDe(l)].some(c => String(c ?? '').toLowerCase().includes(busca)))
+    .sort((a, b) => String(b.ass?.tabela_mudou_em || '').localeCompare(String(a.ass?.tabela_mudou_em || ''))
+      || nomeConta(a.conta).localeCompare(nomeConta(b.conta), 'pt-BR'))
+
+  const contagem = {
+    antiga: linhas.filter(l => !l.ass?.cortesia && tabelaDe(l) === antiga).length,
+    nova: linhas.filter(l => !l.ass?.cortesia && tabelaDe(l) === nova).length,
+    cortesia: linhas.filter(l => l.ass?.cortesia).length,
+    cartaoMp: linhas.filter(l => comCartaoMp.has(l.id)).length,
+  }
+
+  const precisaAcao = (simulacao || []).filter(s => s.acao !== 'viraria')
+  const passariam = (simulacao || []).filter(s => s.acao === 'viraria')
+
+  const colunas = [
+    {
+      key: 'conta', label: 'Conta', render: l => (
+        <div>
+          <div style={{ fontWeight: 600 }}>{nomeConta(l.conta)}</div>
+          <div style={{ fontSize: 12, color: 'var(--text-secondary, #6b7280)' }}>
+            {l.conta?.email || l.id}{l.conta && !l.conta.plano_pago ? ' · sem plano pago' : ''}
+          </div>
+        </div>
+      ),
+    },
+    { key: 'plano', label: 'Plano', render: l => NOME_PLANO[l.conta?.plano] || l.conta?.plano || '—' },
+    { key: 'venc', label: 'Vence', render: l => data(l.conta?.plano_vencimento) },
+    {
+      key: 'tabela', label: 'Tabela', render: l => (
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          {l.ass?.cortesia ? <Badge variant="info">Cortesia</Badge>
+            : !l.ass ? (
+              antesDaVirada
+                ? <Badge variant="default">{antiga} até {dataVirada}</Badge>
+                : <Badge variant="warning">{nova} (sem registro)</Badge>
+            )
+            : <Badge variant={l.ass.tabela_preco === antiga ? 'success' : 'warning'}>{l.ass.tabela_preco}</Badge>}
+          {comCartaoMp.has(l.id) && <Badge variant="info" size="sm">cartão MP</Badge>}
+        </div>
+      ),
+    },
+    {
+      key: 'troca', label: 'Última troca', render: l => l.ass?.tabela_mudou_em ? (
+        <div>
+          <div>{dataHora(l.ass.tabela_mudou_em)}</div>
+          <div style={{ fontSize: 12, color: 'var(--text-secondary, #6b7280)' }}>
+            {MOTIVO_TABELA[l.ass.tabela_mudou_motivo] || l.ass.tabela_mudou_motivo}
+            {l.ass.tabela_mudou_ref_vencimento ? ` · venc. ${data(l.ass.tabela_mudou_ref_vencimento + 'T12:00:00-03:00')}` : ''}
+          </div>
+        </div>
+      ) : <span style={{ color: 'var(--text-secondary, #6b7280)' }}>—</span>,
+    },
+    {
+      key: 'acoes', label: '', align: 'right', render: l => (
+        l.ass && l.ass.tabela_preco === nova && ['inadimplencia_d4', 'upgrade', 'retorno'].includes(l.ass.tabela_mudou_motivo) ? (
+          <Button size="sm" variant="outline" icon="mdi:undo-variant" onClick={() => setRevertendo(l)}>
+            Voltar para a {antiga}
+          </Button>
+        ) : null
+      ),
+    },
+  ]
+
+  const caixa = { border: '1px solid var(--color-border, #e5e7eb)', borderRadius: 8, padding: 12, fontSize: 14 }
+
+  return (
+    <div style={{ display: 'grid', gap: 12 }}>
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div style={{ fontSize: 14, color: 'var(--text-secondary, #6b7280)' }}>
+          {carregando ? 'Carregando…' : (
+            <>Tabela {antiga}: <strong>{contagem.antiga}</strong> · tabela {nova}: <strong>{contagem.nova}</strong>
+              {' '}· cortesia: <strong>{contagem.cortesia}</strong> · cartão MP ativo: <strong>{contagem.cartaoMp}</strong>
+              {dataVirada && <> · virada em {dataVirada}</>}</>
+          )}
+        </div>
+        <Button size="sm" variant="outline" icon="mdi:play-outline" onClick={simular} loading={simulando}>
+          Simular a virada de hoje
+        </Button>
+      </div>
+
+      {precisaAcao.length > 0 && (
+        <div style={{ ...caixa, borderColor: 'var(--warning-500, #f59e0b)' }}>
+          <strong>Precisa ação ({precisaAcao.length}):</strong> o cron não muda estas contas sozinho.
+          <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
+            {precisaAcao.map(s => (
+              <li key={s.user_id}>
+                {s.nome} (venc. {data(s.vencimento + 'T12:00:00-03:00')}): {ACAO_SIMULACAO[s.acao] || s.acao}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {divergencias.length > 0 && (
+        <div style={caixa}>
+          <strong>Pagamentos com valor diferente da tabela ({divergencias.length}):</strong> aceitos, sem cobrar diferença.
+          <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
+            {divergencias.map(d => {
+              const linha = linhas.find(l => l.id === d.user_id)
+              const m = d.metadata || {}
+              return (
+                <li key={d.payment_id}>
+                  {nomeConta(linha?.conta) !== '—' ? nomeConta(linha?.conta) : d.user_id}
+                  {' · '}{dataHora(d.data_aprovacao || d.data_pagamento)}
+                  {' · '}pagou {brl(m.valor_pago ?? d.valor)}, a conta paga {m.valor_tabela_conta != null ? brl(m.valor_tabela_conta) : `a tabela ${m.tabela_conta || '?'}`}
+                  {' · '}{DIVERGENCIA[m.divergencia] || m.divergencia}
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      )}
+
+      {simulacao && (
+        <div style={caixa}>
+          <strong>Simulação de hoje (nada foi gravado):</strong>{' '}
+          {antesDaVirada
+            ? `a virada só começa em ${dataVirada}.`
+            : passariam.length === 0
+              ? 'ninguém passaria para a tabela nova hoje.'
+              : passariam.map(s => `${s.nome} (venc. ${data(s.vencimento + 'T12:00:00-03:00')})`).join(' · ')}
+        </div>
+      )}
+
+      {erro && <div style={{ color: 'var(--danger-600, #dc2626)', fontSize: 14 }}>{erro}</div>}
+
+      <Table
+        columns={colunas}
+        data={visiveis}
+        rowKey="id"
+        loading={carregando}
+        emptyTitle="Nenhuma conta"
+        emptyMessage="Rode o sql-precos-tabela-antiga-backfill.sql para montar a lista."
+        emptyIcon="mdi:tag-off-outline"
+      />
+
+      {revertendo && (
+        <ModalReverterTabela
+          linha={revertendo}
+          antiga={antiga}
+          onClose={() => setRevertendo(null)}
+          onFeito={() => { setRevertendo(null); carregar() }}
+        />
+      )}
+    </div>
+  )
+}
+
+function ModalReverterTabela({ linha, antiga, onClose, onFeito }) {
+  const [observacao, setObservacao] = useState('')
+  const [salvando, setSalvando] = useState(false)
+  const [erro, setErro] = useState(null)
+
+  const confirmar = async () => {
+    setSalvando(true)
+    setErro(null)
+    const { error } = await supabase.rpc('admin_reverter_tabela', {
+      p_user_id: linha.id,
+      p_observacao: observacao.trim(),
+    })
+    setSalvando(false)
+    if (error) { setErro(error.message); return }
+    onFeito()
+  }
+
+  return (
+    <Modal isOpen onClose={onClose} title={`Voltar para a tabela ${antiga}`} subtitle={nomeConta(linha.conta)} size="sm">
+      <Modal.Body>
+        <div style={{ display: 'grid', gap: 12 }}>
+          <div style={{ fontSize: 14, lineHeight: 1.6 }}>
+            A conta volta a pagar o preço antigo a partir da próxima cobrança. Fica registrado quem fez e por quê.
+          </div>
+          <Input label="Por quê?" value={observacao} onChange={e => setObservacao(e.target.value)} placeholder="Ex.: pagou pela chave pessoal no dia 5" />
+          {erro && <div style={{ color: 'var(--danger-600, #dc2626)', fontSize: 14 }}>{erro}</div>}
+        </div>
+      </Modal.Body>
+      <Modal.Footer>
+        <Button variant="outline" onClick={onClose}>Cancelar</Button>
+        <Button variant="primary" icon="mdi:undo-variant" onClick={confirmar} loading={salvando} disabled={!observacao.trim()}>
+          Voltar para a {antiga}
+        </Button>
+      </Modal.Footer>
+    </Modal>
   )
 }
 

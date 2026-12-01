@@ -15,6 +15,7 @@ import {
   nomeDaConta, telefoneDaConta,
 } from './ciclo'
 import { AREAS_ATUACAO, COMO_CONHECEU, rotuloArea, rotuloComoConheceu } from '../data/perfilNegocio'
+import { precoDaConta } from './useAdminContas'
 
 /* ============================================================
    Aba Contas
@@ -46,7 +47,7 @@ const FOCOS = {
 }
 
 export default function AbaContas({ dados, filtrosURL, onFiltrosChange, onEditar, isSmallScreen }) {
-  const { contas, carregando, precoDoPlano, nomeDoPlano } = dados
+  const { contas, carregando, nomeDoPlano } = dados
 
   // Os filtros vivem na URL (o shell é dono deles). O estado local existe só
   // para busca e ordenação, que não valem uma entrada de histórico.
@@ -279,7 +280,7 @@ export default function AbaContas({ dados, filtrosURL, onFiltrosChange, onEditar
           <div style={{ fontSize: 13 }}>{nomeDoPlano(c.plano)}</div>
           {c.plano_pago && (
             <div style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>
-              {formatarBRL(precoDoPlano(c.plano))}/mês
+              {formatarBRL(precoDaConta(c))}/mês
             </div>
           )}
         </div>
@@ -434,7 +435,7 @@ export default function AbaContas({ dados, filtrosURL, onFiltrosChange, onEditar
     // copiarLinkEspelho muda a cada render, mas só lê gerandoEspelho — que já
     // está nas dependências.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  ], [nomeDoPlano, precoDoPlano, onEditar, gerandoEspelho])
+  ], [nomeDoPlano, onEditar, gerandoEspelho])
 
   const temFiltroAtivo = !!foco || filtroCiclo !== 'todos' || filtroPlano !== 'todos'
     || filtroOrigem !== 'todos' || filtroWhatsapp !== 'todos' || busca.trim() !== ''
@@ -594,7 +595,6 @@ export default function AbaContas({ dados, filtrosURL, onFiltrosChange, onEditar
         onEditar={onEditar}
         copiar={copiar}
         nomeDoPlano={nomeDoPlano}
-        precoDoPlano={precoDoPlano}
       />
     </div>
   )
@@ -613,7 +613,7 @@ function Campo({ rotulo, children, dica }) {
   )
 }
 
-function DetalheConta({ conta, onClose, onEditar, copiar, nomeDoPlano, precoDoPlano }) {
+function DetalheConta({ conta, onClose, onEditar, copiar, nomeDoPlano }) {
   if (!conta) return null
   const info = infoCiclo(conta.ciclo)
   const origem = ORIGENS_PAGAMENTO[conta.origem_pagamento] || ORIGENS_PAGAMENTO.nenhum
@@ -636,7 +636,7 @@ function DetalheConta({ conta, onClose, onEditar, copiar, nomeDoPlano, precoDoPl
         </div>
 
         <Campo rotulo="Plano">
-          {nomeDoPlano(conta.plano)} · {formatarBRL(precoDoPlano(conta.plano))}/mês
+          {nomeDoPlano(conta.plano)} · {formatarBRL(precoDaConta(conta))}/mês
         </Campo>
 
         <Campo

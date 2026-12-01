@@ -1,6 +1,7 @@
 import Modal from '../design-system/components/Modal'
 import PlanoCard from '../design-system/components/PlanoCard'
 import { PLANOS, nomeDoPlano } from '../planosMensalli'
+import PrecosIndisponiveis from './PrecosIndisponiveis'
 
 /* ============================================================
    ModalPlanos — a grade de preços, sob demanda
@@ -17,9 +18,17 @@ import { PLANOS, nomeDoPlano } from '../planosMensalli'
 
    Quem nunca pagou não passa por aqui: pra essa conta escolher um plano é a
    ação principal, e a grade continua aberta na página.
+
+   `precoDe(plano)` vem de usePrecosMensalli: o preço de cada plano PARA ESTA
+   CONTA (tabela 2025 ou 2027 — upgrade já sai na tabela nova depois da
+   virada). Enquanto a cotação não chega (ou se falhou), a grade não aparece:
+   no lugar dela, "carregando" ou o erro com "tentar de novo".
    ============================================================ */
 
-export default function ModalPlanos({ planoAtual, bloqueado, ctaPlanoAtual, onEscolher, onClose }) {
+export default function ModalPlanos({
+  planoAtual, bloqueado, ctaPlanoAtual, precoDe, erroPrecos, onTentarDeNovo, onEscolher, onClose,
+}) {
+  const precosProntos = PLANOS.every((p) => precoDe(p.id) != null)
   return (
     <Modal
       isOpen
@@ -29,6 +38,9 @@ export default function ModalPlanos({ planoAtual, bloqueado, ctaPlanoAtual, onEs
       size="xl"
     >
       <Modal.Body>
+        {!precosProntos ? (
+          <PrecosIndisponiveis erro={erroPrecos} onTentarDeNovo={onTentarDeNovo} />
+        ) : (
         <div className="ma-planos">
           {PLANOS.map((plano) => {
             const atual = plano.id === planoAtual
@@ -37,7 +49,7 @@ export default function ModalPlanos({ planoAtual, bloqueado, ctaPlanoAtual, onEs
                 key={plano.id}
                 nome={plano.nome}
                 description={plano.subtitulo}
-                preco={plano.preco}
+                preco={precoDe(plano.id)}
                 features={plano.features}
                 destaque={plano.destaque}
                 // "Plano atual" só trava o card de quem está em dia. Numa conta
@@ -51,6 +63,7 @@ export default function ModalPlanos({ planoAtual, bloqueado, ctaPlanoAtual, onEs
             )
           })}
         </div>
+        )}
       </Modal.Body>
     </Modal>
   )

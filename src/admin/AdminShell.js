@@ -129,7 +129,6 @@ export function SecaoCRM() {
         onConcluido={dados.recarregar}
         userId={userId}
         chavePix={chavePix}
-        precoDoPlano={dados.precoDoPlano}
         nomeDoPlano={dados.nomeDoPlano}
         isSmallScreen={isSmallScreen}
       />

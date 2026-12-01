@@ -10,6 +10,7 @@ import Checkbox from '../design-system/components/Checkbox'
 import Badge from '../design-system/components/Badge'
 import { showError } from '../Toast'
 import { formatarData, nomeDaConta, telefoneDaConta } from './ciclo'
+import { precoDaConta } from './useAdminContas'
 
 /* ============================================================
    Disparo em lote (lembretes de vencimento e recuperação)
@@ -90,7 +91,7 @@ function diasAteVencimento(iso) {
 
 export default function ModalDisparo({
   disparo, onClose, onConcluido, userId, chavePix,
-  precoDoPlano, nomeDoPlano, isSmallScreen,
+  nomeDoPlano, isSmallScreen,
 }) {
   const grupo = disparo?.grupo
   const lista = useMemo(() => disparo?.lista || [], [disparo])
@@ -153,6 +154,13 @@ export default function ModalDisparo({
   const visual = GRUPO_VISUAL[grupo] || { titulo: 'Disparo', icon: 'mdi:send' }
   const alvos = lista.filter(c => selecionados.has(c.id))
   const semTelefone = alvos.filter(c => !telefoneDaConta(c)).length
+  // Conta marcada sem o preço dela (admin_precos_contas não respondeu para
+  // ela): a mensagem sairia com "R$ 0,00". O envio fica BLOQUEADO até
+  // recarregar o /admin ou desmarcar essas contas.
+  const semPreco = alvos.filter(c => precoDaConta(c) <= 0)
+  const avisoSemPreco = semPreco.length
+    ? `Sem o valor do plano: ${semPreco.map(c => nomeDaConta(c)).join(', ')}. Recarregue o /admin ou desmarque essas contas.`
+    : null
 
   const alternar = (id) => {
     setSelecionados(prev => {
@@ -165,7 +173,7 @@ export default function ModalDisparo({
   const montarMensagem = (template, c) => {
     const plano = c.plano || 'starter'
     const primeiroNome = (c.nome_completo || c.nome_empresa || 'Cliente').trim().split(' ')[0]
-    const valor = precoDoPlano(plano).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    const valor = precoDaConta(c).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
     const dias = diasAteVencimento(c.plano_vencimento)
     return (template || '')
       .replace(/\{\{nome\}\}/g, primeiroNome)
@@ -181,6 +189,7 @@ export default function ModalDisparo({
 
   const dispararDireto = async () => {
     if (!alvos.length) return showError('Selecione ao menos uma conta.')
+    if (avisoSemPreco) return showError(avisoSemPreco)
     if (!mensagem.trim()) return showError('A mensagem não pode ficar vazia.')
 
     const meta = META_GRUPO[grupo]
@@ -245,6 +254,7 @@ export default function ModalDisparo({
 
   const dispararN8n = async () => {
     if (!alvos.length) return showError('Selecione ao menos uma conta.')
+    if (avisoSemPreco) return showError(avisoSemPreco)
 
     setEnviando(true)
     setResultado(null)
@@ -280,7 +290,7 @@ export default function ModalDisparo({
             trial_fim: c.trial_fim,
             plano: c.plano || 'starter',
             plano_nome: nomeDoPlano(c.plano),
-            plano_valor: precoDoPlano(c.plano),
+            plano_valor: precoDaConta(c),
             plano_vencimento: c.plano_vencimento,
             ciclo: c.ciclo,
             created_at: c.data_cadastro || c.created_at,
@@ -573,6 +583,11 @@ export default function ModalDisparo({
       </Modal.Body>
 
       <Modal.Footer align="between">
+        {avisoSemPreco && !enviando && (
+          <div role="alert" style={{ flexBasis: '100%', fontSize: 13, color: 'var(--danger-600, #dc2626)' }}>
+            {avisoSemPreco}
+          </div>
+        )}
         <Button variant="outline" onClick={fechar} disabled={enviando}>
           {resultado ? 'Fechar' : 'Cancelar'}
         </Button>
@@ -585,7 +600,7 @@ export default function ModalDisparo({
             variant="primary"
             icon="mdi:send"
             loading={enviando}
-            disabled={alvos.length === 0 || carregandoTemplate || (ehLembrete && !mensagem.trim())}
+            disabled={alvos.length === 0 || carregandoTemplate || !!avisoSemPreco || (ehLembrete && !mensagem.trim())}
             onClick={ehLembrete ? dispararDireto : dispararN8n}
           >
             Enviar para {alvos.length}

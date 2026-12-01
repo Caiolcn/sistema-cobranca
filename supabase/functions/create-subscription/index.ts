@@ -3,6 +3,7 @@
 
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { cotarPlano, planoValido } from '../_shared/mensalli-planos.ts'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
 const SUPABASE_ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY')!
@@ -44,23 +45,21 @@ serve(async (req) => {
 
     console.log('👤 Usuário autenticado:', user.id)
 
-    // Parse body
-    const { plano } = await req.json()
-
-    // Validar plano
-    if (!['starter', 'pro', 'premium'].includes(plano)) {
+    // Parse body. `plano` vazio = plano atual da conta. O VALOR sai do banco
+    // (mensalli_cotacao: tabela de preço da conta, upgrade, data da virada),
+    // nunca do navegador.
+    let body: any = {}
+    try { body = await req.json() } catch { /* body vazio = plano atual */ }
+    if (body?.plano != null && body.plano !== '' && !planoValido(body.plano)) {
       throw new Error('Plano inválido. Use "starter", "pro" ou "premium"')
     }
 
-    console.log('📦 Criando assinatura:', plano)
+    const admin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
+    const cotacao = await cotarPlano(admin, user.id, planoValido(body?.plano))
+    const plano = cotacao.plano
+    const valor = cotacao.valor
 
-    // Definir valores dos planos
-    const precos: Record<string, number> = {
-      starter: 49.90,
-      pro: 99.90,
-      premium: 149.90,
-    }
-    const valor = precos[plano]
+    console.log(`📦 Criando assinatura: ${plano} R$ ${valor} (tabela ${cotacao.tabela}, ${cotacao.motivo})`)
 
     // Buscar dados do usuário
     const { data: usuario } = await supabase
@@ -128,8 +127,9 @@ serve(async (req) => {
 
     console.log('✅ Assinatura criada no MP:', subscription.id)
 
-    // Salvar assinatura pendente no banco (service_role: valores calculados aqui)
-    const admin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
+    // Salvar assinatura pendente no banco (service_role: valores calculados aqui).
+    // A coluna `plano` desta linha é a REFERÊNCIA do plano da assinatura: o
+    // webhook, a confirmação e a conciliação leem daqui, não do valor.
     const { error: erroGravar } = await admin
       .from('assinaturas_mercadopago')
       .insert({
@@ -137,6 +137,9 @@ serve(async (req) => {
         subscription_id: subscription.id,
         preapproval_id: subscription.id,
         plano,
+        // Tabela cobrada: o valor da preapproval fica FIXO no MP, então a
+        // ativação passa esta tabela ao banco em vez de ele decidir pela data.
+        tabela_preco: cotacao.tabela,
         status: 'pending',
         valor,
         payer_email: usuario?.email || user.email,
