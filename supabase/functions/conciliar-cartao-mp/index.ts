@@ -28,6 +28,9 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { cronOuAdmin, CABECALHOS_CORS_CRON } from '../_shared/cron-auth.ts'
+import {
+  LIMITE_POR_PLANO, planoValido, planoPorValorSemReferencia, aplicarTabelaDoPagamento,
+} from '../_shared/mensalli-planos.ts'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
@@ -42,8 +45,6 @@ const DIA_MS = 24 * 60 * 60 * 1000
 const JANELA_CICLO_DIAS = 35
 
 const MAX_PAGINAS = 10
-
-const LIMITE_POR_PLANO: Record<string, number> = { starter: 200, pro: 600, premium: 3000 }
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -83,12 +84,9 @@ async function buscarTodos(pathBase: string) {
   return todos
 }
 
-// Mesma régua do webhook e do /admin/assinaturas: o plano sai do valor.
-function planoPorValor(valor: number): string {
-  if (valor >= 149) return 'premium'
-  if (valor >= 99) return 'pro'
-  return 'starter'
-}
+// O plano sai da nossa linha da assinatura (o plano escolhido no checkout).
+// O valor só decide se a linha não tiver plano — com duas tabelas de preço
+// (2025/2027) ele não diz mais o plano com segurança.
 
 function preapprovalDoPagamento(p: any): string | null {
   const id = p.metadata?.preapproval_id || p.point_of_interaction?.transaction_data?.subscription_id || null
@@ -135,7 +133,7 @@ async function conciliar(supabase: any, dias: number, dryRun = false) {
   // em /admin/assinaturas → Vincular.
   const { data: linhas } = await supabase
     .from('assinaturas_mercadopago')
-    .select('id, subscription_id, user_id, status, proxima_cobranca, updated_at')
+    .select('id, subscription_id, user_id, status, plano, tabela_preco, proxima_cobranca, updated_at')
     .order('updated_at', { ascending: true })
   const nossa = new Map<string, any>()
   for (const l of (linhas || [])) {
@@ -239,7 +237,7 @@ async function conciliar(supabase: any, dias: number, dryRun = false) {
     const proxima = new Date(pre.next_payment_date)
     const { data: ultimo } = await supabase
       .from('pagamentos_mercadopago')
-      .select('data_aprovacao, data_pagamento, valor')
+      .select('data_aprovacao, data_pagamento, valor, payment_id')
       .eq('subscription_id', preId)
       .eq('status', 'approved')
       .order('data_pagamento', { ascending: false })
@@ -259,7 +257,8 @@ async function conciliar(supabase: any, dias: number, dryRun = false) {
     // Só estende. Uma diferença de minutos não vale um update.
     if (vencAtual && vencAtual.getTime() >= alvo.getTime() - 60 * 60 * 1000) continue
 
-    const plano = planoPorValor(Number(pre.auto_recurring?.transaction_amount ?? ultimo.valor ?? 0))
+    const plano = planoValido(linha.plano)
+      || planoPorValorSemReferencia(Number(pre.auto_recurring?.transaction_amount ?? ultimo.valor ?? 0))
     const atualizacao: Record<string, unknown> = {
       plano_pago: true,
       plano,
@@ -274,6 +273,12 @@ async function conciliar(supabase: any, dias: number, dryRun = false) {
     if (dryRun) {
       renovadas.push({ user_id: conta.id, assinatura: preId, de: conta.plano_vencimento, para: alvo.toISOString(), plano, simulado: true })
       continue
+    }
+
+    // A tabela que este cartão COBRA (gravada por create-subscription; valor
+    // fixo no MP) vale para a conta. Assinatura antiga sem tabela: não mexe.
+    if (linha.tabela_preco) {
+      await aplicarTabelaDoPagamento(supabase, conta.id, plano, linha.tabela_preco, ultimo.payment_id ?? null)
     }
 
     const { error: errUser } = await supabase.from('usuarios').update(atualizacao).eq('id', conta.id)

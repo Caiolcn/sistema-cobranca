@@ -18,6 +18,7 @@
 
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { cotarPlano, planoValido } from '../_shared/mensalli-planos.ts'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
@@ -27,9 +28,9 @@ const META_TEST_EVENT_CODE = Deno.env.get('META_TEST_EVENT_CODE') ?? ''
 
 const GRAPH_VERSION = 'v21.0'
 
-// Espelha os preços de UpgradePage.js. Se mudar lá, muda aqui — é o valor que
-// o Meta usa pra calcular ROAS.
-const PRECOS: Record<string, number> = { starter: 49.90, pro: 99.90, premium: 149.90 }
+// Valor da compra (o Meta usa pra calcular ROAS): sai do banco
+// (mensalli_cotacao), o mesmo preço que a conta paga — tabela 2025 ou 2027,
+// conforme a conta e a data da virada. Ver sql-precos-duas-tabelas.sql.
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -132,7 +133,15 @@ serve(async (req) => {
 
     const customData: Record<string, unknown> = {}
     const plano = body.plano || usuario?.plano
-    const valor = body.valor ?? (eventName === 'Purchase' ? (PRECOS[plano] ?? PRECOS.pro) : null)
+    let valor = body.valor ?? null
+    if (valor == null && eventName === 'Purchase') {
+      try {
+        valor = (await cotarPlano(supabase, userId, planoValido(plano))).valor
+      } catch (e) {
+        // Sem preço o evento sai sem valor; não vale perder o Purchase.
+        console.error('⚠️ meta-capi: não consegui o valor do plano:', (e as Error).message)
+      }
+    }
     if (valor != null) {
       customData.value = valor
       customData.currency = 'BRL'

@@ -15,8 +15,19 @@ import { CICLOS_PAGANTES, diasAte } from './ciclo'
      - vw_mensalli_engajamento, que NÃO pode entrar na view: a função
        mensalli_engajamento() tem um guard `RAISE 'apenas admin'` e derrubaria
        a view inteira para qualquer chamador não-admin;
-     - planos_sistema, para o preço sair de UM lugar (estava cravado em 4).
+     - planos_sistema, para o NOME do plano (e o preço de tabela do modal de
+       edição);
+     - admin_precos_contas(): o preço que CADA conta paga (reajuste jan/2027:
+       duas tabelas convivendo — 2025 e 2027). É ele que entra no MRR e no
+       valor mostrado por conta; planos_sistema.preco não serve mais pra isso.
    ============================================================ */
+
+// Preço mensal que ESTA conta paga (tabela dela: 2025 ou 2027). Vem do banco
+// em `preco_mensal`; sem ele (função falhou), 0 — nunca o preço de tabela.
+export function precoDaConta(c) {
+  const v = Number(c?.preco_mensal)
+  return Number.isFinite(v) && v > 0 ? v : 0
+}
 
 // Fallback só para o caso de planos_sistema vir vazio — o preço de verdade
 // mora na tabela, e é ela que o modal de edição e os lembretes leem.
@@ -42,7 +53,7 @@ export default function useAdminContas(ativo) {
       // revogado, a mesma corrida vira 403 e a aba Contas nasce vazia.
       await supabase.auth.getSession()
 
-      const [contasRes, pagamentosRes, assinaturasRes, engajamentoRes, planosRes] = await Promise.all([
+      const [contasRes, pagamentosRes, assinaturasRes, engajamentoRes, planosRes, precosRes] = await Promise.all([
         supabase.from('vw_admin_contas').select('*').order('nome_empresa', { ascending: true, nullsFirst: false }),
         supabase
           .from('pagamentos_mercadopago')
@@ -53,6 +64,7 @@ export default function useAdminContas(ativo) {
           .select('id, user_id, plano, status, valor, data_inicio, proxima_cobranca, created_at'),
         supabase.from('vw_mensalli_engajamento').select('usuario_id, score, temperatura, motivos'),
         supabase.from('planos_sistema').select('id, nome, preco, limite_mensal, nivel, ativo'),
+        supabase.rpc('admin_precos_contas'),
       ])
 
       if (contasRes.error) throw contasRes.error
@@ -62,11 +74,19 @@ export default function useAdminContas(ativo) {
       const engMap = {}
       ;(engajamentoRes.data || []).forEach(e => { engMap[e.usuario_id] = e })
 
+      // Preço de cada conta. Se falhar, o MRR fica 0 (e avisa no console) em
+      // vez de mostrar um número de tabela que não é o que a conta paga.
+      if (precosRes.error) console.error('Erro ao carregar o preço das contas:', precosRes.error.message)
+      const precoMap = {}
+      ;(precosRes.data || []).forEach(p => { precoMap[p.user_id] = p })
+
       setContas((contasRes.data || []).map(c => ({
         ...c,
         score: engMap[c.id]?.score ?? 0,
         temperatura: engMap[c.id]?.temperatura || 'frio',
         motivos: engMap[c.id]?.motivos || [],
+        preco_mensal: precoMap[c.id]?.valor != null ? Number(precoMap[c.id].valor) : null,
+        tabela_preco: precoMap[c.id]?.tabela || null,
       })))
       setPagamentos(pagamentosRes.data || [])
       setAssinaturas(assinaturasRes.data || [])

@@ -21,6 +21,8 @@
 --
 -- Rodar no SQL Editor DEPOIS de publicar `conciliar-cartao-mp` (--no-verify-jwt)
 -- e de conferir a simulação (sql-conciliar-cartao-mp-simulacao.sql).
+-- E DEPOIS de sql-precos-duas-tabelas.sql (lá mora a view, com a parte do
+-- cartão desligada; aqui só ligamos lembrete_cartao_ativo).
 -- `cobranca-saas` já está no ar com os modelos cartao_d3/cartao_falhou (06/11).
 -- ============================================================
 
@@ -39,71 +41,15 @@ INSERT INTO templates_admin (tipo, titulo, mensagem) VALUES
 )
 ON CONFLICT (tipo) DO NOTHING;
 
--- 2) View dos alvos. CREATE OR REPLACE mantém as permissões; as colunas novas
---    (cartao, data_cobranca) entram no fim, como o Postgres exige.
-CREATE OR REPLACE VIEW vw_mensalli_cobranca_saas AS
-WITH cartao AS (
-  SELECT DISTINCT user_id
-  FROM assinaturas_mercadopago
-  WHERE status = 'authorized'
-),
-base AS (
-  SELECT
-    u.id AS usuario_id,
-    -- {{nome}} é a PESSOA, não a empresa: quem lê o WhatsApp é o Thiago, não o "Studio T.S".
-    COALESCE(NULLIF(TRIM(u.nome_completo), ''), NULLIF(TRIM(u.nome_empresa), ''), u.email) AS nome_cliente,
-    u.telefone,
-    u.plano,
-    CASE lower(u.plano)
-      WHEN 'starter' THEN 49.90
-      WHEN 'pro'     THEN 99.90
-      WHEN 'premium' THEN 149.90
-      ELSE 0
-    END AS valor,
-    (u.plano_vencimento AT TIME ZONE 'America/Sao_Paulo')::date AS data_vencimento,
-    ((u.plano_vencimento AT TIME ZONE 'America/Sao_Paulo')::date
-       - (NOW() AT TIME ZONE 'America/Sao_Paulo')::date) AS dias_para_vencer,
-    (c.user_id IS NOT NULL) AS cartao
-  FROM usuarios u
-  LEFT JOIN cartao c ON c.user_id = u.id
-  WHERE u.plano_pago = TRUE
-    AND u.plano_vencimento IS NOT NULL
-    AND u.telefone IS NOT NULL
-    AND u.telefone <> ''
-    AND u.role IS DISTINCT FROM 'admin'
-),
-marcos AS (
-  SELECT
-    b.*,
-    CASE
-      -- Cartão ativo: o MP debita sozinho, então nada de "vence hoje".
-      WHEN b.cartao AND b.dias_para_vencer = 6 THEN 'cartao_d3'      -- débito em 3 dias
-      WHEN b.cartao AND b.dias_para_vencer = 2 THEN 'cartao_falhou'  -- débito foi ontem e não renovou
-      WHEN b.cartao AND b.dias_para_vencer IN (3, 0) THEN NULL
-      WHEN b.dias_para_vencer = 3  THEN 'venc_d3'
-      WHEN b.dias_para_vencer = 0  THEN 'venc_hoje'
-      WHEN b.dias_para_vencer = -3 THEN 'venc_vencido'
-    END AS bucket
-  FROM base b
-)
-SELECT
-  bucket,
-  usuario_id,
-  nome_cliente,
-  telefone,
-  plano,
-  valor,
-  data_vencimento,
-  dias_para_vencer,
-  GREATEST(dias_para_vencer, 0)   AS dias,          -- p/ {{dias}} (venc_d3 = 3)
-  GREATEST(-dias_para_vencer, 0)  AS dias_atraso,   -- p/ {{dias_atraso}} (vencido = 3)
-  cartao,
-  CASE WHEN cartao THEN data_vencimento - 3 END AS data_cobranca  -- p/ {{data_cobranca}}
-FROM marcos
-WHERE bucket IS NOT NULL
-  -- Trava das views definer (ver sql-seguranca-view-*): sem ela qualquer
-  -- usuário logado leria nome/telefone/vencimento de todos os clientes.
-  AND (SELECT pode_ver_painel_admin());
+-- 2) Liga a parte do cartão na view do lembrete.
+--    ⚠️ ATUALIZADO em 01/12/2026 (reajuste jan/2027): a view
+--    vw_mensalli_cobranca_saas agora mora SÓ em sql-precos-duas-tabelas.sql
+--    (versão final, com a parte do cartão dentro). Aqui só ligamos a chave.
+--    Assim nenhum dos dois arquivos desfaz o outro ao rodar de novo.
+--    Precisa de sql-precos-duas-tabelas.sql rodado ANTES.
+UPDATE mensalli_cobranca_saas_config
+   SET lembrete_cartao_ativo = true, updated_at = now()
+ WHERE id = true AND lembrete_cartao_ativo IS DISTINCT FROM true;
 
 -- 3) Conciliação do cartão de hora em hora (minuto 40). Pega o débito do MP
 --    no máximo 1h depois e roda antes do disparo das 9h BRT.

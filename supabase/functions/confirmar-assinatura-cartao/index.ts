@@ -22,6 +22,7 @@
 
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { planoValido, planoPorValorSemReferencia, aplicarTabelaDoPagamento } from '../_shared/mensalli-planos.ts'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
 const SUPABASE_ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY')!
@@ -34,12 +35,9 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 }
 
-// Mesma régua do webhook: o plano sai do valor, não de quem chamou.
-function planoPorValor(valor: number): string {
-  if (valor >= 149) return 'premium'
-  if (valor >= 99) return 'pro'
-  return 'starter'
-}
+// O plano sai da linha que create-subscription gravou (o plano escolhido no
+// checkout), nunca de quem chamou. O valor só decide para assinatura criada
+// fora do sistema — com duas tabelas de preço ele não diz mais o plano.
 
 async function mpGet(path: string) {
   const r = await fetch(`https://api.mercadopago.com${path}`, {
@@ -125,7 +123,7 @@ serve(async (req) => {
 
       const { data: existente } = await admin
         .from('assinaturas_mercadopago')
-        .select('id, status, user_id')
+        .select('id, status, user_id, plano, tabela_preco')
         .eq('subscription_id', String(id))
         .order('updated_at', { ascending: false })
         .limit(1)
@@ -143,7 +141,7 @@ serve(async (req) => {
       const valor = parseFloat(
         pre.auto_recurring?.transaction_amount ?? pre.transaction_amount ?? 0
       )
-      const plano = planoPorValor(valor)
+      const plano = planoValido(existente?.plano) || planoPorValorSemReferencia(valor)
       const status = pre.status || 'pending'
 
       if (status === 'authorized') autorizadas.push(String(id))
@@ -181,6 +179,10 @@ serve(async (req) => {
       // (webhook de pagamento / conciliar-cartao-mp).
       const primeiraAutorizacao = !existente || existente.status === 'pending'
       if (status === 'authorized' && primeiraAutorizacao) {
+        // Antes de gravar o plano: a tabela que o cartão COBRA (gravada por
+        // create-subscription; valor fixo no MP) define a tabela da conta.
+        // Assinatura antiga sem tabela: o banco decide.
+        await aplicarTabelaDoPagamento(admin, user.id, plano, existente?.tabela_preco ?? null)
         const { error: rpcErro } = await admin.rpc('ativar_assinatura_usuario', {
           p_user_id: user.id,
           p_plano: plano,

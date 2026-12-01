@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import StatCard from '../design-system/components/StatCard'
 import { formatarBRL, CICLOS_PAGANTES } from './ciclo'
 import SecaoAquisicao from './SecaoAquisicao'
+import { precoDaConta } from './useAdminContas'
 
 /* ============================================================
    Aba Financeiro
@@ -21,7 +22,7 @@ import SecaoAquisicao from './SecaoAquisicao'
 const MESES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez']
 
 export default function AbaFinanceiro({ dados, isSmallScreen }) {
-  const { contas, pagamentos, assinaturas, carregando, precoDoPlano, nomeDoPlano, kpis } = dados
+  const { contas, pagamentos, assinaturas, carregando, nomeDoPlano, kpis } = dados
 
   // Depende de `contas` além de pagamentos/assinaturas. A versão antiga tinha
   // as deps incompletas (faltava `clientes`), então o MRR ficava parado depois
@@ -44,15 +45,15 @@ export default function AbaFinanceiro({ dados, isSmallScreen }) {
     const mrrReal = assinaturasAtivas.reduce((s, a) => s + Number(a.valor || 0), 0)
 
     const pagantes = contas.filter(c => CICLOS_PAGANTES.includes(c.ciclo))
-    const mrrEstimado = pagantes.reduce((s, c) => s + precoDoPlano(c.plano), 0)
+    const mrrEstimado = pagantes.reduce((s, c) => s + precoDaConta(c), 0)
 
     // Receita que já está perdida ou em risco, para o MRR não ser lido sozinho.
     const emRisco = contas
       .filter(c => c.ciclo === 'inadimplente' || c.ciclo === 'vencendo')
-      .reduce((s, c) => s + precoDoPlano(c.plano), 0)
+      .reduce((s, c) => s + precoDaConta(c), 0)
     const perdidoChurn = contas
       .filter(c => c.ciclo === 'churn' || c.ciclo === 'cancelado')
-      .reduce((s, c) => s + precoDoPlano(c.plano), 0)
+      .reduce((s, c) => s + precoDaConta(c), 0)
 
     const variacao = faturamentoMesAnterior > 0
       ? Math.round(((faturamentoMes - faturamentoMesAnterior) / faturamentoMesAnterior) * 100)
@@ -73,7 +74,7 @@ export default function AbaFinanceiro({ dados, isSmallScreen }) {
       const k = c.plano || 'starter'
       porPlano[k] = porPlano[k] || { count: 0, receita: 0 }
       porPlano[k].count += 1
-      porPlano[k].receita += precoDoPlano(c.plano)
+      porPlano[k].receita += precoDaConta(c)
     })
 
     const ticketMedio = pagantes.length ? mrrEstimado / pagantes.length : 0
@@ -85,7 +86,7 @@ export default function AbaFinanceiro({ dados, isSmallScreen }) {
       pagamentosNoMes: pagamentosMes.length, totalPagamentos: pagamentos.length,
       pagantes: pagantes.length,
     }
-  }, [contas, pagamentos, assinaturas, precoDoPlano])
+  }, [contas, pagamentos, assinaturas])
 
   const maxSerie = Math.max(...fin.serie.map(s => s.valor), 1)
   const planosOrdenados = Object.entries(fin.porPlano).sort((a, b) => b[1].receita - a[1].receita)
@@ -134,7 +135,7 @@ export default function AbaFinanceiro({ dados, isSmallScreen }) {
         />
       </div>
 
-      <SecaoAquisicao contas={contas} precoDoPlano={precoDoPlano} isSmallScreen={isSmallScreen} />
+      <SecaoAquisicao contas={contas} isSmallScreen={isSmallScreen} />
 
       {/* Série de 12 meses */}
       <section style={{ marginBottom: 28 }}>

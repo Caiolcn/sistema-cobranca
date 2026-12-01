@@ -18,6 +18,10 @@
 
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import {
+  LIMITE_POR_PLANO, planoValido, planoPorValorSemReferencia, planoDaReferencia, tabelaDaReferencia,
+  aplicarTabelaDoPagamento,
+} from '../_shared/mensalli-planos.ts'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
@@ -51,14 +55,9 @@ async function mpGet(path: string) {
   return await r.json()
 }
 
-// Mesma régua do webhook: o plano sai do valor.
-function planoPorValor(valor: number): string {
-  if (valor >= 149) return 'premium'
-  if (valor >= 99) return 'pro'
-  return 'starter'
-}
-
-const LIMITE_POR_PLANO: Record<string, number> = { starter: 200, pro: 600, premium: 3000 }
+// O plano sai da REFERÊNCIA (JSON do Pix, linha da assinatura no nosso
+// banco). Com duas tabelas de preço (2025/2027) o valor não diz mais o plano;
+// ele só decide quando não existe referência nenhuma.
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -160,12 +159,14 @@ async function listar(supabase: any, dias: number) {
   // velha (caso Paloma: assinou em "Minha Empresa", usa "Bem Estar Fisio"), e
   // o admin corrige aqui com o botão "Vincular".
   const vinculo = new Map<string, string>()
+  const planoDaAssinatura = new Map<string, string>()
   const { data: linhas } = await supabase
     .from('assinaturas_mercadopago')
-    .select('subscription_id, user_id, updated_at')
+    .select('subscription_id, user_id, plano, updated_at')
     .order('updated_at', { ascending: true })
   for (const l of (linhas || [])) {
     if (l.subscription_id && l.user_id) vinculo.set(String(l.subscription_id), l.user_id)
+    if (l.subscription_id && planoValido(l.plano)) planoDaAssinatura.set(String(l.subscription_id), planoValido(l.plano)!)
   }
   const donoDaAssinatura = (p: any) =>
     vinculo.get(String(p.id)) || userIdDaReferencia(p.external_reference)
@@ -274,7 +275,9 @@ async function listar(supabase: any, dias: number) {
       descricao: p.description,
       recorrente: p.operation_type === 'recurring_payment' || !!preapprovalId,
       preapproval_id: preapprovalId,
-      plano_sugerido: planoPorValor(Number(p.transaction_amount || 0)),
+      plano_sugerido: planoDaReferencia(p.external_reference)
+        || (preapprovalId ? planoDaAssinatura.get(String(preapprovalId)) : null)
+        || planoPorValorSemReferencia(Number(p.transaction_amount || 0)),
       identificado_por: conta ? como : null,
       conta: resumoConta(conta),
       lancado: !!lancado,
@@ -293,7 +296,7 @@ async function listar(supabase: any, dias: number) {
       atualizada_em: p.last_modified,
       proxima_cobranca: p.next_payment_date,
       valor,
-      plano: planoPorValor(valor),
+      plano: planoDaAssinatura.get(String(p.id)) || planoPorValorSemReferencia(valor),
       motivo: p.reason,
       pagador_email: p.payer_email || null,
       cobrancas_ok: p.summarized?.charged_quantity ?? null,
@@ -332,7 +335,22 @@ async function lancar(supabase: any, body: any) {
 
   const preapprovalId = p.metadata?.preapproval_id || p.point_of_interaction?.transaction_data?.subscription_id || null
   const valor = Number(p.transaction_amount || 0)
-  const plano = ['starter', 'pro', 'premium'].includes(body?.plano) ? body.plano : planoPorValor(valor)
+
+  // Plano: o admin escolhe na tela; sem escolha, a referência do pagamento,
+  // depois a da assinatura no nosso banco, e só então o valor.
+  let planoDaLinha: string | null = null
+  let tabelaDaLinha: string | null = null
+  if (preapprovalId) {
+    const { data: linha } = await supabase
+      .from('assinaturas_mercadopago').select('plano, tabela_preco').eq('subscription_id', String(preapprovalId))
+      .order('updated_at', { ascending: false }).limit(1).maybeSingle()
+    planoDaLinha = planoValido(linha?.plano)
+    tabelaDaLinha = linha?.tabela_preco || null
+  }
+  const plano = planoValido(body?.plano)
+    || planoDaReferencia(p.external_reference)
+    || planoDaLinha
+    || planoPorValorSemReferencia(valor)
 
   const { data: conta } = await supabase
     .from('usuarios').select('id, plano_vencimento, virou_pagante_em').eq('id', userId).maybeSingle()
@@ -358,6 +376,14 @@ async function lancar(supabase: any, body: any) {
     metadata: { lancado_manual: true, plano },
   })
   if (errPag) throw new Error('Não consegui registrar o pagamento: ' + errPag.message)
+
+  // Antes de gravar o plano: conta sem tabela ganha a que pagou; upgrade pago
+  // na tabela nova passa a conta para a nova. Tabela cobrada: a do Pix, ou a
+  // gravada na assinatura do cartão; sem nenhuma (link avulso), o banco decide.
+  // O pagamento acabou de ser gravado como aprovado: o banco o ignora em
+  // "já pagou antes?" (senão cliente novo pareceria ex-cliente).
+  await aplicarTabelaDoPagamento(supabase, userId, plano,
+    tabelaDaReferencia(p.external_reference) || tabelaDaLinha, paymentId)
 
   const atualizacao: Record<string, unknown> = {
     plano_pago: true,
@@ -415,13 +441,18 @@ async function vincularAssinatura(supabase: any, preapprovalId: string, userId: 
   const pre = await mpGet(`/preapproval/${preapprovalId}`)
   const valor = Number(pre.auto_recurring?.transaction_amount ?? 0)
 
+  // Mudar o dono não muda o plano: mantém o da linha que já existe.
+  const { data: linhaAtual } = await supabase
+    .from('assinaturas_mercadopago').select('plano').eq('subscription_id', preapprovalId)
+    .order('updated_at', { ascending: false }).limit(1).maybeSingle()
+
   const dados = {
     user_id: userId,
     subscription_id: preapprovalId,
     preapproval_id: preapprovalId,
     payer_id: pre.payer_id,
     payer_email: pre.payer_email,
-    plano: planoPorValor(valor),
+    plano: planoValido(linhaAtual?.plano) || planoPorValorSemReferencia(valor),
     status: pre.status || 'pending',
     valor,
     data_inicio: pre.date_created,

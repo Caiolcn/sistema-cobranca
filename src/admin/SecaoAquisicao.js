@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useCallback } from 'react'
 import { supabase } from '../supabaseClient'
 import StatCard from '../design-system/components/StatCard'
 import { formatarBRL, CICLOS_PAGANTES } from './ciclo'
+import { precoDaConta } from './useAdminContas'
 
 /* ============================================================
    Aquisição — quanto custa ter um cliente e onde o funil vaza
@@ -42,7 +43,7 @@ const desde = (dias) => {
   return d.toISOString().slice(0, 10)
 }
 
-export default function SecaoAquisicao({ contas, precoDoPlano, isSmallScreen }) {
+export default function SecaoAquisicao({ contas, isSmallScreen }) {
   const [dias, setDias] = useState(90)
   const [gasto, setGasto] = useState([])
   const [atribuicao, setAtribuicao] = useState([])
@@ -119,7 +120,7 @@ export default function SecaoAquisicao({ contas, precoDoPlano, isSmallScreen }) 
     // Pagantes novos no período, independente de quando criaram a conta
     // (quem virou pagante agora, vindo de um trial antigo, também custou).
     const novosPagantes = contas.filter(c => (c.virou_pagante_em || '').slice(0, 10) >= ini)
-    const receitaNova = novosPagantes.reduce((s, c) => s + precoDoPlano(c.plano), 0)
+    const receitaNova = novosPagantes.reduce((s, c) => s + precoDaConta(c), 0)
     const ticket = dividir(receitaNova, novosPagantes.length)
 
     const cpa = dividir(g, novosPagantes.length)
@@ -130,7 +131,7 @@ export default function SecaoAquisicao({ contas, precoDoPlano, isSmallScreen }) 
     const pagantesAds = novosPagantes.filter(c => origemPorConta[c.id])
     const ticketReal = (c) => {
       const medio = dividir(Number(c.total_pago || 0), Number(c.total_pagamentos || 0))
-      return Number.isFinite(medio) && medio > 0 ? medio : precoDoPlano(c.plano)
+      return Number.isFinite(medio) && medio > 0 ? medio : precoDaConta(c)
     }
     const ticketAds = dividir(pagantesAds.reduce((t, c) => t + ticketReal(c), 0), pagantesAds.length)
     const cpaAds = dividir(g, pagantesAds.length)
@@ -181,7 +182,7 @@ export default function SecaoAquisicao({ contas, precoDoPlano, isSmallScreen }) 
       paybackMeses: dividir(cpa, ticket),
       etapas, gargalo, campanhas, ultimaSync,
     }
-  }, [gasto, contas, dias, precoDoPlano, origemPorConta])
+  }, [gasto, contas, dias, origemPorConta])
 
   const semGasto = !carregando && gasto.length === 0
 

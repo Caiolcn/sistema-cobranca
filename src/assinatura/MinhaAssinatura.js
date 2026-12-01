@@ -13,8 +13,10 @@ import { useUser } from '../contexts/UserContext'
 import { supabase } from '../supabaseClient'
 import { mercadoPagoService } from '../services/mercadoPagoService'
 import CheckoutPlano from './CheckoutPlano'
+import usePrecosMensalli from './usePrecosMensalli'
+import PrecosIndisponiveis from './PrecosIndisponiveis'
 import {
-  PLANOS, planoPorId, precoDoPlano, nomeDoPlano, nivelDoPlano,
+  PLANOS, planoPorId, nomeDoPlano, nivelDoPlano,
   normalizarPlano, formatarBRL
 } from '../planosMensalli'
 import './MinhaAssinatura.css'
@@ -88,7 +90,7 @@ const ROTULO_STATUS_PAGAMENTO = {
 function metodoLegivel(pagamento) {
   const id = pagamento.payment_method_id || pagamento.payment_type_id || ''
   if (id === 'pix' || id === 'bank_transfer') return 'Pix'
-  if (id === 'historico') return 'Registro manual'
+  if (id === 'historico' || id === 'manual') return 'Registro manual'
   if (pagamento.payment_type_id === 'credit_card') return 'Cartão de crédito'
   return id || '—'
 }
@@ -124,7 +126,7 @@ function BarraUso({ rotulo, usado, limite, sufixo }) {
 
 export default function MinhaAssinatura({ comoPagina = false }) {
   const [searchParams, setSearchParams] = useSearchParams()
-  const { userData, trialStatus, refreshUserData, loading: carregandoConta } = useUser()
+  const { userData, trialStatus, refreshUserData, loading: carregandoConta, isAdmin, adminViewingAs } = useUser()
   const { isMobile } = useWindowSize()
 
   const [assinatura, setAssinatura] = useState(null)
@@ -142,6 +144,12 @@ export default function MinhaAssinatura({ comoPagina = false }) {
   // admin — um admin espiando um cliente veria o plano dele e pagaria o
   // próprio, que é o pior dos mundos.
   const userId = userData?.id || null
+  // Preço de cada plano PARA ESTA CONTA (tabela 2025 ou 2027, vem do banco).
+  // Admin "vendo como" cliente vê a cotação da conta vista (função do banco
+  // que confere is_admin). Enquanto não chega, nenhum preço aparece.
+  const contaVista = isAdmin && adminViewingAs ? adminViewingAs : null
+  const { precoDe, erro: erroPrecos, tentarDeNovo } = usePrecosMensalli(userId, contaVista)
+  const precosProntos = PLANOS.every((p) => precoDe(p.id) != null)
   const planoAtual = normalizarPlano(userData?.plano) || 'starter'
   const infoPlano = planoPorId(planoAtual)
   const eraPagante = !!trialStatus?.eraPagante
@@ -266,10 +274,10 @@ export default function MinhaAssinatura({ comoPagina = false }) {
   )
 
   // O que a conta paga hoje. A assinatura no cartão manda (é o valor que o
-  // Mercado Pago debita de fato); sem ela, vale a tabela do plano.
+  // Mercado Pago debita de fato); sem ela, vale a tabela de preço da conta.
   const valorMensal = assinatura?.valor != null
     ? Number(assinatura.valor)
-    : precoDoPlano(planoAtual)
+    : precoDe(planoAtual)
 
   // ---------- Estado da assinatura ----------
   const situacao = useMemo(() => {
@@ -394,8 +402,11 @@ export default function MinhaAssinatura({ comoPagina = false }) {
             <Badge variant={situacao.variant} size="sm">{situacao.rotulo}</Badge>
           </div>
           <p className="ma-topo__preco">
-            {formatarBRL(valorMensal)}<span>/mês</span>
+            {valorMensal != null ? formatarBRL(valorMensal) : '…'}<span>/mês</span>
           </p>
+          {valorMensal == null && erroPrecos && (
+            <PrecosIndisponiveis erro={erroPrecos} onTentarDeNovo={tentarDeNovo} />
+          )}
           {infoPlano && (
             <p className="ma-topo__resumo">
               {infoPlano.subtitulo} — até {numero(infoPlano.limiteClientes)} clientes ativos e{' '}
@@ -485,7 +496,7 @@ export default function MinhaAssinatura({ comoPagina = false }) {
           </header>
           <div className="ma-painel__acoes">
             <Button variant="outline" icon="mdi:lightning-bolt-outline" onClick={pagarPlanoAtual}>
-              {ctaPrincipal} · {formatarBRL(precoDoPlano(planoAtual))}
+              {ctaPrincipal}{precoDe(planoAtual) != null ? ` · ${formatarBRL(precoDe(planoAtual))}` : ''}
             </Button>
             {eraPagante && (
               <Button variant="ghost" onClick={() => setVerPlanos(true)}>
@@ -557,13 +568,16 @@ export default function MinhaAssinatura({ comoPagina = false }) {
             </p>
           </header>
 
+          {!precosProntos ? (
+            <PrecosIndisponiveis erro={erroPrecos} onTentarDeNovo={tentarDeNovo} />
+          ) : (
           <div className="ma-planos">
             {PLANOS.map((plano) => (
               <PlanoCard
                 key={plano.id}
                 nome={plano.nome}
                 description={plano.subtitulo}
-                preco={plano.preco}
+                preco={precoDe(plano.id)}
                 features={plano.features}
                 destaque={plano.destaque}
                 cta={`Assinar o ${plano.nome}`}
@@ -571,6 +585,7 @@ export default function MinhaAssinatura({ comoPagina = false }) {
               />
             ))}
           </div>
+          )}
         </section>
       )}
 
@@ -579,6 +594,9 @@ export default function MinhaAssinatura({ comoPagina = false }) {
           planoAtual={planoAtual}
           bloqueado={bloqueado}
           ctaPlanoAtual={ctaPrincipal}
+          precoDe={precoDe}
+          erroPrecos={erroPrecos}
+          onTentarDeNovo={tentarDeNovo}
           onEscolher={trocarDePlano}
           onClose={() => setVerPlanos(false)}
         />
@@ -587,6 +605,9 @@ export default function MinhaAssinatura({ comoPagina = false }) {
       {checkout && (
         <CheckoutPlano
           plano={checkout.plano}
+          valor={checkout.plano ? precoDe(checkout.plano) : null}
+          erroPrecos={erroPrecos}
+          onTentarDeNovo={tentarDeNovo}
           motivo={checkout.motivo}
           onClose={() => setCheckout(null)}
           onPago={aoPagar}

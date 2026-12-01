@@ -3,6 +3,7 @@
 
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { cotarPlano, planoValido } from '../_shared/mensalli-planos.ts'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
 const SUPABASE_ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY')!
@@ -11,6 +12,17 @@ const SUPABASE_ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY')!
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
 const MP_ACCESS_TOKEN = Deno.env.get('MERCADOPAGO_ACCESS_TOKEN')!
 const WEBHOOK_URL = Deno.env.get('MERCADOPAGO_WEBHOOK_URL')!
+
+// Pix vale 24 horas. Sem isso o QR fica a cargo do padrão do Mercado Pago.
+// 24h dá o dia inteiro para quem gerou pelo lembrete do WhatsApp e, ao mesmo
+// tempo, não deixa um QR com valor antigo "vivo" por dias — depois do D+4 a
+// conta passa para a tabela nova, e um Pix velho pago tarde entraria com o
+// valor de antes. O MP pede o horário com fuso: mandamos o de Brasília (-03:00).
+const VALIDADE_PIX_HORAS = 24
+function expiracaoPix(): string {
+  const brasilia = new Date(Date.now() + VALIDADE_PIX_HORAS * 3600 * 1000 - 3 * 3600 * 1000)
+  return brasilia.toISOString().replace('Z', '-03:00')
+}
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -44,23 +56,22 @@ serve(async (req) => {
 
     console.log('👤 Usuário autenticado:', user.id)
 
-    // Parse body
-    const { plano } = await req.json()
-
-    // Validar plano
-    if (!['starter', 'pro', 'premium'].includes(plano)) {
+    // Parse body. `plano` é opcional: sem ele (renovação), vale o plano atual
+    // da conta. Com ele, é troca de plano. O VALOR nunca vem do navegador: sai
+    // do banco (mensalli_cotacao), que sabe a tabela de preço da conta
+    // (2025/2027), o upgrade e a data da virada.
+    let body: any = {}
+    try { body = await req.json() } catch { /* body vazio = renovação */ }
+    if (body?.plano != null && body.plano !== '' && !planoValido(body.plano)) {
       throw new Error('Plano inválido. Use "starter", "pro" ou "premium"')
     }
 
-    console.log('📦 Criando pagamento Pix:', plano)
+    const admin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
+    const cotacao = await cotarPlano(admin, user.id, planoValido(body?.plano))
+    const plano = cotacao.plano
+    const valor = cotacao.valor
 
-    // Definir valores dos planos
-    const precos: Record<string, number> = {
-      starter: 49.90,
-      pro: 99.90,
-      premium: 149.90,
-    }
-    const valor = precos[plano]
+    console.log(`📦 Criando pagamento Pix: ${plano} R$ ${valor} (tabela ${cotacao.tabela}, ${cotacao.motivo})`)
 
     // Buscar dados do usuário
     const { data: usuario } = await supabase
@@ -101,6 +112,7 @@ serve(async (req) => {
       transaction_amount: valor,
       description: `MensalliZap - Plano ${plano.charAt(0).toUpperCase() + plano.slice(1)} (30 dias)`,
       payment_method_id: 'pix',
+      date_of_expiration: expiracaoPix(),
       payer: {
         email: usuario?.email || user.email,
         first_name: usuario?.nome_completo?.split(' ')[0] || 'Cliente',
@@ -110,10 +122,13 @@ serve(async (req) => {
           number: cpfCnpj
         }
       },
+      // `tabela` = tabela de preço cobrada. O webhook usa para saber se foi
+      // upgrade na tabela nova (aí a conta passa para a nova, sem volta).
       external_reference: JSON.stringify({
         user_id: user.id,
         plano: plano,
-        tipo: 'pix_mensal'
+        tipo: 'pix_mensal',
+        tabela: cotacao.tabela,
       }),
       notification_url: WEBHOOK_URL,
     }
@@ -147,7 +162,6 @@ serve(async (req) => {
     const pixData = payment.point_of_interaction?.transaction_data
 
     // Salvar pagamento no banco (service_role: valores calculados aqui)
-    const admin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
     const { error: erroGravar } = await admin
       .from('pagamentos_mercadopago')
       .insert({
@@ -162,6 +176,7 @@ serve(async (req) => {
         data_pagamento: new Date().toISOString(),
         raw_webhook: {
           plano: plano,
+          tabela: cotacao.tabela,
           tipo: 'pix_mensal',
           qr_code: pixData?.qr_code,
           ticket_url: pixData?.ticket_url,
@@ -185,6 +200,7 @@ serve(async (req) => {
         expiration: payment.date_of_expiration,
         valor: valor,
         plano: plano,
+        tabela: cotacao.tabela,
       }),
       {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
