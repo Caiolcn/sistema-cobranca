@@ -17,7 +17,7 @@ function isoParaBR(iso) {
   return `${d}/${m}/${y}`
 }
 
-export default function DateField({ value, onChange, label, required, placeholder = 'dd/mm/aaaa', style, pastYears = 100, futureYears = 10, maxDate }) {
+export default function DateField({ value, onChange, label, required, placeholder = 'dd/mm/aaaa', style, pastYears = 100, futureYears = 10, maxDate, minDate }) {
   const [texto, setTexto] = useState(isoParaBR(value))
   const [focado, setFocado] = useState(false)
 
@@ -36,8 +36,9 @@ export default function DateField({ value, onChange, label, required, placeholde
       const dt = new Date(y, m - 1, d)
       // valida data real (ex.: 31/02 não passa)
       const iso = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`
-      // depois do maxDate não entra (o blur volta o texto pro valor anterior)
-      if (y > 1900 && dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d && !(maxDate && iso > maxDate)) {
+      // fora de minDate/maxDate não entra (o blur volta o texto pro valor anterior)
+      if (y > 1900 && dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d &&
+          !(maxDate && iso > maxDate) && !(minDate && iso < minDate)) {
         onChange(iso)
       }
     } else if (digitos.length === 0) {
@@ -66,6 +67,7 @@ export default function DateField({ value, onChange, label, required, placeholde
         pastYears={pastYears}
         futureYears={futureYears}
         maxDate={maxDate}
+        minDate={minDate}
         renderTrigger={({ aberto, abrir }) => (
           <div style={{
             display: 'flex', alignItems: 'center', width: '100%', boxSizing: 'border-box',

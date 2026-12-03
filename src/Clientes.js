@@ -168,6 +168,9 @@ export default function Clientes() {
   // Troca de plano: mensalidade pendente ainda não vencida que pode receber o valor novo
   const [mensalidadeAbertaTroca, setMensalidadeAbertaTroca] = useState(null)
   const [aplicarValorNaAberta, setAplicarValorNaAberta] = useState(true)
+  // Troca de plano: a próxima mensalidade em aberto (vencida ou não). O campo
+  // "Vencimento" do modal começa com a data dela e, se mudar, move ela.
+  const [mensalidadeProximaTroca, setMensalidadeProximaTroca] = useState(null)
   const [erroModalNovoCliente, setErroModalNovoCliente] = useState('')
   const [salvandoCliente, setSalvandoCliente] = useState(false)
 
@@ -1032,15 +1035,29 @@ export default function Clientes() {
   // antigo, e trocar o valor dela cobraria o plano novo retroativamente.
   const carregarMensalidadeAbertaTroca = async (clienteId) => {
     setMensalidadeAbertaTroca(null)
+    setMensalidadeProximaTroca(null)
     setAplicarValorNaAberta(true)
-    const { data } = await queryMensalidadesAtivas('id, valor, data_vencimento')
-      .eq('devedor_id', clienteId)
-      .eq('status', 'pendente')
-      .eq('is_mensalidade', true)
-      .gte('data_vencimento', hojeISO())
-      .order('data_vencimento', { ascending: true })
-      .limit(1)
+    const [{ data }, { data: proxima }] = await Promise.all([
+      queryMensalidadesAtivas('id, valor, data_vencimento')
+        .eq('devedor_id', clienteId)
+        .eq('status', 'pendente')
+        .eq('is_mensalidade', true)
+        .gte('data_vencimento', hojeISO())
+        .order('data_vencimento', { ascending: true })
+        .limit(1),
+      queryMensalidadesAtivas('id, data_vencimento')
+        .eq('devedor_id', clienteId)
+        .eq('status', 'pendente')
+        .eq('is_mensalidade', true)
+        .order('data_vencimento', { ascending: true })
+        .limit(1)
+    ])
     setMensalidadeAbertaTroca(data?.[0] || null)
+    const prox = proxima?.[0] || null
+    setMensalidadeProximaTroca(prox)
+    // O campo de vencimento passa a mostrar a data real da próxima mensalidade
+    // (antes mostrava hoje + 30 e era ignorado quando já havia uma em aberto)
+    if (prox) setDataVencimentoAssinaturaModal(prox.data_vencimento)
   }
 
   const fecharModalSelecionarPlano = () => {
@@ -1049,6 +1066,7 @@ export default function Clientes() {
     setDataInicioAssinaturaModal('')
     setDataVencimentoAssinaturaModal('')
     setMensalidadeAbertaTroca(null)
+    setMensalidadeProximaTroca(null)
   }
 
   const confirmarAtivarAssinaturaComPlano = async () => {
@@ -1123,6 +1141,41 @@ export default function Clientes() {
         showToast(aplicarValorNaAberta && mensalidadeAbertaTroca
           ? 'Plano alterado!'
           : 'Plano alterado! O novo valor vale a partir da próxima mensalidade gerada.', 'success')
+      }
+
+      // Troca de plano com data nova: move a próxima mensalidade em aberto. As
+      // seguintes nascem dela (gerar_proximas_mensalidades soma o ciclo à última),
+      // então o dia novo vale daqui pra frente. Os avisos da régua voltam a valer
+      // para a data nova (senão "3 dias antes" já enviado travaria o lembrete).
+      if (alterar && mensalidadeProximaTroca &&
+          dataVencimentoAssinaturaModal !== mensalidadeProximaTroca.data_vencimento) {
+        const { error: erroData } = await supabase
+          .from('mensalidades')
+          .update({
+            data_vencimento: dataVencimentoAssinaturaModal,
+            enviado_3dias: false,
+            enviado_no_dia: false,
+            enviado_3dias_depois: false
+          })
+          .eq('id', mensalidadeProximaTroca.id)
+          .eq('status', 'pendente')
+
+        if (erroData) {
+          console.error('Erro ao mudar vencimento da próxima mensalidade:', erroData)
+          showToast('Plano salvo, mas houve erro ao mudar a data da próxima mensalidade', 'warning')
+        } else {
+          const [a, m, d] = dataVencimentoAssinaturaModal.split('-')
+          await supabase.from('log_auditoria').insert({
+            user_id: userId,
+            devedor_id: clienteId,
+            acao: 'mensalidade_vencimento_troca_plano',
+            campo: 'data_vencimento',
+            valor_anterior: mensalidadeProximaTroca.data_vencimento,
+            valor_novo: dataVencimentoAssinaturaModal,
+            detalhes: 'Vencimento da próxima mensalidade alterado no Alterar plano'
+          }).then(() => {}).catch(e => console.error('Erro log auditoria:', e))
+          showToast(`Próxima mensalidade agora vence em ${d}/${m}/${a}`, 'success')
+        }
       }
 
       // Verificar se já existe mensalidade pendente para não duplicar
@@ -4183,6 +4236,8 @@ Equipe ${nomeEmpresa}`
                     )
                   })()}
 
+                  {/* Na troca de plano a data de início não é usada (não é gravada em lugar nenhum) */}
+                  {!mostrarModalSelecionarPlano.alterar && (
                   <div style={{ marginBottom: '16px' }}>
                     <DateField
                       label="Data de Início"
@@ -4198,14 +4253,28 @@ Equipe ${nomeEmpresa}`
                     />
                   </div>
 
+                  )}
+
                   <div style={{ marginBottom: '16px' }}>
                     <DateField
-                      label="Data de Vencimento"
+                      label={mostrarModalSelecionarPlano.alterar ? 'Vencimento da próxima mensalidade' : 'Data de Vencimento'}
+                      // Troca de plano: só dá pra mover para amanhã em diante. Hoje e
+                      // antes ficam bloqueados (a data atual, mesmo vencida, segue
+                      // aparecendo; sem mexer no campo, nada muda).
+                      minDate={mostrarModalSelecionarPlano.alterar ? (() => {
+                        const amanha = new Date()
+                        amanha.setDate(amanha.getDate() + 1)
+                        return `${amanha.getFullYear()}-${String(amanha.getMonth() + 1).padStart(2, '0')}-${String(amanha.getDate()).padStart(2, '0')}`
+                      })() : undefined}
                       value={dataVencimentoAssinaturaModal}
                       onChange={setDataVencimentoAssinaturaModal}
                     />
                     <p style={{ margin: '6px 0 0', fontSize: '12px', color: '#888' }}>
-                      Data da primeira mensalidade. Auto-preenchido com início + 30 dias.
+                      {!mostrarModalSelecionarPlano.alterar
+                        ? 'Data da primeira mensalidade. Auto-preenchido com início + 30 dias.'
+                        : mensalidadeProximaTroca
+                          ? 'Mudando a data, a mensalidade em aberto passa a vencer nesse dia, e as próximas seguem a partir dela.'
+                          : 'Não há mensalidade em aberto: uma nova é criada nessa data.'}
                     </p>
                   </div>
 
