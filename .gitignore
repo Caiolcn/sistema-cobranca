@@ -126,6 +126,10 @@ depoimentos-originais/
 /sql-teste-*.sql
 /sql-recebimentos-alinhar-modo.sql
 /sql-conta-teste-*.sql
+/sql-alto-santo-*.sql
+/sql-evolucao-feminina-*.sql
+/sql-personal-fight-*.sql
+/sql-trocar-senha-*.sql
 
 # Analises, relatorios e material interno
 /analise-concorrente-*.html
