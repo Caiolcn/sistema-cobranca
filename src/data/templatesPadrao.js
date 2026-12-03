@@ -50,6 +50,18 @@ Sabemos que a rotina é corrida, por isso trouxemos os dados aqui para facilitar
 
 Se você já realizou o pagamento e foi um atraso na nossa baixa manual, basta me enviar o comprovante por aqui! Obrigado! 🙏`,
 
+  // Texto da janela "Cobrar" (fila "Precisam de você hoje" da Home), para quem
+  // está há 4+ dias em atraso. Não é automação: ninguém envia sozinho. Não entra
+  // no seed: conta sem esse modelo salvo usa este texto como padrão.
+  cobranca_manual: `Oi, {{nomeCliente}}, tudo bem?
+
+Sua mensalidade venceu em {{dataVencimento}} e está há {{diasAtraso}} dias em aberto.
+
+💰 Valor: {{valorMensalidade}}
+🔑 Chave Pix: {{chavePix}}
+
+Consegue regularizar hoje? Se já pagou, me manda o comprovante por aqui que eu dou baixa. 🙏`,
+
   class_reminder: `Olá, {{nomeCliente}}!
 
 Lembrete: sua aula de {{descricaoAula}} começa em 1 hora! 🕐
@@ -187,6 +199,7 @@ export const TITULOS_PADRAO = {
   pre_due_3days: 'Lembrete - 3 Dias Antes do Vencimento',
   due_day: 'Lembrete - Vencimento Hoje',
   overdue: 'Cobrança - 3 Dias Após o Vencimento',
+  cobranca_manual: 'Cobrança manual (4+ dias)',
   class_reminder: 'Lembrete de Aula',
   class_reminder_24h: 'Lembrete de Aula - Véspera',
   booking_confirmed: 'Confirmação de Agendamento',

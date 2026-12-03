@@ -36,14 +36,17 @@ function ModalCobranca({ item, envio, onFechar, onEnviado }) {
   const carregarPreview = useCallback(async () => {
     setCarregando(true);
     try {
-      const { mensagem: texto } = await whatsappService.gerarPreviewMensagem(item.id);
+      // 4+ dias em atraso: texto do modelo "Cobrança manual (4+ dias)", não o
+      // "Atrasado" da régua (escrito para quem está só 3 dias atrasado)
+      const tipoTemplate = item.dias >= 4 ? 'cobranca_manual' : null;
+      const { mensagem: texto } = await whatsappService.gerarPreviewMensagem(item.id, { tipoTemplate });
       setMensagem(texto || '');
     } catch {
       setMensagem('');
     } finally {
       setCarregando(false);
     }
-  }, [item.id]);
+  }, [item.id, item.dias]);
 
   useEffect(() => {
     carregarPreview();
