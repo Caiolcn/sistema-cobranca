@@ -1134,7 +1134,9 @@ export default function Dashboard() {
         width: isMobile ? '100%' : 'calc(100% - 70px)',
         display: 'flex',
         flexDirection: 'column',
-        paddingTop: isMobile ? 'calc(64px + var(--safe-top))' : '0'
+        // Colado na altura do topo: os 8px a mais mostravam o fundo cinza
+        // do body como uma faixa entre o topo e o conteúdo.
+        paddingTop: isMobile ? 'calc(var(--app-topbar-h) + var(--safe-top))' : '0'
       }}>
         {/* Topbar desktop (estilo Krooa) */}
         {!isMobile && (

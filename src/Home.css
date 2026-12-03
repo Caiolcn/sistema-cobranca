@@ -2389,6 +2389,16 @@
 }
 .hm-saudacao p { margin: 2px 0 0; font-size: var(--text-sm); color: var(--color-text-muted); }
 
+/* Computador: saudação maior (no 18px ela sumia ao lado do quadro de indicação). */
+@media (min-width: 641px) {
+  .hm-saudacao h1 { font-size: var(--text-3xl); }
+  .hm-saudacao p { margin-top: 4px; font-size: var(--text-md); }
+}
+/* Celular: respiro em cima (colado no topo fixo) e embaixo (antes do quadro verde). */
+@media (max-width: 640px) {
+  .hm-topo { padding-top: var(--space-4); margin-bottom: var(--space-6); gap: var(--space-5); }
+}
+
 .hm-secao {
   margin: var(--space-6) 0 var(--space-3); font-size: var(--text-md);
   font-weight: var(--weight-semibold); color: var(--color-text-primary);

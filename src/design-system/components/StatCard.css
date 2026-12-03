@@ -168,3 +168,12 @@
 @media (prefers-reduced-motion: reduce) {
   .ds-statcard__skeleton { animation: none; }
 }
+
+/* Recurso bloqueado pelo plano (FeatureLocked marca o card com .fl-borrar):
+   borra só os números, o título continua legível. */
+.ds-statcard.fl-borrar .ds-statcard__value,
+.ds-statcard.fl-borrar .ds-statcard__hint,
+.ds-statcard.fl-borrar .ds-statcard__delta {
+  filter: blur(8px);
+  user-select: none;
+}
