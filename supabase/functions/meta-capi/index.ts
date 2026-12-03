@@ -15,10 +15,17 @@
 //   META_PIXEL_ID           id do pixel da conta de anúncios
 //   META_CAPI_ACCESS_TOKEN  token de acesso da CAPI (Eventos → Configurar)
 //   META_TEST_EVENT_CODE    opcional; enquanto validar em "Testar eventos"
+//   CRON_SECRET             o mesmo das crons (ver _shared/cron-auth.ts)
+//
+// Quem chama:
+//   - banco  → header x-cron-secret (Vault cron_secret), manda o user_id no corpo;
+//   - front  → JWT de sessão validado no Auth (getUser); só fala de si mesmo.
+// Publicar com --no-verify-jwt (o gateway não conhece o x-cron-secret).
 
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { cotarPlano, planoValido } from '../_shared/mensalli-planos.ts'
+import { ehCron, CABECALHOS_CORS_CRON } from '../_shared/cron-auth.ts'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
@@ -35,8 +42,12 @@ const GRAPH_VERSION = 'v21.0'
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Headers': CABECALHOS_CORS_CRON,
 }
+
+// O Meta só aceita evento com até 7 dias. O reenvio dos eventos perdidos manda
+// o horário original; fora dessa janela, vale o horário de agora.
+const SETE_DIAS_S = 7 * 24 * 60 * 60
 
 // ============================================
 // Normalização + hash (exigência do Meta)
@@ -91,12 +102,22 @@ serve(async (req) => {
       return json({ ok: false, pulado: 'segredos não configurados' })
     }
 
-    // Quem chama com JWT de usuário só pode falar de si mesmo. O service_role
-    // (triggers do banco) manda o user_id que quiser.
-    const userId = resolverUserId(req, body.user_id)
+    // Banco (x-cron-secret) manda o user_id que quiser. Navegador só fala de
+    // si mesmo: o user_id sai do token validado no Auth, nunca do corpo.
+    const doBanco = ehCron(req)
+    const userId = doBanco
+      ? (typeof body.user_id === 'string' ? body.user_id : null)
+      : await usuarioDoToken(supabase, req)
     if (!userId) {
-      return json({ ok: false, erro: 'user_id não identificado' }, 400)
+      return json({ ok: false, erro: 'não autorizado' }, 401)
     }
+
+    const agora = Math.floor(Date.now() / 1000)
+    const eventTime =
+      doBanco && Number.isFinite(body.event_time) &&
+      body.event_time <= agora && agora - body.event_time < SETE_DIAS_S
+        ? Math.floor(body.event_time)
+        : agora
 
     const { data: usuario } = await supabase
       .from('usuarios')
@@ -152,7 +173,7 @@ serve(async (req) => {
       data: [
         {
           event_name: eventName,
-          event_time: Math.floor(Date.now() / 1000),
+          event_time: eventTime,
           event_id: eventId,
           action_source: 'website',
           event_source_url: sourceUrl,
@@ -185,7 +206,7 @@ serve(async (req) => {
           event_name: eventName,
           event_id: eventId,
           valor,
-          origem: body.origem || 'front',
+          origem: doBanco ? (body.origem || 'trigger') : 'front',
           resposta: resultado,
           enviado_em: new Date().toISOString(),
         },
@@ -215,19 +236,18 @@ function json(corpo: unknown, status = 200) {
 }
 
 /**
- * JWT já foi validado pelo gateway (verify_jwt = true), então aqui só lemos as
- * claims. `service_role` = trigger do banco, confia no user_id do corpo.
- * Qualquer outro papel = navegador, força o `sub` do próprio token.
+ * Usuário logado do navegador: o JWT de sessão é validado no Auth (getUser),
+ * porque a função roda com --no-verify-jwt. Token ausente, anônimo ou inválido
+ * = null (a chamada é recusada).
  */
-function resolverUserId(req: Request, userIdDoCorpo?: string): string | null {
+// deno-lint-ignore no-explicit-any
+async function usuarioDoToken(supabase: any, req: Request): Promise<string | null> {
+  const token = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '').trim()
+  if (!token || token.split('.').length !== 3) return null
   try {
-    const token = req.headers.get('Authorization')?.replace('Bearer ', '')
-    if (!token) return userIdDoCorpo ?? null
-
-    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')))
-    if (payload.role === 'service_role') return userIdDoCorpo ?? null
-    return payload.sub ?? null
+    const { data } = await supabase.auth.getUser(token)
+    return data?.user?.id ?? null
   } catch {
-    return userIdDoCorpo ?? null
+    return null
   }
 }
