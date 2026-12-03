@@ -3,6 +3,7 @@ import { resolverDestinatario } from '../utils/destinatario'
 import { calcularMultaJuros, valorEfetivoMensalidade } from '../utils/multaJuros'
 import { modoEspelhoAtivo, ERRO_ESPELHO } from '../utils/modoEspelho'
 import { chamarEvolution } from './evolutionProxy'
+import { TEMPLATES_PADRAO as TEMPLATES_PADRAO_COMPARTILHADO } from '../data/templatesPadrao'
 
 /**
  * Serviço para integração com Evolution API
@@ -945,7 +946,7 @@ class WhatsAppService {
    * Gera preview da mensagem para uma mensalidade (para edição antes do envio)
    * @returns {Promise<{mensagem: string, dados: object}>}
    */
-  async gerarPreviewMensagem(mensalidadeId) {
+  async gerarPreviewMensagem(mensalidadeId, { tipoTemplate = null } = {}) {
     try {
       // Buscar dados da mensalidade
       const { data: mensalidade, error } = await supabase
@@ -962,7 +963,7 @@ class WhatsAppService {
       // Buscar dados do usuário (dono da mensalidade)
       const { data: usuario } = await supabase
         .from('usuarios')
-        .select('nome_empresa, chave_pix')
+        .select('nome_empresa, chave_pix, modo_integracao')
         .eq('id', ownerId)
         .maybeSingle()
 
@@ -976,24 +977,37 @@ class WhatsAppService {
       const portalToken = mensalidade.devedor?.portal_token
       const portalLink = portalToken ? `${baseUrl}/portal/${portalToken}` : ''
 
-      // Buscar template (do dono da mensalidade)
-      const tipoMensagem = this.calcularTipoMensagem(mensalidade.data_vencimento)
+      // Buscar template (do dono da mensalidade). A janela "Cobrar" da Home pede
+      // 'cobranca_manual' (4+ dias em atraso); sem esse modelo salvo, usa o
+      // texto padrão dele, e não o "Atrasado" da régua.
+      const tipoMensagem = tipoTemplate || this.calcularTipoMensagem(mensalidade.data_vencimento)
+      // Customizado primeiro: o editor de Modelos grava is_padrao=false ao salvar
       const { data: template } = await supabase
         .from('templates')
         .select('mensagem')
         .eq('user_id', ownerId)
         .eq('tipo', tipoMensagem)
         .eq('ativo', true)
+        .order('is_padrao', { ascending: true })
+        .order('updated_at', { ascending: false })
         .limit(1)
         .maybeSingle()
 
       const TEMPLATES_PADRAO = {
         pre_due_3days: `Olá, {{nomeCliente}}! 👋\n\nSua mensalidade vence em {{dataVencimento}}.\n\n💰 Valor: {{valorMensalidade}}\n🔑 Chave Pix: {{chavePix}}\n\nPague com antecedência e evite esquecimento!\n\nQualquer dúvida, estamos à disposição.`,
         due_day: `Oi, {{nomeCliente}}! Tudo bem? 😃\n\nHoje vence sua mensalidade!\n\n💰 Valor: {{valorMensalidade}}\n🔑 Chave Pix: {{chavePix}}\n\nQualquer dúvida, estamos à disposição!`,
-        overdue: `Olá, {{nomeCliente}}, como vai?\n\nNotamos que o pagamento da sua mensalidade (vencida em {{dataVencimento}}) ainda não consta em nosso sistema.\n\nSabemos que a rotina é corrida, por isso trouxemos os dados aqui para facilitar sua regularização agora mesmo:\n\n💰 Valor: {{valorMensalidade}}\n🔑 Chave Pix: {{chavePix}}\n\nSe você já realizou o pagamento e foi um atraso na nossa baixa manual, basta me enviar o comprovante por aqui! Obrigado! 🙏`
+        overdue: `Olá, {{nomeCliente}}, como vai?\n\nNotamos que o pagamento da sua mensalidade (vencida em {{dataVencimento}}) ainda não consta em nosso sistema.\n\nSabemos que a rotina é corrida, por isso trouxemos os dados aqui para facilitar sua regularização agora mesmo:\n\n💰 Valor: {{valorMensalidade}}\n🔑 Chave Pix: {{chavePix}}\n\nSe você já realizou o pagamento e foi um atraso na nossa baixa manual, basta me enviar o comprovante por aqui! Obrigado! 🙏`,
+        cobranca_manual: TEMPLATES_PADRAO_COMPARTILHADO.cobranca_manual
       }
 
-      const mensagemTemplate = template?.mensagem || TEMPLATES_PADRAO[tipoMensagem] || TEMPLATES_PADRAO.overdue
+      let mensagemTemplate = template?.mensagem || TEMPLATES_PADRAO[tipoMensagem] || TEMPLATES_PADRAO.overdue
+      // Texto padrão da cobrança manual numa conta que cobra pelo Asaas: troca a
+      // chave Pix pelo link, igual ao editor de Modelos (getMensagemDefault)
+      if (!template?.mensagem && tipoMensagem === 'cobranca_manual' && usuario?.modo_integracao === 'asaas') {
+        mensagemTemplate = mensagemTemplate
+          .replaceAll('{{chavePix}}', '{{linkPagamento}}')
+          .replace(/🔑 Chave Pix:/g, '🔗 Link de pagamento:')
+      }
 
       // Calcular dias de atraso
       const hoje = new Date()

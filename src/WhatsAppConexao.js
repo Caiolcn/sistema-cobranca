@@ -2657,6 +2657,8 @@ export default function WhatsAppConexao() {
                   { tipo: 'pre_due_3days', categoria: 'cobrancas', nome: '3 Dias Antes', descricao: 'Lembrete 3 dias antes do vencimento', icone: 'mdi:calendar-clock', cor: '#2196F3', ativo: automacao3DiasAtiva, toggle: toggleAutomacao3Dias, locked: automacaoLocked, plano: 'Pro' },
                   { tipo: 'due_day', categoria: 'cobrancas', nome: 'No Dia', descricao: 'Lembrete no dia do vencimento', icone: 'mdi:calendar-today', cor: '#ff9800', ativo: automacaoNoDiaAtiva, toggle: toggleAutomacaoNoDia, locked: false },
                   { tipo: 'overdue', categoria: 'cobrancas', nome: '3 Dias Depois', descricao: 'Cobrança 3 dias após o vencimento', icone: 'mdi:alert-circle', cor: '#f44336', ativo: automacao3DiasDepoisAtiva, toggle: toggleAutomacao3DiasDepois, locked: automacaoLocked, plano: 'Pro' },
+                  // Sem automação: é o texto que a janela "Cobrar" da Home abre (fila de 4+ dias em atraso)
+                  { tipo: 'cobranca_manual', categoria: 'cobrancas', nome: 'Cobrança manual (4+ dias)', descricao: 'Texto do botão Cobrar, para quem está 4+ dias em atraso', icone: 'mdi:gesture-tap', cor: '#d32f2f', ativo: true, toggle: null, locked: automacaoLocked, semToggle: true, plano: 'Pro' },
                   { tipo: 'payment_confirmed', categoria: 'cobrancas', nome: 'Confirmação Pagamento', descricao: 'Enviada ao marcar como pago', icone: 'mdi:check-decagram', cor: '#4CAF50', ativo: automacaoConfirmacaoPgtoAtiva, toggle: toggleAutomacaoConfirmacaoPgto, locked: false },
                   { tipo: 'despesa_vencendo', categoria: 'cobrancas', nome: 'Alerta de Despesa', descricao: `Avisa no WhatsApp do dono ${alertaDespesasDiasAntes} dia(s) antes do vencimento`, icone: 'mdi:cash-clock', cor: '#dc2626', ativo: automacaoAlertaDespesasAtiva, toggle: toggleAlertaDespesas, locked: automacaoLocked, plano: 'Pro' },
                   { tipo: 'class_reminder', categoria: 'aulas', nome: 'Lembrete Aula', descricao: 'Lembrete 1h antes da aula', icone: 'mdi:clock-alert-outline', cor: '#6366f1', ativo: automacaoLembreteAulaAtiva, toggle: toggleAutomacaoLembreteAula, locked: automacaoLocked, plano: 'Pro' },
@@ -3113,7 +3115,7 @@ export default function WhatsAppConexao() {
                       >
                         {`{{dataVencimento}}`}
                       </code>
-                      {tipoTemplateSelecionado === 'overdue' && (
+                      {(tipoTemplateSelecionado === 'overdue' || tipoTemplateSelecionado === 'cobranca_manual') && (
                         <code
                           onClick={() => {
                             navigator.clipboard.writeText('{{diasAtraso}}')
@@ -3215,7 +3217,12 @@ export default function WhatsAppConexao() {
                     Enviada ao cadastrar novo aluno com boas-vindas ativada
                   </p>
                 )}
-                {tipoTemplateSelecionado !== 'overdue' && !TIPOS_AULA.includes(tipoTemplateSelecionado) && tipoTemplateSelecionado !== 'birthday' && tipoTemplateSelecionado !== 'payment_confirmed' && tipoTemplateSelecionado !== 'welcome' && (
+                {tipoTemplateSelecionado === 'cobranca_manual' && (
+                  <p style={{ fontSize: '11px', color: '#d32f2f', marginTop: '8px', fontStyle: 'italic', margin: '8px 0 0 0' }}>
+                    Não sai sozinha: é o texto que abre quando você clica em Cobrar na lista "Precisam de você hoje" do Início. Dá para ajustar antes de cada envio.
+                  </p>
+                )}
+                {tipoTemplateSelecionado !== 'overdue' && tipoTemplateSelecionado !== 'cobranca_manual' && !TIPOS_AULA.includes(tipoTemplateSelecionado) && tipoTemplateSelecionado !== 'birthday' && tipoTemplateSelecionado !== 'payment_confirmed' && tipoTemplateSelecionado !== 'welcome' && (
                   <p style={{ fontSize: '11px', color: '#999', marginTop: '8px', fontStyle: 'italic', margin: '8px 0 0 0' }}>
                     Nota: {`{{diasAtraso}}`} não está disponível para mensagens pré-vencimento
                   </p>
