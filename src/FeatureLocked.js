@@ -2,6 +2,7 @@ import { useState, cloneElement, isValidElement, Children } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import { Icon } from '@iconify/react'
+import StatCard from './design-system/components/StatCard'
 
 /**
  * Componente wrapper para features bloqueadas por plano
@@ -44,6 +45,13 @@ export default function FeatureLocked({
       className.includes('painel-lista') ||
       className.includes('aging-body') ||
       className.includes('aging-container')
+
+    // StatCard do design system: o valor mora dentro do componente (não
+    // aparece em props.children), então marca o card e o CSS do StatCard
+    // borra valor, dica e variação — o título continua visível.
+    if (child.type === StatCard) {
+      return cloneElement(child, { className: `${className} fl-borrar` })
+    }
 
     if (shouldBlur) {
       return cloneElement(child, {

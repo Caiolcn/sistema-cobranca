@@ -17,6 +17,7 @@ import { agruparEnviosPorMensalidade, ehLogDeCobranca } from './utils/logsCobran
 import Card from './design-system/components/Card';
 import StatCard from './design-system/components/StatCard';
 import Button from './design-system/components/Button';
+import Modal from './design-system/components/Modal';
 import Badge from './design-system/components/Badge';
 import useWindowSize from './hooks/useWindowSize';
 import './Home.css';
@@ -85,9 +86,18 @@ function Home() {
   });
 
   // Listas e séries derivadas (fila de ação, vitórias, tendência)
-  const [acoesHoje, setAcoesHoje] = useState([]);
-  // Quantos atrasados existem no total — a fila só exibe os TAMANHO_FILA mais antigos
-  const [totalAtrasados, setTotalAtrasados] = useState(0);
+  // Lista completa dos atrasados (4+ dias, mais antigos primeiro). O card mostra
+  // os TAMANHO_FILA primeiros e o modal "Ver todas" mostra todos — antes o link
+  // levava ao Financeiro, que não tem o botão Cobrar. Fila e total saem daqui,
+  // então quem é cobrado/dispensado dá lugar ao próximo e a tela nunca diz
+  // "Tudo em dia" com atrasado sobrando.
+  const [todosAtrasados, setTodosAtrasados] = useState([]);
+  const acoesHoje = todosAtrasados.slice(0, TAMANHO_FILA);
+  // O badge mostra o total: mostrar só a fila cortada fazia o gestor ler "só tenho 5 em atraso"
+  const totalAtrasados = todosAtrasados.length;
+  const [listaAtrasadosAberta, setListaAtrasadosAberta] = useState(false);
+  // Cobrança aberta a partir do modal "Ver todas": ao fechar, volta pra lista
+  const [voltarParaLista, setVoltarParaLista] = useState(false);
   const [ultimosPagamentos, setUltimosPagamentos] = useState([]);
 
   // Agenda de hoje (aulas do dia) e aniversariantes da semana
@@ -415,13 +425,11 @@ function Home() {
 
       const taxaInadimplencia = venciasTotal > 0 ? (venciasNaoPagas / venciasTotal) * 100 : 0;
 
-      // A fila mostra as mais antigas primeiro, mas o total inteiro vai pro badge:
-      // mostrar o tamanho da lista cortada fazia o gestor ler "só tenho 5 em atraso".
-      const filaAcoes = atrasados.sort((a, b) => b.dias - a.dias).slice(0, TAMANHO_FILA);
+      // Mais antigas primeiro: a fila do card é o começo desta lista
+      atrasados.sort((a, b) => b.dias - a.dias);
       const feedPagamentos = pagamentos.sort((a, b) => (a.data < b.data ? 1 : -1)).slice(0, 5);
 
-      setAcoesHoje(filaAcoes);
-      setTotalAtrasados(atrasados.length);
+      setTodosAtrasados(atrasados);
       setUltimosPagamentos(feedPagamentos);
 
       // Incluir vendas (cobranças avulsas) nos KPIs
@@ -552,7 +560,23 @@ function Home() {
   // Remove um item da fila "Precisam de você hoje" (apenas oculta; não mexe no aluno)
   const dispensarAcao = (item) => {
     salvarDispensada(userId, item.id);
-    setAcoesHoje((prev) => prev.filter((a) => a.id !== item.id));
+    setTodosAtrasados((prev) => prev.filter((a) => a.id !== item.id));
+  };
+
+  // "Cobrar" dentro do modal "Ver todas": os dois modais têm o mesmo z-index,
+  // então a lista fecha enquanto a cobrança está aberta e volta depois.
+  const cobrarDaLista = (item) => {
+    setListaAtrasadosAberta(false);
+    setVoltarParaLista(true);
+    setItemCobranca(item);
+  };
+
+  const fecharCobranca = () => {
+    setItemCobranca(null);
+    if (voltarParaLista) {
+      setVoltarParaLista(false);
+      setListaAtrasadosAberta(true);
+    }
   };
 
   // Envia mensagem de parabéns pelo WhatsApp para o aniversariante (1 clique)
@@ -578,13 +602,12 @@ function Home() {
     }
   };
 
-  // Cobrança enviada: sai da fila e o total encolhe junto (o próximo atrasado só
-  // entra na lista no próximo carregamento, o que evita a fila pular na tela).
+  // Cobrança enviada: sai da lista (card e modal), o total encolhe junto e o
+  // próximo atrasado sobe para a fila do card.
   const aoEnviarCobranca = (item) => {
     showToast('Cobrança enviada pelo WhatsApp! 🚀', 'success');
-    setAcoesHoje((prev) => prev.filter((a) => a.id !== item.id));
-    setTotalAtrasados((prev) => Math.max(0, prev - 1));
-    setItemCobranca(null);
+    setTodosAtrasados((prev) => prev.filter((a) => a.id !== item.id));
+    fecharCobranca();
   };
 
   const getHoraSaudacao = () => {
@@ -784,10 +807,10 @@ function Home() {
               ))}
             </div>
           )}
-          {/* A fila é curta de propósito; o resto dos atrasados fica no Financeiro */}
+          {/* A fila é curta de propósito; o resto abre num modal com o mesmo botão Cobrar */}
           {totalAtrasados > acoesHoje.length && (
             <div className="hm-bloco__rodape">
-              <Button variant="ghost" size="sm" iconRight="mdi:arrow-right" onClick={() => navigate('/app/financeiro?status=atrasado')}>
+              <Button variant="ghost" size="sm" iconRight="mdi:arrow-right" onClick={() => setListaAtrasadosAberta(true)}>
                 Ver todas as {totalAtrasados} em atraso
               </Button>
             </div>
@@ -973,10 +996,50 @@ function Home() {
         <ModalCobranca
           item={itemCobranca}
           envio={itemCobranca.envio}
-          onFechar={() => setItemCobranca(null)}
+          onFechar={fecharCobranca}
           onEnviado={aoEnviarCobranca}
         />
       )}
+
+      <Modal
+        isOpen={listaAtrasadosAberta}
+        onClose={() => setListaAtrasadosAberta(false)}
+        title={`Em atraso há ${DIAS_PARA_FILA}+ dias`}
+        subtitle={`${todosAtrasados.length} ${todosAtrasados.length === 1 ? 'mensalidade' : 'mensalidades'} sem pagamento, das mais antigas para as mais novas`}
+        size="md"
+      >
+        <Modal.Body padding="none">
+          {todosAtrasados.length === 0 ? (
+            <p className="hm-vazio">
+              <Icon icon="mdi:check-circle-outline" width="18" />
+              Ninguém vencido há mais de {DIAS_PARA_FILA} dias. Tudo em dia!
+            </p>
+          ) : (
+            todosAtrasados.map((a) => (
+              <div key={a.id} className="hm-linha">
+                <div className="hm-linha__info">
+                  <span className="hm-linha__nome">{a.nome}</span>
+                  <span className="hm-linha__sub">{a.dias} {a.dias === 1 ? 'dia' : 'dias'} em atraso · {formatarMoeda(a.valor)}</span>
+                </div>
+                <Button variant="whatsapp" size="sm" icon="ic:baseline-whatsapp" onClick={() => cobrarDaLista(a)}>
+                  Cobrar
+                </Button>
+                <Button variant="ghost" size="sm" icon="mdi:close" iconOnly
+                  aria-label={`Tirar ${a.nome} da lista (não quero cobrar)`} title="Tirar da lista"
+                  onClick={() => dispensarAcao(a)} />
+              </div>
+            ))
+          )}
+        </Modal.Body>
+        <Modal.Footer align="between">
+          <Button variant="ghost" size="sm" iconRight="mdi:arrow-right" onClick={() => navigate('/app/financeiro?status=atrasado')}>
+            Abrir no Financeiro
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => setListaAtrasadosAberta(false)}>
+            Fechar
+          </Button>
+        </Modal.Footer>
+      </Modal>
 
     </div>
   );
