@@ -11,8 +11,9 @@ const DIAS_HEADER = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
 const COR = '#344848'
 const SEL = '#16a34a'
 
-export default function AgendaDatePicker({ value, onChange, renderTrigger, align = 'right', popupZIndex = 1100, pastYears = 5, futureYears = 5, maxDate }) {
+export default function AgendaDatePicker({ value, onChange, renderTrigger, align = 'right', popupZIndex = 1100, pastYears = 5, futureYears = 5, maxDate, minDate }) {
   // maxDate ('YYYY-MM-DD', opcional): dias depois dele ficam bloqueados
+  // minDate ('YYYY-MM-DD', opcional): dias antes dele ficam bloqueados
   const [aberto, setAberto] = useState(false)
   // Se value vier vazio (ex: filtro "Tudo"), navega a partir de hoje
   const valorObj = value ? parseISO(value) : new Date()
@@ -98,7 +99,7 @@ export default function AgendaDatePicker({ value, onChange, renderTrigger, align
   const hojeRef = isoDate(new Date())
   const valorFmt = `${String(valorObj.getDate()).padStart(2, '0')}/${String(valorObj.getMonth() + 1).padStart(2, '0')}/${valorObj.getFullYear()}`
 
-  const bloqueado = (iso) => !!maxDate && iso > maxDate
+  const bloqueado = (iso) => (!!maxDate && iso > maxDate) || (!!minDate && iso < minDate)
   const maxObj = maxDate ? parseISO(maxDate) : null
   const proximoMesBloqueado = !!maxObj && (ano > maxObj.getFullYear() || (ano === maxObj.getFullYear() && mes >= maxObj.getMonth()))
 
@@ -119,6 +120,7 @@ export default function AgendaDatePicker({ value, onChange, renderTrigger, align
   }
 
   const irHoje = () => {
+    if (bloqueado(hojeRef)) return
     const h = new Date()
     setMes(h.getMonth())
     setAno(h.getFullYear())
@@ -227,10 +229,13 @@ export default function AgendaDatePicker({ value, onChange, renderTrigger, align
               style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#888', fontSize: '13px', fontWeight: '500' }}>
               Cancelar
             </button>
+            {/* Hoje fora do intervalo permitido: o atalho some em vez de não fazer nada */}
+            {!bloqueado(hojeRef) && (
             <button onClick={irHoje}
               style={{ background: 'none', border: 'none', cursor: 'pointer', color: SEL, fontSize: '13px', fontWeight: '600' }}>
               Hoje
             </button>
+            )}
           </div>
         </div>
       )}
