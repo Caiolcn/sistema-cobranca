@@ -491,7 +491,7 @@ export default function CobrancasAvulsas({ embedded = false, buttonsPortal = nul
       return
     }
     exportarCobrancasAvulsas(cobrancasFiltradas)
-    showToast('CSV exportado!', 'success')
+    showToast('Planilha exportada!', 'success')
   }
 
   // ==================== LOADING ====================
@@ -530,8 +530,8 @@ export default function CobrancasAvulsas({ embedded = false, buttonsPortal = nul
       <Button
         variant="outline"
         icon={isSmallScreen ? undefined : 'ph:export-light'}
-        aria-label="Exportar CSV"
-        title="Exportar CSV"
+        aria-label="Exportar planilha"
+        title="Exportar planilha (Excel)"
         onClick={handleExportarCSV}
         style={{ flex: isSmallScreen ? 1 : 'none' }}
       >

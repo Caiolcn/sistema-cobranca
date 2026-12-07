@@ -624,7 +624,7 @@ export default function Despesas({ embedded = false, buttonsPortal = null, onCou
       return
     }
     exportarDespesas(despesasFiltradas)
-    showToast('CSV exportado!', 'success')
+    showToast('Planilha exportada!', 'success')
   }
 
   const handleExportarPDF = () => {
@@ -701,8 +701,8 @@ export default function Despesas({ embedded = false, buttonsPortal = null, onCou
       <Button
         variant="outline"
         icon={isSmallScreen ? undefined : 'ph:export-light'}
-        aria-label="Exportar CSV"
-        title="Exportar CSV"
+        aria-label="Exportar planilha"
+        title="Exportar planilha (Excel)"
         onClick={handleExportarCSV}
         style={{ flex: isSmallScreen ? 1 : 'none' }}
       >
