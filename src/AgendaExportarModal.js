@@ -14,7 +14,7 @@ import AgendaDatePicker from './AgendaDatePicker'
 // ==========================================
 // Modal de exportação de presenças
 // Filtros: período (com presets), professor, aluno.
-// Saída: CSV ou PDF.
+// Saída: planilha do Excel (.xlsx) ou PDF.
 // ==========================================
 
 const PRESETS = [
@@ -181,7 +181,7 @@ export default function AgendaExportarModal({ userId, colaboradores = [], client
             value={formato}
             onChange={(v) => setFormato(v || 'csv')}
             items={[
-              { value: 'csv', label: 'Planilha (CSV)', icon: 'mdi:file-excel-outline' },
+              { value: 'csv', label: 'Planilha (Excel)', icon: 'mdi:file-excel-outline' },
               { value: 'pdf', label: 'PDF', icon: 'mdi:file-pdf-box' }
             ]}
           />

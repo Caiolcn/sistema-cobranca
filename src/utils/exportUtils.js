@@ -1,7 +1,15 @@
 // Utilitários para exportação de dados
+import { gerarXlsx } from './planilhaXlsx';
 
 /**
- * Converte array de objetos para CSV
+ * Exporta array de objetos como planilha do Excel (.xlsx).
+ *
+ * Era CSV até 12/2026: o CSV não guarda largura de coluna, e no Excel de alguns
+ * clientes a data aparecia como "########" até alargar a coluna na mão. O .xlsx
+ * já abre com cada coluna na largura do conteúdo, cabeçalho em negrito e
+ * congelado, filtro ligado, datas como data e valores como número.
+ *
+ * O nome ficou exportToCSV para não mexer em quem já chama (ex.: Frequência).
  */
 export const exportToCSV = (data, filename) => {
   if (!data || data.length === 0) {
@@ -9,36 +17,18 @@ export const exportToCSV = (data, filename) => {
     return;
   }
 
-  // Extrair headers
-  const headers = Object.keys(data[0]);
-
-  // Usar ; como separador — padrão do Excel em pt-BR (vírgula é decimal)
-  const csvContent = [
-    headers.join(';'),
-    ...data.map(row =>
-      headers.map(header => {
-        const value = row[header];
-        if (typeof value === 'string' && (value.includes(';') || value.includes('\n') || value.includes('"'))) {
-          return `"${value.replace(/"/g, '""')}"`;
-        }
-        return value ?? '';
-      }).join(';')
-    )
-  ].join('\r\n');
-
-  // Adicionar BOM para UTF-8 (corrige acentos no Excel)
-  const BOM = '\uFEFF';
-  const blob = new Blob([BOM + csvContent], { type: 'text/csv;charset=utf-8;' });
+  const blob = gerarXlsx(data, filename.replace(/_/g, ' '));
 
   // Download
   const link = document.createElement('a');
   const url = URL.createObjectURL(blob);
   link.setAttribute('href', url);
-  link.setAttribute('download', `${filename}_${new Date().toISOString().split('T')[0]}.csv`);
+  link.setAttribute('download', `${filename}_${new Date().toISOString().split('T')[0]}.xlsx`);
   link.style.visibility = 'hidden';
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 
 /**
@@ -189,8 +179,11 @@ export const exportarClientesPDF = async (clientes, { titulo = 'Lista de Alunos'
  * Exporta lista de mensalidades/financeiro
  */
 export const exportarMensalidades = (mensalidades) => {
+  // O Financeiro carrega o aluno como `devedor` (alias no select); outras telas
+  // usam `devedores`. Ler só `devedores` exportava Cliente e Telefone em branco.
+  const alunoDe = (m) => m.devedor || m.devedores || {};
   const dados = mensalidades.map(m => ({
-    'Cliente': m.devedor_nome || m.devedores?.nome,
+    'Cliente': m.devedor_nome || alunoDe(m).nome || '',
     'Valor': formatarMoedaExport(m.valor),
     'Multa': formatarMoedaExport(m.valor_multa || 0),
     'Juros': formatarMoedaExport(m.valor_juros || 0),
@@ -201,7 +194,7 @@ export const exportarMensalidades = (mensalidades) => {
     'Forma Pagamento': m.forma_pagamento || '',
     'Data Pagamento': m.data_pagamento ? formatarDataExport(m.data_pagamento) : '',
     'Descrição': m.descricao || '',
-    'Telefone': m.devedores?.telefone || ''
+    'Telefone': alunoDe(m).telefone || ''
   }));
 
   exportToCSV(dados, 'mensalidades');
