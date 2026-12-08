@@ -845,10 +845,12 @@ export default function Clientes() {
     try {
       // Verificar se já existe outro cliente com o mesmo telefone
       // Permite duplicata quando o aluno tem responsável (telefone é do responsável)
+      // Ficha de menor (com responsável) não "ocupa" o número: o pai/mãe pode ter ficha própria
       if (!menorEdit) {
         const telefoneFormatado = telefoneFinal.replace(/\D/g, '')
         const duplicado = clientes.find(c =>
           c.id !== clienteSelecionado.id &&
+          !c.responsavel_telefone?.trim() &&
           c.telefone?.replace(/\D/g, '') === telefoneFormatado
         )
 
@@ -1576,9 +1578,11 @@ export default function Clientes() {
 
       // Verificar se já existe cliente com o mesmo telefone
       // Permite duplicata quando o aluno tem responsável (telefone é do responsável)
+      // Ficha de menor (com responsável) não "ocupa" o número: o pai/mãe pode ter ficha própria
       if (!temResponsavel) {
         const telefoneFormatado = telefoneParaSalvar.replace(/\D/g, '')
         const duplicado = clientes.find(c =>
+          !c.responsavel_telefone?.trim() &&
           c.telefone?.replace(/\D/g, '') === telefoneFormatado
         )
 
