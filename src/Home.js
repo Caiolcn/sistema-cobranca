@@ -54,6 +54,20 @@ const salvarDispensada = (userId, mensalidadeId) => {
   }
 };
 
+// Desfaz o dispensar: sem isso, quem tirava um aluno da fila sem querer não
+// tinha como trazer de volta.
+const removerDispensada = (userId, mensalidadeId) => {
+  try {
+    const set = lerDispensadas(userId);
+    set.delete(mensalidadeId);
+    localStorage.setItem(chaveDispensadas(userId), JSON.stringify([...set]));
+  } catch {
+    /* localStorage indisponível — ignora */
+  }
+};
+
+const ordenarPorAtraso = (lista) => [...lista].sort((a, b) => b.dias - a.dias);
+
 function Home() {
   const { isMobile } = useWindowSize();
   const navigate = useNavigate();
@@ -96,6 +110,10 @@ function Home() {
   // O badge mostra o total: mostrar só a fila cortada fazia o gestor ler "só tenho 5 em atraso"
   const totalAtrasados = todosAtrasados.length;
   const [listaAtrasadosAberta, setListaAtrasadosAberta] = useState(false);
+  // Atrasados (4+ dias, ainda pendentes) que o gestor tirou da fila. Ficam à
+  // parte para poder trazer de volta pelo link "Ver dispensados".
+  const [dispensadosAtrasados, setDispensadosAtrasados] = useState([]);
+  const [listaDispensadosAberta, setListaDispensadosAberta] = useState(false);
   // Cobrança aberta a partir do modal "Ver todas": ao fechar, volta pra lista
   const [voltarParaLista, setVoltarParaLista] = useState(false);
   const [ultimosPagamentos, setUltimosPagamentos] = useState([]);
@@ -358,6 +376,7 @@ function Home() {
       const recebidoPorMes = {};
       // Fila de ação e feed de vitórias
       const atrasados = [];
+      const dispensados = [];
       const pagamentos = [];
 
       todasMensalidades?.forEach(p => {
@@ -404,15 +423,16 @@ function Home() {
           // Fila de ação: entra a partir de DIAS_PARA_FILA dias de atraso e enquanto
           // não estiver paga, salvo se o gestor dispensou.
           const dias = Math.floor((hoje - new Date(`${dataVenc}T00:00:00`)) / 86400000);
-          if (dias >= DIAS_PARA_FILA && !dispensadas.has(p.id)) {
-            atrasados.push({
+          if (dias >= DIAS_PARA_FILA) {
+            const item = {
               id: p.id,
               devedorId: p.devedor_id,
               nome: nomePorDevedor[p.devedor_id] || 'Aluno',
               valor,
               dias,
               envio: enviosPorMensalidade[p.id] || null
-            });
+            };
+            (dispensadas.has(p.id) ? dispensados : atrasados).push(item);
           }
         }
 
@@ -430,6 +450,7 @@ function Home() {
       const feedPagamentos = pagamentos.sort((a, b) => (a.data < b.data ? 1 : -1)).slice(0, 5);
 
       setTodosAtrasados(atrasados);
+      setDispensadosAtrasados(ordenarPorAtraso(dispensados));
       setUltimosPagamentos(feedPagamentos);
 
       // Incluir vendas (cobranças avulsas) nos KPIs
@@ -561,6 +582,16 @@ function Home() {
   const dispensarAcao = (item) => {
     salvarDispensada(userId, item.id);
     setTodosAtrasados((prev) => prev.filter((a) => a.id !== item.id));
+    setDispensadosAtrasados((prev) => ordenarPorAtraso([...prev.filter((a) => a.id !== item.id), item]));
+  };
+
+  // Volta o item para a fila, na posição certa pela quantidade de dias
+  const trazerDeVolta = (item) => {
+    removerDispensada(userId, item.id);
+    if (dispensadosAtrasados.length <= 1) setListaDispensadosAberta(false);
+    setDispensadosAtrasados((prev) => prev.filter((a) => a.id !== item.id));
+    setTodosAtrasados((prev) => ordenarPorAtraso([...prev.filter((a) => a.id !== item.id), item]));
+    showToast(`${item.nome.split(' ')[0]} voltou para a lista`, 'success');
   };
 
   // "Cobrar" dentro do modal "Ver todas": os dois modais têm o mesmo z-index,
@@ -808,11 +839,19 @@ function Home() {
             </div>
           )}
           {/* A fila é curta de propósito; o resto abre num modal com o mesmo botão Cobrar */}
-          {totalAtrasados > acoesHoje.length && (
+          {isProOrAbove && (totalAtrasados > acoesHoje.length || dispensadosAtrasados.length > 0) && (
             <div className="hm-bloco__rodape">
-              <Button variant="ghost" size="sm" iconRight="mdi:arrow-right" onClick={() => setListaAtrasadosAberta(true)}>
-                Ver todas as {totalAtrasados} em atraso
-              </Button>
+              {totalAtrasados > acoesHoje.length && (
+                <Button variant="ghost" size="sm" iconRight="mdi:arrow-right" onClick={() => setListaAtrasadosAberta(true)}>
+                  Ver todas as {totalAtrasados} em atraso
+                </Button>
+              )}
+              {/* Quem foi tirado da lista sem querer volta por aqui */}
+              {dispensadosAtrasados.length > 0 && (
+                <Button variant="ghost" size="sm" onClick={() => setListaDispensadosAberta(true)}>
+                  Ver dispensados ({dispensadosAtrasados.length})
+                </Button>
+              )}
             </div>
           )}
         </Card>
@@ -1036,6 +1075,33 @@ function Home() {
             Abrir no Financeiro
           </Button>
           <Button variant="outline" size="sm" onClick={() => setListaAtrasadosAberta(false)}>
+            Fechar
+          </Button>
+        </Modal.Footer>
+      </Modal>
+
+      <Modal
+        isOpen={listaDispensadosAberta}
+        onClose={() => setListaDispensadosAberta(false)}
+        title="Dispensados da lista"
+        subtitle="Em atraso, mas tirados da lista. Traga de volta para cobrar."
+        size="md"
+      >
+        <Modal.Body padding="none">
+          {dispensadosAtrasados.map((a) => (
+            <div key={a.id} className="hm-linha">
+              <div className="hm-linha__info">
+                <span className="hm-linha__nome">{a.nome}</span>
+                <span className="hm-linha__sub">{a.dias} {a.dias === 1 ? 'dia' : 'dias'} em atraso · {formatarMoeda(a.valor)}</span>
+              </div>
+              <Button variant="outline" size="sm" icon="mdi:undo" onClick={() => trazerDeVolta(a)}>
+                Trazer de volta
+              </Button>
+            </div>
+          ))}
+        </Modal.Body>
+        <Modal.Footer align="end">
+          <Button variant="outline" size="sm" onClick={() => setListaDispensadosAberta(false)}>
             Fechar
           </Button>
         </Modal.Footer>
