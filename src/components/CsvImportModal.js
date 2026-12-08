@@ -40,7 +40,9 @@ export default function CsvImportModal({
   const existingPhones = useMemo(() => {
     const set = new Set()
     existingClients.forEach(c => {
-      if (c.telefone) set.add(c.telefone.replace(/\D/g, ''))
+      // Só adultos: número que só aparece em ficha de menor (telefone do responsável)
+      // não faz o pai/mãe da planilha virar "irmão" do próprio filho
+      if (c.telefone && !c.responsavel_telefone?.trim()) set.add(c.telefone.replace(/\D/g, ''))
     })
     return set
   }, [existingClients])
