@@ -96,50 +96,9 @@ export const asaasService = {
     }
   },
 
-  /**
-   * Cria ou busca um cliente no Asaas
-   * @param {Object} devedor - Dados do devedor
-   * @returns {Promise<string>} ID do cliente no Asaas
-   */
-  async getOrCreateCustomer(devedor) {
-    const { data: { session } } = await supabase.auth.getSession()
-    if (!session) throw new Error('Usuário não autenticado')
-
-    // Verifica se já existe cache do cliente
-    const { data: cached } = await supabase
-      .from('asaas_clientes')
-      .select('asaas_customer_id')
-      .eq('devedor_id', devedor.id)
-      .single()
-
-    if (cached?.asaas_customer_id) {
-      return cached.asaas_customer_id
-    }
-
-    // Cria cliente no Asaas via Edge Function
-    const response = await fetch(`${FUNCTIONS_URL}/asaas-create-customer`, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${session.access_token}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        devedor_id: devedor.id,
-        nome: devedor.nome,
-        cpf_cnpj: devedor.cpf_cnpj,
-        email: devedor.email,
-        telefone: devedor.telefone
-      })
-    })
-
-    if (!response.ok) {
-      const error = await response.json()
-      throw new Error(error.error || 'Erro ao criar cliente no Asaas')
-    }
-
-    const data = await response.json()
-    return data.customer_id
-  },
+  // O cliente do Asaas é criado pelo próprio asaas-create-payment (cache em
+  // asaas_clientes) e o QR do Pix vem do portal-pagar. As antigas
+  // getOrCreateCustomer/getPixQrCode chamavam funções que nunca existiram.
 
   /**
    * Cria um boleto para uma mensalidade
@@ -306,9 +265,11 @@ export const asaasService = {
   },
 
   /**
-   * Cancela um boleto
+   * Cancela uma cobrança no Asaas (edge function asaas-cancel-payment, só o
+   * dono do boleto). A função consulta o Asaas antes: cobrança já paga NÃO é
+   * cancelada — nesse caso lança erro com error.jaPago = true.
    * @param {string} boletoId - ID do boleto no sistema
-   * @returns {Promise<void>}
+   * @returns {Promise<Object>} resultado da função
    */
   async cancelarBoleto(boletoId) {
     try {
@@ -324,42 +285,21 @@ export const asaasService = {
         body: JSON.stringify({ boleto_id: boletoId })
       })
 
+      // Resposta fora do padrão (função fora do ar, HTML de erro) não pode estourar o .json()
+      const data = await response.json().catch(() => ({}))
+
       if (!response.ok) {
-        const error = await response.json()
-        throw new Error(error.error || 'Erro ao cancelar boleto')
+        const erro = new Error(data.error || `Erro ao cancelar boleto (${response.status})`)
+        erro.jaPago = !!data.ja_pago
+        throw erro
       }
 
       console.log('✅ Boleto cancelado:', boletoId)
+      return data
     } catch (error) {
       console.error('❌ Erro ao cancelar boleto:', error)
       throw error
     }
-  },
-
-  /**
-   * Obtém o QR Code PIX de um boleto (se for BolePix)
-   * @param {string} boletoId - ID do boleto no sistema
-   * @returns {Promise<Object>} Dados do PIX
-   */
-  async getPixQrCode(boletoId) {
-    const { data: { session } } = await supabase.auth.getSession()
-    if (!session) throw new Error('Usuário não autenticado')
-
-    const response = await fetch(`${FUNCTIONS_URL}/asaas-get-pix-qrcode`, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${session.access_token}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ boleto_id: boletoId })
-    })
-
-    if (!response.ok) {
-      const error = await response.json()
-      throw new Error(error.error || 'Erro ao obter QR Code PIX')
-    }
-
-    return await response.json()
   },
 
   // ============================================
