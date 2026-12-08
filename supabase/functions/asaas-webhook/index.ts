@@ -274,9 +274,38 @@ serve(async (req) => {
 
         // Cartão dispara RECEIVED e depois CONFIRMED: a mensalidade já paga não
         // pode reprocessar (duplicaria a confirmação no WhatsApp e a próxima parcela).
+        // Mas o BOLETO tem de registrar o pagamento: antes ele ficava "aberto" aqui
+        // com o dinheiro já entrando no Asaas, e um pagamento em dobro (baixa
+        // manual + aluno pagando o link) não aparecia em lugar nenhum.
         if (boleto.mensalidade?.status === 'pago' && boleto.mensalidade?.data_pagamento) {
-          console.log('⏩ Mensalidade já estava paga, evento repetido ignorado')
-          break
+          const agoraIso = new Date().toISOString()
+          if (boletoFoiOPagamento(boleto)) {
+            // Evento repetido do mesmo boleto (ex.: RECEIVED e depois CONFIRMED)
+            await supabase.from('boletos')
+              .update({ status: statusApi, updated_at: agoraIso })
+              .eq('id', boleto.id)
+            console.log('⏩ Mensalidade já estava paga por este boleto, evento repetido')
+            break
+          }
+
+          // Este boleto ainda não tinha pago: a mensalidade foi quitada por fora
+          // (baixa manual ou outra cobrança) e o aluno pagou também aqui.
+          // Não mexe na mensalidade nem manda WhatsApp; só registra e sinaliza.
+          const nota = `[${agoraIso.slice(0, 10)}] Pago no Asaas com a mensalidade já baixada — possível pagamento em dobro, conferir com o aluno.`
+          await supabase.from('boletos')
+            .update({
+              status: statusApi,
+              data_pagamento: payment.paymentDate || payment.confirmedDate || agoraIso,
+              valor_pago: payment.value ?? boleto.valor,
+              forma_pagamento: payment.billingType || boleto.forma_pagamento,
+              observacoes: [boleto.observacoes, nota].filter(Boolean).join(' '),
+              updated_at: agoraIso,
+            })
+            .eq('id', boleto.id)
+          console.log('⚠️ Possível pagamento em dobro: mensalidade já paga e boleto pago no Asaas', boleto.id)
+          // sucesso=false no log para aparecer na conferência; 200 para o Asaas não reenviar
+          await marcarLog(false, 'possivel_pagamento_em_dobro')
+          return responder({ received: true, processed: true, alerta: 'possivel_pagamento_em_dobro' })
         }
 
         // Atualizar boleto
