@@ -29,11 +29,17 @@ import Select from './design-system/components/Select'
 import Switch from './design-system/components/Switch'
 import Checkbox from './design-system/components/Checkbox'
 import Dropdown from './design-system/components/Dropdown'
+import Tabs from './design-system/components/Tabs'
+import Badge from './design-system/components/Badge'
+import StatCard from './design-system/components/StatCard'
+import Table from './design-system/components/Table'
+import Alert from './design-system/components/Alert'
 import DateField from './components/DateField'
 import RadarEvasao from './components/RadarEvasao'
 import AprovacaoCadastros from './components/AprovacaoCadastros'
 import { hojeISO } from './utils/dataLocal'
 import { reduzirImagem } from './utils/upload'
+import './FichaAluno.css'
 
 // Soft-delete: mensalidades na lixeira têm lixo = true.
 // SEMPRE busque mensalidades para exibição/contagem/edição por aqui, para o filtro
@@ -77,7 +83,6 @@ export default function Clientes() {
   const [telefoneEdit, setTelefoneEdit] = useState('')
   const [cpfEdit, setCpfEdit] = useState('')
   const [dataNascimentoEdit, setDataNascimentoEdit] = useState('')
-  const [diaVencimentoEdit, setDiaVencimentoEdit] = useState('')
   const [emailEdit, setEmailEdit] = useState('')
   const [responsavelNomeEdit, setResponsavelNomeEdit] = useState('')
   const [responsavelTelefoneEdit, setResponsavelTelefoneEdit] = useState('')
@@ -677,7 +682,6 @@ export default function Clientes() {
     setBairroEdit(cliente.bairro || '')
     setCidadeEdit(cliente.cidade || '')
     setEstadoEdit(cliente.estado || '')
-    setDiaVencimentoEdit('')
     setAbaPerfil('dados')
     setMostrarModal(true)
 
@@ -791,10 +795,6 @@ export default function Clientes() {
         totalMensagensEnviadas,
         ultimoContato
       } : prev))
-
-      const pendente = mensalidades.find(m => m.status === 'pendente')
-      const refMens = pendente || mensalidades[mensalidades.length - 1]
-      setDiaVencimentoEdit(refMens ? String(new Date(refMens.data_vencimento + 'T00:00:00').getDate()) : '')
     } catch (error) {
       console.error('Erro ao abrir ficha do cliente:', error)
       showToast('Erro ao carregar dados do aluno', 'error')
@@ -830,13 +830,6 @@ export default function Clientes() {
     // Validar CPF se preenchido
     if (cpfEdit.trim() && !validarCPF(cpfEdit)) {
       showToast('CPF inválido', 'warning')
-      return
-    }
-
-    // Validar dia de vencimento se preenchido
-    const diaNum = parseInt(diaVencimentoEdit, 10)
-    if (diaVencimentoEdit !== '' && (isNaN(diaNum) || diaNum < 1 || diaNum > 31)) {
-      showToast('Dia de vencimento inválido (1-31)', 'warning')
       return
     }
 
@@ -883,31 +876,6 @@ export default function Clientes() {
         .eq('id', clienteSelecionado.id)
 
       if (error) throw error
-
-      // Atualizar dia de vencimento das mensalidades pendentes
-      if (diaVencimentoEdit !== '' && !isNaN(diaNum)) {
-        const { data: pendentes } = await queryMensalidadesAtivas('id, data_vencimento')
-          .eq('devedor_id', clienteSelecionado.id)
-          .eq('status', 'pendente')
-
-        if (pendentes && pendentes.length > 0) {
-          for (const m of pendentes) {
-            const d = new Date(m.data_vencimento + 'T00:00:00')
-            const ano = d.getFullYear()
-            const mes = d.getMonth()
-            const ultimoDiaMes = new Date(ano, mes + 1, 0).getDate()
-            const diaFinal = Math.min(diaNum, ultimoDiaMes)
-            const novaData = `${ano}-${String(mes + 1).padStart(2, '0')}-${String(diaFinal).padStart(2, '0')}`
-
-            const { error: updateError } = await supabase
-              .from('mensalidades')
-              .update({ data_vencimento: novaData })
-              .eq('id', m.id)
-
-            if (updateError) throw updateError
-          }
-        }
-      }
 
       showToast('Aluno atualizado com sucesso!', 'success')
 
@@ -1824,46 +1792,6 @@ Equipe ${nomeEmpresa}`
     return date.toLocaleDateString('pt-BR')
   }
 
-  const getStatusBadge = (mensalidade) => {
-    // Usar statusCalculado se disponível, senão calcular
-    let status = mensalidade.statusCalculado || mensalidade.status
-
-    if (!mensalidade.statusCalculado && status === 'pendente') {
-      const hoje = new Date()
-      hoje.setHours(0, 0, 0, 0)
-      const vencimento = new Date(mensalidade.data_vencimento)
-      vencimento.setHours(0, 0, 0, 0)
-
-      if (vencimento < hoje) {
-        status = 'atrasado'
-      } else {
-        status = 'aberto'
-      }
-    }
-
-    const configs = {
-      pago: { bg: '#4CAF50', text: 'Pago' },
-      aberto: { bg: '#2196F3', text: 'Em aberto' },
-      atrasado: { bg: '#f44336', text: 'Em atraso' },
-      pendente: { bg: '#ff9800', text: 'Pendente' },
-      cancelado: { bg: '#9e9e9e', text: 'Cancelado' }
-    }
-
-    const config = configs[status] || configs.pendente
-
-    return (
-      <span style={{
-        backgroundColor: config.bg,
-        color: 'white',
-        padding: '3px 10px',
-        borderRadius: '12px',
-        fontSize: '11px',
-        fontWeight: 'bold'
-      }}>
-        {config.text}
-      </span>
-    )
-  }
 
   if (loading) {
     return (
@@ -2091,7 +2019,7 @@ Equipe ${nomeEmpresa}`
                   Importar alunos (CSV)
                 </Dropdown.Item>
                 <Dropdown.Item onClick={() => exportarClientes(clientesFiltrados)}>
-                  Exportar CSV
+                  Exportar planilha (Excel)
                 </Dropdown.Item>
                 <Dropdown.Item
                   onClick={() => {
@@ -2752,79 +2680,80 @@ Equipe ${nomeEmpresa}`
       </div>
 
       {/* Modal de Detalhes do Aluno */}
-      {mostrarModal && clienteSelecionado && (
-        <div style={{
-          position: 'fixed',
-          top: isSmallScreen ? '56px' : 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          backgroundColor: isSmallScreen ? 'white' : 'rgba(0, 0, 0, 0.5)',
-          display: 'flex',
-          alignItems: isSmallScreen ? 'stretch' : 'center',
-          justifyContent: 'center',
-          zIndex: 1000,
-          padding: isSmallScreen ? 0 : '20px'
-        }}>
-          <div style={{
-            backgroundColor: 'white',
-            borderRadius: isSmallScreen ? 0 : '12px',
-            width: '100%',
-            maxWidth: isSmallScreen ? '100%' : '800px',
-            height: isSmallScreen ? '100%' : 'auto',
-            maxHeight: isSmallScreen ? '100%' : '90vh',
-            overflow: 'auto',
-            boxShadow: isSmallScreen ? 'none' : '0 4px 20px rgba(0,0,0,0.15)',
-            WebkitOverflowScrolling: 'touch'
-          }}>
-            {/* Header do Modal */}
-            <div style={{
-              padding: isSmallScreen ? '16px' : '24px',
-              borderBottom: '1px solid #e5e7eb',
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              backgroundColor: 'white'
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <div
-                  style={{
-                    width: '48px',
-                    height: '48px',
-                    borderRadius: '50%',
-                    backgroundColor: '#344848',
-                    color: 'white',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    fontSize: '18px',
-                    fontWeight: '600',
-                    position: 'relative',
-                    overflow: 'hidden',
-                    cursor: 'pointer'
-                  }}
-                  title="Clique para alterar foto"
-                  onClick={() => document.getElementById('input-foto-aluno')?.click()}
-                >
-                  {clienteSelecionado.foto_url ? (
-                    <img src={clienteSelecionado.foto_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} onError={e => { e.target.style.display = 'none'; e.target.parentElement.textContent = (clienteSelecionado.nome || 'A').charAt(0).toUpperCase() }} />
-                  ) : (
-                    clienteSelecionado.nome.charAt(0).toUpperCase()
-                  )}
-                  <div style={{
-                    position: 'absolute',
-                    bottom: 0,
-                    left: 0,
-                    right: 0,
-                    height: '16px',
-                    backgroundColor: 'rgba(0,0,0,0.5)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center'
-                  }}>
-                    <Icon icon="mdi:camera" width={10} style={{ color: 'white' }} />
-                  </div>
-                </div>
+      {mostrarModal && clienteSelecionado && (() => {
+        // ===== Ficha do aluno =====
+        // Topo: foto, nome, situação e o menu "Enviar" (portal, ficha, produto).
+        // Abas: Dados (cadastro + chaves que valem na hora), Financeiro, Documentos, Estatísticas.
+        // Só a aba Dados tem rodapé: Excluir e Salvar alterações (o cadastro).
+        const c = clienteSelecionado
+        const plano = planos.find(p => p.id === c.plano_id)
+        const temPlano = !!(c.assinatura_ativa || c.plano_id)
+        const urlPortal = c.portal_token ? `${window.location.origin}/portal/${c.portal_token}` : ''
+        const telefoneContato = c.responsavel_telefone || c.telefone
+        const primeiroNome = c.nome?.split(' ')[0] || 'Aluno'
+
+        const mandarWhatsApp = async (msg, okMsg) => {
+          try {
+            const resultado = await whatsappService.enviarMensagem(telefoneContato, msg)
+            if (resultado.sucesso) showToast(okMsg, 'success')
+            else showToast(resultado.erro || 'Erro ao enviar', 'warning')
+          } catch {
+            showToast('Erro ao enviar WhatsApp', 'error')
+          }
+        }
+
+        // Situação de uma mensalidade/venda (mesma regra de getStatusBadge), no Badge do DS
+        const statusBadge = (m) => {
+          let status = m.statusCalculado || m.status
+          if (!m.statusCalculado && status === 'pendente') {
+            const hoje = new Date(); hoje.setHours(0, 0, 0, 0)
+            const venc = new Date(m.data_vencimento); venc.setHours(0, 0, 0, 0)
+            status = venc < hoje ? 'atrasado' : 'aberto'
+          }
+          const cfg = {
+            pago: ['success', 'Pago'],
+            aberto: ['info', 'Em aberto'],
+            atrasado: ['danger', 'Em atraso'],
+            pendente: ['warning', 'Pendente'],
+            cancelado: ['default', 'Cancelado']
+          }[status] || ['warning', 'Pendente']
+          return <Badge variant={cfg[0]}>{cfg[1]}</Badge>
+        }
+
+        const tempoDeCasa = c.tempoDeCasaDias === null || c.tempoDeCasaDias === undefined ? '-'
+          : c.tempoDeCasaDias < 30
+            ? (c.tempoDeCasaDias === 0 ? 'Hoje' : `${c.tempoDeCasaDias} dia${c.tempoDeCasaDias !== 1 ? 's' : ''}`)
+            : c.tempoDeCasa >= 12
+              ? `${Math.floor(c.tempoDeCasa / 12)} ano${Math.floor(c.tempoDeCasa / 12) !== 1 ? 's' : ''}`
+              : `${c.tempoDeCasa} ${c.tempoDeCasa === 1 ? 'mês' : 'meses'}`
+
+        const presentes = presencasAluno.filter(p => p.presente).length
+        const pctFreq = presencasAluno.length > 0 ? Math.round((presentes / presencasAluno.length) * 100) : 0
+        const tomFreq = pctFreq >= 75 ? 'success' : pctFreq >= 50 ? 'warning' : 'danger'
+
+        const temPacote = c.aulas_restantes !== null && c.aulas_restantes !== undefined
+        const tomPacote = c.aulas_restantes <= 0 ? 'danger' : c.aulas_restantes <= 2 ? 'warning' : 'success'
+
+        const pctQuitado = c.totalMensalidades > 0 ? Math.round((c.mensalidadesPagas / c.totalMensalidades) * 100) : 0
+
+        const ABAS = [
+          { value: 'dados', label: 'Dados' },
+          { value: 'financeiro', label: 'Financeiro' },
+          { value: 'documentos', label: 'Documentos' },
+          { value: 'estatisticas', label: 'Estatísticas' }
+        ]
+
+        return (
+          <div className="ficha-fundo">
+            <div className="ficha" role="dialog" aria-modal="true" aria-label={`Ficha de ${c.nome}`}>
+              {/* ---------- Topo ---------- */}
+              <header className="ficha__topo">
+                <button type="button" className="ficha__foto" title="Trocar foto"
+                  onClick={() => document.getElementById('input-foto-aluno')?.click()}>
+                  <span className="ficha__inicial">{(c.nome || 'A').charAt(0).toUpperCase()}</span>
+                  {c.foto_url && <img src={c.foto_url} alt="" onError={e => { e.target.style.display = 'none' }} />}
+                  <span className="ficha__camera"><Icon icon="mdi:camera" width={11} /></span>
+                </button>
                 <input
                   id="input-foto-aluno"
                   type="file"
@@ -2843,7 +2772,7 @@ Equipe ${nomeEmpresa}`
                         return
                       }
                       const ext = file.type === 'image/jpeg' ? 'jpg' : (file.name.split('.').pop() || 'jpg').toLowerCase()
-                      const fileName = `${userId}/${clienteSelecionado.id}.${ext}`
+                      const fileName = `${userId}/${c.id}.${ext}`
                       const { error: uploadError } = await supabase.storage
                         .from('avatars')
                         .upload(fileName, file, { upsert: true, contentType: file.type })
@@ -2854,332 +2783,93 @@ Equipe ${nomeEmpresa}`
                         .getPublicUrl(fileName)
                       const fotoUrl = urlData.publicUrl + '?t=' + Date.now()
 
-                      await supabase.from('devedores').update({ foto_url: fotoUrl }).eq('id', clienteSelecionado.id)
+                      await supabase.from('devedores').update({ foto_url: fotoUrl }).eq('id', c.id)
                       setClienteSelecionado(prev => ({ ...prev, foto_url: fotoUrl }))
                       carregarClientes()
                       showToast('Foto atualizada!', 'success')
                     } catch (err) {
                       showToast('Erro ao enviar foto: ' + err.message, 'error')
                     }
-                    e.target.value = ''
                   }}
                 />
-                <div>
-                  <h2 style={{ margin: 0, fontSize: '20px', fontWeight: '600', color: '#344848' }}>
-                    {clienteSelecionado.nome}
-                  </h2>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '4px' }}>
-                    <p style={{ margin: 0, fontSize: '14px', color: '#666' }}>
-                      {clienteSelecionado.telefone}
-                    </p>
-                    {clienteSelecionado.portal_token && (<>
-                      <button
-                        onClick={() => {
-                          const url = `${window.location.origin}/portal/${clienteSelecionado.portal_token}`
-                          navigator.clipboard.writeText(url)
-                          showToast('Link do portal copiado!', 'success')
-                        }}
-                        title="Copiar link do portal do aluno"
-                        style={{
-                          background: '#e8f5e9',
-                          border: '1px solid #c8e6c9',
-                          borderRadius: '6px',
-                          cursor: 'pointer',
-                          padding: '3px 8px',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '4px',
-                          fontSize: '12px',
-                          color: '#2e7d32',
-                          fontWeight: '500',
-                          transition: 'background-color 0.2s'
-                        }}
-                        onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#c8e6c9'}
-                        onMouseLeave={(e) => e.currentTarget.style.backgroundColor = '#e8f5e9'}
-                      >
-                        <Icon icon="mdi:link-variant" width="14" />
-                        Copiar portal
-                      </button>
-                      <button
-                        onClick={async () => {
-                          const url = `${window.location.origin}/portal/${clienteSelecionado.portal_token}`
-                          const telefone = clienteSelecionado.responsavel_telefone || clienteSelecionado.telefone
-                          const nome = clienteSelecionado.nome?.split(' ')[0] || 'Aluno'
-                          const msg = `Olá, ${nome}! 👋\n\nAcesse seu portal de pagamentos pelo link abaixo:\n\n${url}\n\nPor lá você pode consultar suas mensalidades e realizar pagamentos.`
-                          try {
-                            const resultado = await whatsappService.enviarMensagem(telefone, msg)
-                            if (resultado.sucesso) {
-                              showToast('Link do portal enviado por WhatsApp!', 'success')
-                            } else {
-                              showToast(resultado.erro || 'Erro ao enviar', 'warning')
-                            }
-                          } catch {
-                            showToast('Erro ao enviar WhatsApp', 'error')
-                          }
-                        }}
-                        title="Enviar link do portal por WhatsApp"
-                        style={{
-                          background: '#dcfce7',
-                          border: '1px solid #bbf7d0',
-                          borderRadius: '6px',
-                          cursor: 'pointer',
-                          padding: '3px 8px',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '4px',
-                          fontSize: '12px',
-                          color: '#16a34a',
-                          fontWeight: '500',
-                          transition: 'background-color 0.2s'
-                        }}
-                        onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#bbf7d0'}
-                        onMouseLeave={(e) => e.currentTarget.style.backgroundColor = '#dcfce7'}
-                      >
-                        <Icon icon="mdi:whatsapp" width="14" />
-                        Enviar portal
-                      </button>
-                      <button
-                        onClick={async () => {
-                          const url = `${window.location.origin}/portal/${clienteSelecionado.portal_token}?editar=ficha`
-                          const telefone = clienteSelecionado.responsavel_telefone || clienteSelecionado.telefone
-                          const nome = clienteSelecionado.nome?.split(' ')[0] || 'Aluno'
-                          const msg = `Olá, ${nome}! 👋\n\nPara mantermos seu cadastro completo, preencha seus dados pelo link abaixo:\n\n${url}\n\nÉ rápido e seguro. Qualquer dúvida, é só chamar! 😊`
-                          try {
-                            const resultado = await whatsappService.enviarMensagem(telefone, msg)
-                            if (resultado.sucesso) {
-                              showToast('Pedido de ficha enviado por WhatsApp!', 'success')
-                            } else {
-                              showToast(resultado.erro || 'Erro ao enviar', 'warning')
-                            }
-                          } catch {
-                            showToast('Erro ao enviar WhatsApp', 'error')
-                          }
-                        }}
-                        title="Pedir ao aluno que preencha a própria ficha"
-                        style={{
-                          background: '#eff6ff',
-                          border: '1px solid #dbeafe',
-                          borderRadius: '6px',
-                          cursor: 'pointer',
-                          padding: '3px 8px',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '4px',
-                          fontSize: '12px',
-                          color: '#2563eb',
-                          fontWeight: '500',
-                          transition: 'background-color 0.2s'
-                        }}
-                        onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#dbeafe'}
-                        onMouseLeave={(e) => e.currentTarget.style.backgroundColor = '#eff6ff'}
-                      >
-                        <Icon icon="mdi:clipboard-account-outline" width="14" />
-                        Pedir ficha
-                      </button>
-                      <button
-                        onClick={() => setMostrarEnviarProduto(true)}
-                        title="Mandar o link de um item da loja com o cadastro já preenchido"
-                        style={{
-                          background: '#f5f3ff',
-                          border: '1px solid #e9d5ff',
-                          borderRadius: '6px',
-                          cursor: 'pointer',
-                          padding: '3px 8px',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '4px',
-                          fontSize: '12px',
-                          color: '#7c3aed',
-                          fontWeight: '500',
-                          transition: 'background-color 0.2s'
-                        }}
-                        onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#ede9fe'}
-                        onMouseLeave={(e) => e.currentTarget.style.backgroundColor = '#f5f3ff'}
-                      >
-                        <Icon icon="mdi:storefront-outline" width="14" />
-                        Enviar produto
-                      </button>
-                    </>)}
+
+                <div className="ficha__quem">
+                  <h2 className="ficha__nome">{c.nome}</h2>
+                  <div className="ficha__info">
+                    <span className="ficha__tel">{c.telefone}</span>
+                    {c.bolsista && <Badge variant="primary">Bolsista</Badge>}
+                    {!c.bolsista && temPlano && (
+                      <Badge variant={c.assinatura_ativa ? 'success' : 'danger'}>
+                        {plano?.nome || 'Plano'} · {c.assinatura_ativa ? 'Ativo' : 'Cancelado'}
+                      </Badge>
+                    )}
+                    {c.mensalidadesAtrasadas > 0 && <Badge variant="danger">{c.mensalidadesAtrasadas} em atraso</Badge>}
                   </div>
                 </div>
+
+                <div className="ficha__acoes">
+                  {c.portal_token && (
+                    <Dropdown align="end" width="md"
+                      trigger={<Button variant="outline" size="sm" iconRight="mdi:chevron-down">Enviar</Button>}>
+                      <Dropdown.Item onClick={() => {
+                        navigator.clipboard.writeText(urlPortal)
+                        showToast('Link do portal copiado!', 'success')
+                      }}>Copiar link do portal</Dropdown.Item>
+                      <Dropdown.Item onClick={() => mandarWhatsApp(
+                        `Olá, ${primeiroNome}! 👋\n\nAcesse seu portal de pagamentos pelo link abaixo:\n\n${urlPortal}\n\nPor lá você pode consultar suas mensalidades e realizar pagamentos.`,
+                        'Link do portal enviado por WhatsApp!'
+                      )}>Mandar o portal no WhatsApp</Dropdown.Item>
+                      <Dropdown.Item onClick={() => mandarWhatsApp(
+                        `Olá, ${primeiroNome}! 👋\n\nPara mantermos seu cadastro completo, preencha seus dados pelo link abaixo:\n\n${urlPortal}?editar=ficha\n\nÉ rápido e seguro. Qualquer dúvida, é só chamar! 😊`,
+                        'Pedido de ficha enviado por WhatsApp!'
+                      )}>Pedir para preencher a ficha</Dropdown.Item>
+                      <Dropdown.Item onClick={() => setMostrarEnviarProduto(true)}>Mandar um produto da loja</Dropdown.Item>
+                    </Dropdown>
+                  )}
+                  <Button variant="ghost" iconOnly icon="mdi:close" aria-label="Fechar" onClick={() => setMostrarModal(false)} />
+                </div>
+              </header>
+
+              {/* ---------- Abas ---------- */}
+              <div className="ficha__abas">
+                <Tabs variant="segmented" value={abaPerfil} onChange={setAbaPerfil} items={ABAS} />
               </div>
-              <button
-                onClick={() => setMostrarModal(false)}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  cursor: 'pointer',
-                  padding: '8px',
-                  borderRadius: '4px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  transition: 'background-color 0.2s'
-                }}
-                onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#f5f5f5'}
-                onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
-              >
-                <Icon icon="mdi:close" width="24" height="24" style={{ color: '#666' }} />
-              </button>
-            </div>
 
-            {/* Tab bar do perfil */}
-            {(() => {
-              const ABAS_PERFIL = [
-                { id: 'dados', label: 'Dados do Aluno', icon: 'fluent:person-20-regular' },
-                { id: 'financeiro', label: 'Financeiro', icon: 'fluent:money-20-regular' },
-                { id: 'documentos', label: 'Documentos', icon: 'fluent:document-20-regular' },
-                { id: 'estatisticas', label: 'Estatísticas', icon: 'fluent:chart-multiple-20-regular' }
-              ]
-              return isMobile ? (
-                <div style={{ padding: '12px 16px 0' }}>
-                  <select
-                    value={abaPerfil}
-                    onChange={(e) => setAbaPerfil(e.target.value)}
-                    style={{
-                      width: '100%', padding: '12px 40px 12px 14px', backgroundColor: '#f3f4f6',
-                      border: '1px solid #e5e7eb', borderRadius: '10px', fontSize: '15px',
-                      fontWeight: '600', color: '#1a1a1a', cursor: 'pointer',
-                      appearance: 'none', WebkitAppearance: 'none',
-                      backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24'%3E%3Cpath fill='%23666' d='M7 10l5 5 5-5z'/%3E%3C/svg%3E")`,
-                      backgroundRepeat: 'no-repeat', backgroundPosition: 'right 12px center',
-                      backgroundSize: '20px', boxSizing: 'border-box'
-                    }}
-                  >
-                    {ABAS_PERFIL.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
-                  </select>
-                </div>
-              ) : (
-                <div style={{ padding: '16px 24px 0' }}>
-                  <div style={{
-                    display: 'flex',
-                    gap: '4px',
-                    backgroundColor: '#f3f4f6',
-                    border: '1px solid #e5e7eb',
-                    borderRadius: '10px',
-                    padding: '4px',
-                    overflow: 'hidden'
-                  }}>
-                    {ABAS_PERFIL.map(t => (
-                      <button
-                        key={t.id}
-                        onClick={() => setAbaPerfil(t.id)}
-                        style={{
-                          flex: 1,
-                          padding: '8px 20px',
-                          backgroundColor: abaPerfil === t.id ? 'white' : 'transparent',
-                          color: abaPerfil === t.id ? '#1a1a1a' : '#555',
-                          border: 'none',
-                          borderRadius: '8px',
-                          cursor: 'pointer',
-                          fontSize: '14px',
-                          fontWeight: abaPerfil === t.id ? '600' : '400',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          gap: '6px',
-                          whiteSpace: 'nowrap',
-                          transition: 'all 0.2s',
-                          boxShadow: abaPerfil === t.id ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
-                          opacity: abaPerfil === t.id ? 1 : 0.75
-                        }}
-                      >
-                        <Icon icon={t.icon} width={18} />
-                        {t.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )
-            })()}
+              {/* ---------- Corpo ---------- */}
+              <div className="ficha__corpo" key={abaPerfil}>
 
-            {/* Corpo do Modal */}
-            <div style={{ padding: isSmallScreen ? '16px' : '24px', minHeight: isSmallScreen ? '500px' : '600px' }}>
-              {/* ========== ABA: DADOS DO ALUNO ========== */}
-              {abaPerfil === 'dados' && <>
-              {/* Informações do Aluno + Assinatura - Colapsável */}
-              <details open style={{
-                backgroundColor: '#f8f9fa',
-                borderRadius: '10px',
-                border: '1px solid #e5e7eb',
-                marginBottom: '16px',
-                overflow: 'hidden'
-              }}>
-                <summary style={{
-                  padding: '14px 16px',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  listStyle: 'none',
-                  userSelect: 'none'
-                }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    <Icon icon="mdi:account-outline" width="18" style={{ color: '#344848' }} />
-                    <span style={{ fontSize: '14px', fontWeight: '600', color: '#344848' }}>Informações do Aluno</span>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    {clienteSelecionado.bolsista && (
-                      <span style={{ padding: '2px 8px', borderRadius: '10px', fontSize: '11px', fontWeight: '600', backgroundColor: '#ede9fe', color: '#6d28d9' }}>
-                        Bolsista
-                      </span>
-                    )}
-                    {(clienteSelecionado.assinatura_ativa || clienteSelecionado.plano_id) && (
-                      <span style={{
-                        padding: '2px 8px',
-                        borderRadius: '10px',
-                        fontSize: '11px',
-                        fontWeight: '600',
-                        backgroundColor: clienteSelecionado.assinatura_ativa ? '#dcfce7' : '#fee2e2',
-                        color: clienteSelecionado.assinatura_ativa ? '#16a34a' : '#dc2626'
-                      }}>
-                        {planos.find(p => p.id === clienteSelecionado.plano_id)?.nome || 'Plano'} — {clienteSelecionado.assinatura_ativa ? 'Ativa' : 'Cancelada'}
-                      </span>
-                    )}
-                    <Icon icon="mdi:chevron-down" width="18" style={{ color: '#888' }} />
-                  </div>
-                </summary>
-                <div style={{ padding: '0 16px 16px' }}>
-                  {/* Dados editáveis (sempre visíveis) */}
-                  <div style={{ display: 'grid', gridTemplateColumns: isSmallScreen ? '1fr' : '1fr 1fr', gap: '12px', marginBottom: '14px' }}>
-                    <Input size="md" label="Nome" value={nomeEdit} onChange={(e) => setNomeEdit(e.target.value)} />
-                    <Input size="md" label="Telefone" type="tel" maxLength={15}
-                      disabled={menorEdit}
-                      helper={menorEdit ? 'Usa o telefone do responsável' : undefined}
-                      value={menorEdit ? responsavelTelefoneEdit : telefoneEdit}
-                      onChange={(e) => !menorEdit && setTelefoneEdit(formatarTelefone(e.target.value))} />
-                    <Input size="md" label="CPF/CNPJ" maxLength={18} placeholder="000.000.000-00" value={cpfEdit} onChange={(e) => setCpfEdit(formatarCpfCnpj(e.target.value))} />
-                    <Input size="md" label="E-mail" type="email" placeholder="email@exemplo.com" value={emailEdit} onChange={(e) => setEmailEdit(e.target.value)} />
-                    <DateField size="md" label="Nascimento" value={dataNascimentoEdit} onChange={setDataNascimentoEdit} />
-                    <Input size="md" label="Dia Vencimento" type="number" min={1} max={31} placeholder="1-31"
-                      value={diaVencimentoEdit}
-                      onChange={(e) => { const val = e.target.value; if (val === '' || (Number(val) >= 1 && Number(val) <= 31)) setDiaVencimentoEdit(val) }}
-                      onFocus={(e) => e.target.select()} />
-                    {/* Toggle Responsável (mesmo comportamento do modal de cadastro) */}
-                    <div style={{ gridColumn: '1 / -1', backgroundColor: '#fff', borderRadius: '10px', border: '1px solid var(--neutral-300, #CBD5E1)', overflow: 'hidden' }}>
-                      <div style={{ padding: '12px 14px' }}>
-                        <Switch
-                          labelPosition="left"
-                          checked={menorEdit}
-                          onChange={(e) => setMenorEdit(e.target.checked)}
-                          label={
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '13px', fontWeight: '500', color: '#475569' }}>
-                              <Icon icon="mdi:account-child-outline" width="18" style={{ color: '#94a3b8' }} />
-                              Aluno menor de idade?
-                            </span>
-                          }
-                        />
-                      </div>
+                {/* ===== DADOS ===== */}
+                {abaPerfil === 'dados' && <>
+                  <section className="ficha-secao ficha-secao--cartao">
+                    <h3 className="ficha-secao__titulo">Dados da ficha</h3>
+                    <div className="ficha-secao__corpo">
+                    <div className="ficha-grade">
+                      <Input label="Nome" value={nomeEdit} onChange={(e) => setNomeEdit(e.target.value)} />
+                      <Input label="Telefone" type="tel" maxLength={15}
+                        disabled={menorEdit}
+                        helper={menorEdit ? 'Usa o telefone do responsável' : undefined}
+                        value={menorEdit ? responsavelTelefoneEdit : telefoneEdit}
+                        onChange={(e) => !menorEdit && setTelefoneEdit(formatarTelefone(e.target.value))} />
+                      <Input label="CPF/CNPJ" maxLength={18} placeholder="000.000.000-00" value={cpfEdit} onChange={(e) => setCpfEdit(formatarCpfCnpj(e.target.value))} />
+                      <Input label="E-mail" type="email" placeholder="email@exemplo.com" value={emailEdit} onChange={(e) => setEmailEdit(e.target.value)} />
+                      <DateField size="md" label="Nascimento" value={dataNascimentoEdit} onChange={setDataNascimentoEdit} />
+                    </div>
+
+                    <div className="ficha-caixa">
+                      <Switch labelPosition="left" checked={menorEdit} onChange={(e) => setMenorEdit(e.target.checked)}
+                        label="Menor de idade" description="As mensagens vão para o responsável." />
                       {menorEdit && (
-                        <div style={{ display: 'grid', gridTemplateColumns: isSmallScreen ? '1fr' : '1fr 1fr', gap: '12px', padding: '0 14px 14px' }}>
-                          <Input size="md" label="Responsável Legal" required placeholder="Nome do responsável" style={{ minWidth: 0 }}
+                        <div className="ficha-grade ficha-caixa__campos">
+                          <Input label="Nome do responsável" required placeholder="Nome do responsável"
                             value={responsavelNomeEdit} onChange={(e) => setResponsavelNomeEdit(e.target.value)} />
-                          <Input size="md" label="Tel. Responsável" required type="tel" maxLength={15} placeholder="(00) 00000-0000" style={{ minWidth: 0 }}
+                          <Input label="Telefone do responsável" required type="tel" maxLength={15} placeholder="(00) 00000-0000"
                             value={responsavelTelefoneEdit} onChange={(e) => setResponsavelTelefoneEdit(formatarTelefone(e.target.value))} />
                         </div>
                       )}
                     </div>
-                    <div style={{ gridColumn: '1 / -1' }}>
-                      <label className="ds-input-label" style={{ display: 'block', marginBottom: '6px' }}>Tags / Turmas</label>
+
+                    <div>
+                      <label className="ds-input-label ficha-rotulo">Tags / Turmas</label>
                       <TagInput
                         portal
                         tags={tagsEdit}
@@ -3190,894 +2880,412 @@ Equipe ${nomeEmpresa}`
                         onDeletar={(tag) => setConfirmDeleteTag({ show: true, tag })}
                       />
                     </div>
-                  </div>
 
-                  {/* Endereço */}
-                  <details style={{ marginBottom: '14px', backgroundColor: '#fff', borderRadius: '10px', border: '1px solid var(--neutral-300, #CBD5E1)', overflow: 'hidden' }}>
-                    <summary className="ds-collapsible-summary" style={{ padding: '12px 14px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '13px', fontWeight: '500', color: '#475569' }}>
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
-                        <Icon icon="mdi:map-marker-outline" width="18" style={{ color: '#94a3b8' }} />
-                        Endereço
-                        {(cepEdit || enderecoEdit || cidadeEdit) && (
-                          <span style={{ fontSize: '11px', color: '#16a34a', fontWeight: '500' }}>preenchido</span>
-                        )}
-                      </span>
-                      <Icon icon="mdi:chevron-down" width="18" className="ds-details-chevron" style={{ color: '#94a3b8' }} />
-                    </summary>
-                    <div style={{ padding: '0 12px 12px' }}>
-                      <div style={{ display: 'grid', gridTemplateColumns: isSmallScreen ? '1fr' : '160px 1fr 100px', gap: '10px', marginBottom: '10px' }}>
-                        <Input size="md" label="CEP" maxLength={9} placeholder="00000-000" loading={buscandoCepEdit}
-                          value={cepEdit} style={{ minWidth: 0 }}
-                          onChange={(e) => setCepEdit(formatarCep(e.target.value))}
-                          onBlur={(e) => buscarCep(e.target.value, 'edit')} />
-                        <Input size="md" label="Rua / Logradouro" placeholder="Av. Brasil" style={{ minWidth: 0 }} value={enderecoEdit} onChange={(e) => setEnderecoEdit(e.target.value)} />
-                        <Input size="md" label="Número" placeholder="123" style={{ minWidth: 0 }} value={numeroEnderecoEdit} onChange={(e) => setNumeroEnderecoEdit(e.target.value)} />
+                    <details className="ficha-caixa ficha-endereco">
+                      <summary>
+                        <span className="ficha-endereco__textos">
+                          <span className="ficha-endereco__titulo">Endereço</span>
+                          <span className="ficha-endereco__resumo">
+                            {[enderecoEdit, numeroEnderecoEdit, cidadeEdit].filter(Boolean).join(', ') || 'Não preenchido'}
+                          </span>
+                        </span>
+                        <Icon icon="mdi:chevron-down" width="20" className="ficha-endereco__seta" />
+                      </summary>
+                      <div className="ficha-endereco__campos">
+                        <div className="ficha-grade ficha-grade--cep">
+                          <Input label="CEP" maxLength={9} placeholder="00000-000" loading={buscandoCepEdit}
+                            value={cepEdit}
+                            onChange={(e) => setCepEdit(formatarCep(e.target.value))}
+                            onBlur={(e) => buscarCep(e.target.value, 'edit')} />
+                          <Input label="Rua" placeholder="Av. Brasil" value={enderecoEdit} onChange={(e) => setEnderecoEdit(e.target.value)} />
+                          <Input label="Número" placeholder="123" value={numeroEnderecoEdit} onChange={(e) => setNumeroEnderecoEdit(e.target.value)} />
+                        </div>
+                        <div className="ficha-grade ficha-grade--cidade">
+                          <Input label="Complemento" placeholder="Apto, bloco..." value={complementoEdit} onChange={(e) => setComplementoEdit(e.target.value)} />
+                          <Input label="Bairro" placeholder="Centro" value={bairroEdit} onChange={(e) => setBairroEdit(e.target.value)} />
+                          <Input label="Cidade" placeholder="São Paulo" value={cidadeEdit} onChange={(e) => setCidadeEdit(e.target.value)} />
+                          <Input label="UF" maxLength={2} placeholder="SP" value={estadoEdit} onChange={(e) => setEstadoEdit(e.target.value.toUpperCase().slice(0, 2))} />
+                        </div>
                       </div>
-                      <div style={{ display: 'grid', gridTemplateColumns: isSmallScreen ? '1fr' : '1fr 1fr 1fr 80px', gap: '10px' }}>
-                        <Input size="md" label="Complemento" placeholder="Apto, bloco..." style={{ minWidth: 0 }} value={complementoEdit} onChange={(e) => setComplementoEdit(e.target.value)} />
-                        <Input size="md" label="Bairro" placeholder="Centro" style={{ minWidth: 0 }} value={bairroEdit} onChange={(e) => setBairroEdit(e.target.value)} />
-                        <Input size="md" label="Cidade" placeholder="São Paulo" style={{ minWidth: 0 }} value={cidadeEdit} onChange={(e) => setCidadeEdit(e.target.value)} />
-                        <Input size="md" label="UF" maxLength={2} placeholder="SP" style={{ minWidth: 0 }} value={estadoEdit} onChange={(e) => setEstadoEdit(e.target.value.toUpperCase().slice(0, 2))} />
-                      </div>
+                    </details>
                     </div>
-                  </details>
+                  </section>
 
-                      {/* Assinatura: mesmo switch da coluna da lista no desktop. No celular a
-                          tabela rola de lado e a coluna fica escondida, e o botão "Cancelar" que
-                          ficava aqui parecia cancelar a edição — então a ficha ganha o switch
-                          com rótulo explícito, igual aos de comunicações e cobranças abaixo. */}
-                      {(clienteSelecionado.assinatura_ativa || clienteSelecionado.plano_id) && (
-                        <div style={{
-                          display: 'flex',
-                          flexWrap: 'wrap',
-                          justifyContent: 'space-between',
-                          alignItems: 'center',
-                          gap: '8px',
-                          padding: '10px 12px',
-                          backgroundColor: clienteSelecionado.assinatura_ativa ? '#f9fafb' : '#fee2e2',
-                          borderRadius: '8px',
-                          border: `1px solid ${clienteSelecionado.assinatura_ativa ? '#e5e7eb' : '#f87171'}`,
-                          marginBottom: '12px'
-                        }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, flex: '1 1 160px' }}>
-                            <Icon icon="mdi:card-account-details" width="16" style={{ color: clienteSelecionado.assinatura_ativa ? '#2196F3' : '#dc2626', flexShrink: 0 }} />
-                            <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-                              <span style={{ fontSize: '12px', fontWeight: '600', color: clienteSelecionado.assinatura_ativa ? '#555' : '#991b1b' }}>
-                                {clienteSelecionado.assinatura_ativa ? 'Assinatura ativa' : 'Assinatura desativada'}
-                              </span>
-                              <span style={{ fontSize: '12px', color: '#666' }}>
-                                {planos.find(p => p.id === clienteSelecionado.plano_id)?.nome || 'Não identificado'}
-                                {' · R$ '}{formatCurrency(parseFloat(planos.find(p => p.id === clienteSelecionado.plano_id)?.valor || 0))}/mês
-                              </span>
+                  <section className="ficha-secao ficha-secao--cartao">
+                    <h3 className="ficha-secao__titulo">Plano e mensagens</h3>
+                    <div className="ficha-secao__corpo ficha-secao__corpo--lista">
+                    <div className="ficha-lista">
+                      {/* Assinatura: mesmo switch da coluna da lista no computador (no celular a
+                          coluna fica escondida, então a ficha tem o switch com rótulo explícito) */}
+                      {temPlano && (
+                        <div className="ficha-linha">
+                          <div className="ficha-linha__textos">
+                            <div className="ficha-linha__nome">{c.assinatura_ativa ? 'Assinatura ativa' : 'Assinatura desativada'}</div>
+                            <div className="ficha-linha__dica">
+                              {plano?.nome || 'Plano não identificado'} · R$ {formatCurrency(parseFloat(plano?.valor || 0))}/mês
                             </div>
                           </div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginLeft: 'auto' }}>
-                            {clienteSelecionado.assinatura_ativa && (
-                              <Button
-                                size="xs"
-                                variant="outline"
-                                onClick={() => {
-                                  setPlanoParaAtivar(clienteSelecionado.plano_id || '')
-                                  const hoje = new Date()
-                                  setDataInicioAssinaturaModal(hoje.toISOString().split('T')[0])
-                                  const venc = new Date(hoje)
-                                  venc.setDate(venc.getDate() + 30)
-                                  setDataVencimentoAssinaturaModal(venc.toISOString().split('T')[0])
-                                  setMostrarModalSelecionarPlano({ show: true, clienteId: clienteSelecionado.id, alterar: true })
-                                  carregarMensalidadeAbertaTroca(clienteSelecionado.id)
-                                }}
-                              >
-                                Alterar plano
-                              </Button>
+                          <div className="ficha-linha__controle">
+                            {c.assinatura_ativa && (
+                              <Button size="sm" variant="outline" onClick={() => {
+                                setPlanoParaAtivar(c.plano_id || '')
+                                const hoje = new Date()
+                                setDataInicioAssinaturaModal(hoje.toISOString().split('T')[0])
+                                const venc = new Date(hoje)
+                                venc.setDate(venc.getDate() + 30)
+                                setDataVencimentoAssinaturaModal(venc.toISOString().split('T')[0])
+                                setMostrarModalSelecionarPlano({ show: true, clienteId: c.id, alterar: true })
+                                carregarMensalidadeAbertaTroca(c.id)
+                              }}>Editar assinatura</Button>
                             )}
-                            <Switch
-                              checked={!!clienteSelecionado.assinatura_ativa}
-                              onChange={(e) => handleAlterarAssinatura(clienteSelecionado.id, e.target.checked)}
-                            />
+                            <Switch checked={!!c.assinatura_ativa} aria-label="Assinatura ativa"
+                              onChange={(e) => handleAlterarAssinatura(c.id, e.target.checked)} />
                           </div>
                         </div>
                       )}
 
                       {/* Bolsa integral: sem plano, sem mensalidade, sem cobrança */}
-                      <div style={{
-                        display: 'flex',
-                        flexWrap: 'wrap',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        gap: '8px',
-                        padding: '8px 12px',
-                        backgroundColor: clienteSelecionado.bolsista ? '#f5f3ff' : '#f9fafb',
-                        borderRadius: '8px',
-                        border: `1px solid ${clienteSelecionado.bolsista ? '#ddd6fe' : '#e5e7eb'}`,
-                        marginBottom: '12px'
-                      }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, flex: '1 1 160px' }}>
-                          <Icon icon="mdi:school-outline" width="16" style={{ color: clienteSelecionado.bolsista ? '#7c3aed' : '#888', flexShrink: 0 }} />
-                          <div style={{ display: 'flex', flexDirection: 'column' }}>
-                            <span style={{ fontSize: '12px', fontWeight: '600', color: clienteSelecionado.bolsista ? '#5b21b6' : '#555' }}>
-                              {clienteSelecionado.bolsista ? 'Bolsista (bolsa integral)' : 'Aluno bolsista'}
-                            </span>
-                            <span style={{ fontSize: '10px', color: '#999' }}>
-                              Ligado: não gera mensalidade nem envia cobrança
-                            </span>
-                          </div>
+                      <div className="ficha-linha">
+                        <div className="ficha-linha__textos">
+                          <div className="ficha-linha__nome">Bolsista</div>
+                          <div className="ficha-linha__dica">Bolsa integral: não gera mensalidade nem cobrança.</div>
                         </div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginLeft: 'auto' }}>
-                          {clienteSelecionado.bolsista && (
-                            <Button size="xs" variant="outline" onClick={() => handleAlterarAssinatura(clienteSelecionado.id, true)}>
-                              Ativar plano
-                            </Button>
+                        <div className="ficha-linha__controle">
+                          {c.bolsista && (
+                            <Button size="sm" variant="outline" onClick={() => handleAlterarAssinatura(c.id, true)}>Ativar plano</Button>
                           )}
-                          <Switch
-                            checked={!!clienteSelecionado.bolsista}
-                            onChange={(e) => setConfirmBolsista({ show: true, clienteId: clienteSelecionado.id, novoStatus: e.target.checked })}
-                          />
+                          <Switch checked={!!c.bolsista} aria-label="Bolsista"
+                            onChange={(e) => setConfirmBolsista({ show: true, clienteId: c.id, novoStatus: e.target.checked })} />
                         </div>
                       </div>
 
                       {/* Comunicações ativas — desligado cala tudo que NÃO é cobrança (a régua de
-                          cobrança é pausada pelo toggle de baixo). Ver sql-separar-comunicacoes-cobrancas.sql */}
-                      <div style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        padding: '8px 12px',
-                        backgroundColor: clienteSelecionado.comunicacoes_ativas === false ? '#fee2e2' : '#f9fafb',
-                        borderRadius: '8px',
-                        border: `1px solid ${clienteSelecionado.comunicacoes_ativas === false ? '#f87171' : '#e5e7eb'}`,
-                        marginBottom: '12px'
-                      }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                          <Icon icon={clienteSelecionado.comunicacoes_ativas === false ? 'mdi:message-off-outline' : 'mdi:message-text-outline'} width="16" style={{ color: clienteSelecionado.comunicacoes_ativas === false ? '#dc2626' : '#888' }} />
-                          <div style={{ display: 'flex', flexDirection: 'column' }}>
-                            <span style={{ fontSize: '12px', fontWeight: '600', color: clienteSelecionado.comunicacoes_ativas === false ? '#991b1b' : '#555' }}>
-                              {clienteSelecionado.comunicacoes_ativas === false ? 'Comunicações desativadas' : 'Comunicações ativas'}
-                            </span>
-                            <span style={{ fontSize: '10px', color: '#999' }}>
-                              Desligado: não recebe aula, aniversário, boas-vindas nem confirmação de pagamento. As cobranças continuam.
-                            </span>
-                          </div>
+                          cobrança é pausada pela chave de baixo). Ver sql-separar-comunicacoes-cobrancas.sql */}
+                      <div className="ficha-linha">
+                        <div className="ficha-linha__textos">
+                          <div className="ficha-linha__nome">Mensagens automáticas</div>
+                          <div className="ficha-linha__dica">Aula, aniversário, boas-vindas e confirmação de pagamento.</div>
                         </div>
-                        <Switch
-                          checked={clienteSelecionado.comunicacoes_ativas !== false}
-                          onChange={async (e) => {
-                            const novoValor = e.target.checked
-                            try {
-                              await supabase.from('devedores').update({ comunicacoes_ativas: novoValor }).eq('id', clienteSelecionado.id)
-                              setClienteSelecionado({ ...clienteSelecionado, comunicacoes_ativas: novoValor })
-                              setClientes(prev => prev.map(c => c.id === clienteSelecionado.id ? { ...c, comunicacoes_ativas: novoValor } : c))
-                              showToast(novoValor ? 'Comunicações reativadas' : 'Comunicações desativadas — as cobranças continuam', 'success')
-                            } catch { showToast('Erro ao atualizar', 'error') }
-                          }}
-                        />
-                      </div>
-
-                      {/* Toggle pausar cobranças */}
-                      <div style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        padding: '8px 12px',
-                        backgroundColor: clienteSelecionado.bloquear_mensagens ? '#fef3c7' : '#f9fafb',
-                        borderRadius: '8px',
-                        border: `1px solid ${clienteSelecionado.bloquear_mensagens ? '#fbbf24' : '#e5e7eb'}`,
-                        marginBottom: '12px'
-                      }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                          <Icon icon={clienteSelecionado.bloquear_mensagens ? 'mdi:bell-off' : 'mdi:bell-ring'} width="16" style={{ color: clienteSelecionado.bloquear_mensagens ? '#d97706' : '#888' }} />
-                          <div style={{ display: 'flex', flexDirection: 'column' }}>
-                            <span style={{ fontSize: '12px', fontWeight: '600', color: clienteSelecionado.bloquear_mensagens ? '#92400e' : '#555' }}>
-                              {clienteSelecionado.bloquear_mensagens ? 'Cobranças pausadas' : 'Cobranças ativas'}
-                            </span>
-                            <span style={{ fontSize: '10px', color: '#999' }}>
-                              Desligado: para só os lembretes de vencimento e atraso. As outras mensagens continuam.
-                            </span>
-                          </div>
+                        <div className="ficha-linha__controle">
+                          <Switch
+                            checked={c.comunicacoes_ativas !== false}
+                            aria-label="Mensagens automáticas"
+                            onChange={async (e) => {
+                              const novoValor = e.target.checked
+                              try {
+                                await supabase.from('devedores').update({ comunicacoes_ativas: novoValor }).eq('id', c.id)
+                                setClienteSelecionado({ ...c, comunicacoes_ativas: novoValor })
+                                setClientes(prev => prev.map(x => x.id === c.id ? { ...x, comunicacoes_ativas: novoValor } : x))
+                                showToast(novoValor ? 'Comunicações reativadas' : 'Comunicações desativadas — as cobranças continuam', 'success')
+                              } catch { showToast('Erro ao atualizar', 'error') }
+                            }}
+                          />
                         </div>
-                        <Switch
-                          checked={!clienteSelecionado.bloquear_mensagens}
-                          onChange={async (e) => {
-                            const novoValor = !e.target.checked
-                            try {
-                              await supabase.from('devedores').update({ bloquear_mensagens: novoValor }).eq('id', clienteSelecionado.id)
-                              setClienteSelecionado({ ...clienteSelecionado, bloquear_mensagens: novoValor })
-                              setClientes(prev => prev.map(c => c.id === clienteSelecionado.id ? { ...c, bloquear_mensagens: novoValor } : c))
-                              showToast(novoValor ? 'Cobranças pausadas para este aluno' : 'Cobranças reativadas', 'success')
-                            } catch { showToast('Erro ao atualizar', 'error') }
-                          }}
-                        />
                       </div>
 
-                      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '4px' }}>
-                        <Button variant="primary" icon="mdi:content-save-outline" onClick={handleSalvarEdicao}>
-                          Salvar alterações
-                        </Button>
+                      {/* Pausar cobranças */}
+                      <div className="ficha-linha">
+                        <div className="ficha-linha__textos">
+                          <div className="ficha-linha__nome">Lembretes de cobrança</div>
+                          <div className="ficha-linha__dica">Avisos de vencimento e de atraso.</div>
+                        </div>
+                        <div className="ficha-linha__controle">
+                          <Switch
+                            checked={!c.bloquear_mensagens}
+                            aria-label="Lembretes de cobrança"
+                            onChange={async (e) => {
+                              const novoValor = !e.target.checked
+                              try {
+                                await supabase.from('devedores').update({ bloquear_mensagens: novoValor }).eq('id', c.id)
+                                setClienteSelecionado({ ...c, bloquear_mensagens: novoValor })
+                                setClientes(prev => prev.map(x => x.id === c.id ? { ...x, bloquear_mensagens: novoValor } : x))
+                                showToast(novoValor ? 'Cobranças pausadas para este aluno' : 'Cobranças reativadas', 'success')
+                              } catch { showToast('Erro ao atualizar', 'error') }
+                            }}
+                          />
+                        </div>
                       </div>
-                </div>
-              </details>
-              </>}
-
-              {/* ========== ABA: ESTATÍSTICAS ========== */}
-              {abaPerfil === 'estatisticas' && <>
-              {/* Indicadores do Aluno - 4 Cards */}
-              <div style={{
-                display: 'grid',
-                gridTemplateColumns: isSmallScreen ? 'repeat(2, 1fr)' : 'repeat(4, 1fr)',
-                gap: '12px',
-                marginBottom: '24px'
-              }}>
-                {/* Card 1: Total Pago */}
-                <div style={{
-                  backgroundColor: '#f0fdf4',
-                  borderRadius: '10px',
-                  padding: '14px',
-                  border: '1px solid #bbf7d0',
-                  textAlign: 'center'
-                }}>
-                  <div style={{
-                    width: '36px',
-                    height: '36px',
-                    borderRadius: '8px',
-                    backgroundColor: '#dcfce7',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    margin: '0 auto 8px'
-                  }}>
-                    <Icon icon="mdi:currency-usd" width="20" style={{ color: '#22c55e' }} />
-                  </div>
-                  <p style={{ margin: 0, fontSize: '11px', color: '#666', fontWeight: '500' }}>Total Pago</p>
-                  <p style={{ margin: '2px 0 0 0', fontSize: '18px', fontWeight: '700', color: '#22c55e' }}>
-                    R$ {formatCurrency(clienteSelecionado.valorPago || 0)}
-                  </p>
-                  <p style={{ margin: '2px 0 0 0', fontSize: '10px', color: '#888' }}>desde o início</p>
-                </div>
-
-                {/* Card 2: Tempo de Casa */}
-                <div style={{
-                  backgroundColor: '#eff6ff',
-                  borderRadius: '10px',
-                  padding: '14px',
-                  border: '1px solid #bfdbfe',
-                  textAlign: 'center'
-                }}>
-                  <div style={{
-                    width: '36px',
-                    height: '36px',
-                    borderRadius: '8px',
-                    backgroundColor: '#dbeafe',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    margin: '0 auto 8px'
-                  }}>
-                    <Icon icon="mdi:calendar-clock" width="20" style={{ color: '#3b82f6' }} />
-                  </div>
-                  <p style={{ margin: 0, fontSize: '11px', color: '#666', fontWeight: '500' }}>Tempo de Casa</p>
-                  <p style={{ margin: '2px 0 0 0', fontSize: '18px', fontWeight: '700', color: '#3b82f6' }}>
-                    {clienteSelecionado.tempoDeCasaDias !== null ? (
-                      clienteSelecionado.tempoDeCasaDias < 30
-                        ? clienteSelecionado.tempoDeCasaDias === 0
-                          ? 'Hoje'
-                          : `${clienteSelecionado.tempoDeCasaDias} dia${clienteSelecionado.tempoDeCasaDias !== 1 ? 's' : ''}`
-                        : clienteSelecionado.tempoDeCasa >= 12
-                          ? `${Math.floor(clienteSelecionado.tempoDeCasa / 12)} ano${Math.floor(clienteSelecionado.tempoDeCasa / 12) !== 1 ? 's' : ''}`
-                          : `${clienteSelecionado.tempoDeCasa} ${clienteSelecionado.tempoDeCasa === 1 ? 'mês' : 'meses'}`
-                    ) : '-'}
-                  </p>
-                  <p style={{ margin: '2px 0 0 0', fontSize: '10px', color: '#888' }}>como aluno</p>
-                </div>
-
-                {/* Card 3: Mensagens Enviadas */}
-                <div style={{
-                  backgroundColor: '#faf5ff',
-                  borderRadius: '10px',
-                  padding: '14px',
-                  border: '1px solid #e9d5ff',
-                  textAlign: 'center'
-                }}>
-                  <div style={{
-                    width: '36px',
-                    height: '36px',
-                    borderRadius: '8px',
-                    backgroundColor: '#f3e8ff',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    margin: '0 auto 8px'
-                  }}>
-                    <Icon icon="mdi:message-text-outline" width="20" style={{ color: '#a855f7' }} />
-                  </div>
-                  <p style={{ margin: 0, fontSize: '11px', color: '#666', fontWeight: '500' }}>Mensagens</p>
-                  <p style={{ margin: '2px 0 0 0', fontSize: '18px', fontWeight: '700', color: '#a855f7' }}>
-                    {clienteSelecionado.totalMensagensEnviadas || 0}
-                  </p>
-                  <p style={{ margin: '2px 0 0 0', fontSize: '10px', color: '#888' }}>enviadas</p>
-                </div>
-
-                {/* Card 4: Último Contato */}
-                <div style={{
-                  backgroundColor: '#fefce8',
-                  borderRadius: '10px',
-                  padding: '14px',
-                  border: '1px solid #fef08a',
-                  textAlign: 'center'
-                }}>
-                  <div style={{
-                    width: '36px',
-                    height: '36px',
-                    borderRadius: '8px',
-                    backgroundColor: '#fef9c3',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    margin: '0 auto 8px'
-                  }}>
-                    <Icon icon="mdi:clock-check-outline" width="20" style={{ color: '#ca8a04' }} />
-                  </div>
-                  <p style={{ margin: 0, fontSize: '11px', color: '#666', fontWeight: '500' }}>Último Contato</p>
-                  <p style={{ margin: '2px 0 0 0', fontSize: '14px', fontWeight: '700', color: '#ca8a04' }}>
-                    {clienteSelecionado.ultimoContato
-                      ? new Date(clienteSelecionado.ultimoContato).toLocaleDateString('pt-BR')
-                      : 'Nunca'}
-                  </p>
-                  <p style={{ margin: '2px 0 0 0', fontSize: '10px', color: '#888' }}>
-                    {clienteSelecionado.ultimoContato
-                      ? new Date(clienteSelecionado.ultimoContato).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
-                      : 'sem registro'}
-                  </p>
-                </div>
-              </div>
-
-              {/* Card Aulas Restantes (só para plano tipo pacote) */}
-              {clienteSelecionado.aulas_restantes !== null && clienteSelecionado.aulas_restantes !== undefined && (
-                <div style={{
-                  backgroundColor: clienteSelecionado.aulas_restantes <= 0 ? '#fef2f2' : clienteSelecionado.aulas_restantes <= 2 ? '#fffbeb' : '#f0fdf4',
-                  borderRadius: '10px',
-                  padding: '16px',
-                  marginBottom: '24px',
-                  border: `1px solid ${clienteSelecionado.aulas_restantes <= 0 ? '#fecaca' : clienteSelecionado.aulas_restantes <= 2 ? '#fde68a' : '#bbf7d0'}`
-                }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <Icon icon="mdi:school-outline" width={20} style={{ color: clienteSelecionado.aulas_restantes <= 0 ? '#dc2626' : clienteSelecionado.aulas_restantes <= 2 ? '#d97706' : '#16a34a' }} />
-                      <span style={{ fontSize: '13px', fontWeight: '600', color: '#333' }}>Aulas Restantes</span>
                     </div>
-                    <button
-                      onClick={() => {
-                        setMostrarRecarregar(!mostrarRecarregar)
-                        setPlanoRecarregar(clienteSelecionado.plano_id || '')
-                      }}
-                      style={{
-                        padding: '5px 12px',
-                        borderRadius: '6px',
-                        border: '1px solid #2196F3',
-                        backgroundColor: mostrarRecarregar ? '#e3f2fd' : 'white',
-                        color: '#2196F3',
-                        fontSize: '11px',
-                        fontWeight: '600',
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '4px'
-                      }}
-                    >
-                      <Icon icon="mdi:refresh" width={14} />
-                      Renovar Pacote
-                    </button>
+                    </div>
+                  </section>
+                </>}
+
+                {/* ===== FINANCEIRO ===== */}
+                {abaPerfil === 'financeiro' && <>
+                  <div className="ficha-numeros ficha-numeros--2">
+                    <StatCard size="sm" label="Mensalidades pagas" accent="success"
+                      value={`${c.mensalidadesPagas || 0} de ${c.totalMensalidades || 0}`}
+                      hint={c.totalMensalidades > 0 ? `${pctQuitado}% quitado` : undefined} />
+                    <StatCard size="sm" label="Em aberto" accent={c.mensalidadesAtrasadas > 0 ? 'danger' : 'warning'}
+                      value={`R$ ${formatCurrency(c.valorDevido || 0)}`}
+                      hint={c.mensalidadesAtrasadas > 0 ? `${c.mensalidadesAtrasadas} em atraso` : 'nada em atraso'} />
                   </div>
 
-                  {/* Painel de renovação expandido */}
-                  {mostrarRecarregar && (
-                    <div style={{
-                      backgroundColor: 'white',
-                      borderRadius: '8px',
-                      padding: '12px',
-                      marginBottom: '12px',
-                      border: '1px solid #e0e0e0'
-                    }}>
-                      <label style={{ display: 'block', fontSize: '12px', fontWeight: '500', color: '#555', marginBottom: '6px' }}>
-                        Selecione o pacote:
-                      </label>
-                      <select
-                        value={planoRecarregar}
-                        onChange={(e) => setPlanoRecarregar(e.target.value)}
-                        style={{
-                          width: '100%',
-                          padding: '8px 10px',
-                          border: '1px solid #ddd',
-                          borderRadius: '6px',
-                          fontSize: '16px',
-                          backgroundColor: 'white',
-                          cursor: 'pointer',
-                          marginBottom: '10px'
-                        }}
-                      >
-                        <option value="">Selecione...</option>
-                        {planos.filter(p => p.tipo === 'pacote').map(p => (
-                          <option key={p.id} value={p.id}>
-                            {p.nome} - {p.numero_aulas} aulas - R$ {parseFloat(p.valor).toFixed(2)}
-                          </option>
-                        ))}
-                      </select>
-                      <button
-                        disabled={!planoRecarregar}
-                        onClick={async () => {
-                          const plano = planos.find(p => p.id === planoRecarregar)
-                          if (!plano) return
-                          try {
-                            // 1. Atualizar créditos do aluno
-                            await supabase.from('devedores').update({
-                              aulas_restantes: plano.numero_aulas,
-                              aulas_total: plano.numero_aulas,
-                              plano_id: plano.id
-                            }).eq('id', clienteSelecionado.id)
-
-                            // 2. Criar mensalidade já paga
-                            await supabase.from('mensalidades').insert({
-                              user_id: userId,
-                              devedor_id: clienteSelecionado.id,
-                              valor: parseFloat(plano.valor),
-                              data_vencimento: new Date().toISOString().split('T')[0],
-                              status: 'pago',
-                              is_mensalidade: true,
-                              numero_mensalidade: 1,
-                              forma_pagamento: 'pix',
-                              data_pagamento: hojeISO()
-                            })
-
-                            setClienteSelecionado(prev => ({
-                              ...prev,
-                              aulas_restantes: plano.numero_aulas,
-                              aulas_total: plano.numero_aulas,
-                              plano_id: plano.id
-                            }))
-                            setMostrarRecarregar(false)
-                            showToast(`Pacote renovado: ${plano.numero_aulas} aulas! Pagamento de R$ ${parseFloat(plano.valor).toFixed(2)} registrado.`, 'success')
-                            carregarClientes()
-                            if (clienteSelecionado.id) carregarMensalidadesCliente(clienteSelecionado.id)
-                          } catch (err) {
-                            showToast('Erro ao renovar pacote: ' + err.message, 'error')
+                  <section className="ficha-secao ficha-secao--cartao">
+                    <h3 className="ficha-secao__titulo">Mensalidades ({mensalidadesCliente.length})</h3>
+                    <div className="ficha-secao__corpo">
+                    {/* Só leitura: a baixa é dada no /financeiro. Mesmo valor efetivo
+                        de lá (com multa/juros) pra as duas telas não divergirem. */}
+                    {isMobile ? (
+                      <ListaCompacta
+                        itens={mensalidadesCliente}
+                        vazio="Nenhuma mensalidade"
+                        render={(m) => {
+                          const efetivo = valorEfetivoMensalidade(m, multaJurosConfig)
+                          const resumo = resumoValorEfetivo(efetivo, fmtReal)
+                          return {
+                            titulo: `Vence ${formatDate(m.data_vencimento)}`,
+                            sub: m.data_pagamento ? `Pago em ${formatDate(m.data_pagamento)}${m.forma_pagamento ? ` · ${m.forma_pagamento}` : ''}` : (resumo || null),
+                            valor: `R$ ${formatCurrency(efetivo.projetado ? efetivo.base : efetivo.total)}`,
+                            badge: statusBadge(m)
                           }
                         }}
-                        style={{
-                          width: '100%',
-                          padding: '8px',
-                          borderRadius: '6px',
-                          border: 'none',
-                          backgroundColor: planoRecarregar ? '#4CAF50' : '#ccc',
-                          color: 'white',
-                          fontSize: '13px',
-                          fontWeight: '600',
-                          cursor: planoRecarregar ? 'pointer' : 'not-allowed',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          gap: '6px'
-                        }}
-                      >
-                        <Icon icon="mdi:check" width={16} />
-                        Renovar Pacote
-                      </button>
-                    </div>
-                  )}
-
-                  <div style={{ display: 'flex', alignItems: 'baseline', gap: '4px', marginBottom: '8px' }}>
-                    <span style={{
-                      fontSize: '28px',
-                      fontWeight: '700',
-                      color: clienteSelecionado.aulas_restantes <= 0 ? '#dc2626' : clienteSelecionado.aulas_restantes <= 2 ? '#d97706' : '#16a34a'
-                    }}>
-                      {clienteSelecionado.aulas_restantes}
-                    </span>
-                    <span style={{ fontSize: '16px', color: '#888', fontWeight: '500' }}>/ {clienteSelecionado.aulas_total}</span>
-                    <span style={{ fontSize: '13px', color: '#888', marginLeft: '4px' }}>aulas</span>
-                  </div>
-                  <div style={{
-                    height: '8px',
-                    borderRadius: '4px',
-                    backgroundColor: '#e5e7eb',
-                    overflow: 'hidden'
-                  }}>
-                    <div style={{
-                      height: '100%',
-                      width: `${clienteSelecionado.aulas_total > 0 ? Math.max((clienteSelecionado.aulas_restantes / clienteSelecionado.aulas_total) * 100, 0) : 0}%`,
-                      backgroundColor: clienteSelecionado.aulas_restantes <= 0 ? '#dc2626' : clienteSelecionado.aulas_restantes <= 2 ? '#d97706' : '#16a34a',
-                      borderRadius: '4px',
-                      transition: 'width 0.3s ease'
-                    }} />
-                  </div>
-                  {clienteSelecionado.aulas_restantes <= 0 && (
-                    <p style={{ margin: '8px 0 0 0', fontSize: '12px', color: '#dc2626', fontWeight: '600' }}>
-                      Pacote esgotado! Renove o pacote para continuar.
-                    </p>
-                  )}
-                  {clienteSelecionado.aulas_restantes > 0 && clienteSelecionado.aulas_restantes <= 2 && (
-                    <p style={{ margin: '8px 0 0 0', fontSize: '12px', color: '#d97706', fontWeight: '600' }}>
-                      Poucas aulas restantes!
-                    </p>
-                  )}
-                </div>
-              )}
-              </>}
-
-              {/* ========== ABA: FINANCEIRO ========== */}
-              {abaPerfil === 'financeiro' && <>
-              {/* Resumo Financeiro */}
-              <div style={{
-                backgroundColor: clienteSelecionado.mensalidadesAtrasadas > 0 ? '#fef2f2' : '#f8f9fa',
-                borderRadius: '10px',
-                padding: '16px',
-                marginBottom: '24px',
-                border: clienteSelecionado.mensalidadesAtrasadas > 0 ? '1px solid #fecaca' : '1px solid #e9ecef'
-              }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-                  <span style={{ fontSize: '13px', fontWeight: '600', color: '#333' }}>Resumo Financeiro</span>
-                  {clienteSelecionado.mensalidadesAtrasadas > 0 && (
-                    <span style={{
-                      fontSize: '11px',
-                      fontWeight: '600',
-                      color: '#ef4444',
-                      backgroundColor: '#fee2e2',
-                      padding: '2px 8px',
-                      borderRadius: '10px'
-                    }}>
-                      {clienteSelecionado.mensalidadesAtrasadas} em atraso
-                    </span>
-                  )}
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '20px' }}>
-                  <div style={{ flex: 1 }}>
-                    <p style={{ margin: 0, fontSize: '11px', color: '#666' }}>Mensalidades</p>
-                    <p style={{ margin: '2px 0 0 0', fontSize: '16px', fontWeight: '600', color: '#333' }}>
-                      {clienteSelecionado.mensalidadesPagas}/{clienteSelecionado.totalMensalidades} pagas
-                    </p>
-                  </div>
-                  <div style={{ flex: 1, textAlign: 'right' }}>
-                    <p style={{ margin: 0, fontSize: '11px', color: '#666' }}>Em Aberto</p>
-                    <p style={{ margin: '2px 0 0 0', fontSize: '16px', fontWeight: '600', color: clienteSelecionado.mensalidadesAtrasadas > 0 ? '#ef4444' : '#f59e0b' }}>
-                      R$ {formatCurrency(clienteSelecionado.valorDevido || 0)}
-                    </p>
-                  </div>
-                </div>
-                {clienteSelecionado.totalMensalidades > 0 && (
-                  <div style={{ marginTop: '12px' }}>
-                    <div style={{ backgroundColor: '#e5e7eb', borderRadius: '4px', height: '6px', overflow: 'hidden' }}>
-                      <div style={{
-                        width: `${(clienteSelecionado.mensalidadesPagas / clienteSelecionado.totalMensalidades) * 100}%`,
-                        backgroundColor: '#22c55e',
-                        height: '100%',
-                        borderRadius: '4px',
-                        transition: 'width 0.3s ease'
-                      }} />
-                    </div>
-                    <p style={{ margin: '4px 0 0 0', fontSize: '10px', color: '#888', textAlign: 'right' }}>
-                      {Math.round((clienteSelecionado.mensalidadesPagas / clienteSelecionado.totalMensalidades) * 100)}% quitado
-                    </p>
-                  </div>
-                )}
-              </div>
-              </>}
-
-              {/* ========== ABA: ESTATÍSTICAS (continua — Frequência) ========== */}
-              {abaPerfil === 'estatisticas' && <>
-              {/* Seção de Frequência */}
-              {presencasAluno.length > 0 && (
-                <div style={{
-                  backgroundColor: '#f8f9fa',
-                  borderRadius: '10px',
-                  padding: '16px',
-                  marginBottom: '24px',
-                  border: '1px solid #e9ecef'
-                }}>
-                  <div
-                    onClick={() => setMostrarFrequencia(!mostrarFrequencia)}
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      cursor: 'pointer'
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <Icon icon="mdi:clipboard-check-outline" width="20" style={{ color: '#344848' }} />
-                      <span style={{ fontSize: '15px', fontWeight: '600', color: '#344848' }}>
-                        Frequência
-                      </span>
-                      <span style={{
-                        fontSize: '12px',
-                        fontWeight: '600',
-                        backgroundColor: (() => {
-                          const total = presencasAluno.length
-                          const presentes = presencasAluno.filter(p => p.presente).length
-                          const pct = total > 0 ? (presentes / total) * 100 : 0
-                          return pct >= 75 ? '#dcfce7' : pct >= 50 ? '#fef3c7' : '#fee2e2'
-                        })(),
-                        color: (() => {
-                          const total = presencasAluno.length
-                          const presentes = presencasAluno.filter(p => p.presente).length
-                          const pct = total > 0 ? (presentes / total) * 100 : 0
-                          return pct >= 75 ? '#16a34a' : pct >= 50 ? '#d97706' : '#dc2626'
-                        })(),
-                        padding: '2px 8px',
-                        borderRadius: '10px'
-                      }}>
-                        {Math.round((presencasAluno.filter(p => p.presente).length / presencasAluno.length) * 100)}% presença
-                      </span>
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <span style={{ fontSize: '12px', color: '#888' }}>
-                        {presencasAluno.filter(p => p.presente).length}/{presencasAluno.length} aulas
-                      </span>
-                      <Icon icon={mostrarFrequencia ? 'mdi:chevron-up' : 'mdi:chevron-down'} width="20" color="#888" />
-                    </div>
-                  </div>
-
-                  {/* Barra de progresso */}
-                  <div style={{ marginTop: '12px' }}>
-                    <div style={{ backgroundColor: '#e5e7eb', borderRadius: '4px', height: '6px', overflow: 'hidden' }}>
-                      <div style={{
-                        width: `${(presencasAluno.filter(p => p.presente).length / presencasAluno.length) * 100}%`,
-                        backgroundColor: (() => {
-                          const pct = (presencasAluno.filter(p => p.presente).length / presencasAluno.length) * 100
-                          return pct >= 75 ? '#22c55e' : pct >= 50 ? '#f59e0b' : '#ef4444'
-                        })(),
-                        height: '100%',
-                        borderRadius: '4px',
-                        transition: 'width 0.3s ease'
-                      }} />
-                    </div>
-                  </div>
-
-                  {/* Lista de presenças expandida */}
-                  {mostrarFrequencia && (
-                    <div style={{ marginTop: '16px', maxHeight: '300px', overflowY: 'auto' }}>
-                      {presencasAluno.map(p => (
-                        <div key={p.id} style={{
-                          display: 'flex',
-                          alignItems: 'flex-start',
-                          gap: '10px',
-                          padding: '10px 0',
-                          borderBottom: '1px solid #e9ecef'
-                        }}>
-                          <Icon
-                            icon={p.presente ? 'mdi:check-circle' : 'mdi:close-circle'}
-                            width="20"
-                            style={{ color: p.presente ? '#16a34a' : '#dc2626', marginTop: '1px', flexShrink: 0 }}
-                          />
-                          <div style={{ flex: 1, minWidth: 0 }}>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                              <span style={{ fontSize: '13px', fontWeight: '600', color: '#333' }}>
-                                {new Date(p.data + 'T00:00:00').toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' })}
+                      />
+                    ) : (
+                    <Table
+                      size="sm"
+                      hoverable={false}
+                      rowKey="id"
+                      data={mensalidadesCliente}
+                      emptyIcon="mdi:calendar-blank-outline"
+                      emptyTitle="Nenhuma mensalidade"
+                      columns={[
+                        { key: 'venc', label: 'Vencimento', render: (m) => formatDate(m.data_vencimento) },
+                        {
+                          key: 'valor', label: 'Valor', align: 'right', render: (m) => {
+                            const efetivo = valorEfetivoMensalidade(m, multaJurosConfig)
+                            const resumo = resumoValorEfetivo(efetivo, fmtReal)
+                            return (
+                              <span className="ficha-valor">
+                                R$ {formatCurrency(efetivo.projetado ? efetivo.base : efetivo.total)}
+                                {resumo && <span className="ficha-valor__extra" style={{ color: corValorEfetivo(efetivo) }}>{resumo}</span>}
                               </span>
-                              <span style={{ fontSize: '12px', color: '#888' }}>
-                                {(p.aulas?.horario || p.grade_horarios?.horario)?.substring(0, 5)} {(p.aulas?.descricao || p.grade_horarios?.descricao) ? `— ${p.aulas?.descricao || p.grade_horarios?.descricao}` : ''}
-                              </span>
-                            </div>
-                            {p.observacao && (
-                              <p style={{
-                                margin: '4px 0 0 0',
-                                fontSize: '12px',
-                                color: '#666',
-                                lineHeight: '1.4',
-                                whiteSpace: 'pre-wrap'
-                              }}>
-                                {p.observacao}
-                              </p>
-                            )}
-                          </div>
-                        </div>
-                      ))}
+                            )
+                          }
+                        },
+                        { key: 'status', label: 'Situação', align: 'center', render: statusBadge },
+                        {
+                          key: 'pag', label: 'Pagamento', align: 'center', render: (m) => m.data_pagamento ? (
+                            <span className="ficha-valor">
+                              {formatDate(m.data_pagamento)}
+                              {m.forma_pagamento && <span className="ficha-valor__extra">{m.forma_pagamento}</span>}
+                            </span>
+                          ) : '—'
+                        }
+                      ]}
+                    />
+                    )}
                     </div>
-                  )}
-                </div>
-              )}
-              </>}
+                  </section>
 
-              {/* ========== ABA: DOCUMENTOS ========== */}
-              {abaPerfil === 'documentos' && <>
-              {/* Anamnese */}
-              <div style={{ marginBottom: '24px', paddingBottom: '24px', borderBottom: '1px solid #e5e7eb' }}>
-                <AnamneseSection
-                  clienteId={clienteSelecionado?.id}
-                  userId={userId}
-                  isLocked={isLocked}
-                />
-              </div>
-
-              {/* Contratos */}
-              <ContratosSection
-                clienteId={clienteSelecionado?.id}
-                devedor={clienteSelecionado}
-                userId={userId}
-                nomeEmpresa={nomeEmpresa}
-              />
-              </>}
-
-              {/* ========== ABA: FINANCEIRO (continua — Histórico) ========== */}
-              {abaPerfil === 'financeiro' && <>
-              {/* Lista de Mensalidades */}
-              <div>
-                <h3 style={{ margin: '0 0 16px 0', fontSize: '16px', fontWeight: '600', color: '#344848' }}>
-                  Histórico de Mensalidades ({mensalidadesCliente.length})
-                </h3>
-                {mensalidadesCliente.length === 0 ? (
-                  <p style={{ textAlign: 'center', color: '#999', padding: '20px' }}>
-                    Nenhuma mensalidade encontrada
-                  </p>
-                ) : (
-                  <div style={{ maxHeight: isSmallScreen ? '200px' : '300px', overflowY: 'auto' }}>
-                    <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                      <thead style={{ position: 'sticky', top: 0, backgroundColor: 'white', zIndex: 1 }}>
-                        <tr style={{ backgroundColor: '#f9f9f9', borderBottom: '2px solid #e0e0e0' }}>
-                          <th style={{ padding: '10px', textAlign: 'left', fontSize: '12px', fontWeight: '600', color: '#666' }}>
-                            Vencimento
-                          </th>
-                          <th style={{ padding: '10px', textAlign: 'right', fontSize: '12px', fontWeight: '600', color: '#666' }}>
-                            Valor
-                          </th>
-                          <th style={{ padding: '10px', textAlign: 'center', fontSize: '12px', fontWeight: '600', color: '#666' }}>
-                            Status
-                          </th>
-                          <th style={{ padding: '10px', textAlign: 'center', fontSize: '12px', fontWeight: '600', color: '#666' }}>
-                            Pagamento
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {mensalidadesCliente.map((mensalidade) => {
-                          // Só leitura: a baixa é dada no /financeiro. Mesmo valor efetivo
-                          // de lá (com multa/juros) pra as duas telas não divergirem.
-                          const efetivo = valorEfetivoMensalidade(mensalidade, multaJurosConfig)
-                          return (
-                          <tr key={mensalidade.id} style={{ borderBottom: '1px solid #e5e7eb' }}>
-                            <td style={{ padding: '12px', fontSize: '14px', color: '#333' }}>
-                              {formatDate(mensalidade.data_vencimento)}
-                            </td>
-                            <td style={{ padding: '12px', fontSize: '14px', fontWeight: '600', color: '#333', textAlign: 'right' }}>
-                              R$ {formatCurrency(efetivo.projetado ? efetivo.base : efetivo.total)}
-                              {resumoValorEfetivo(efetivo, fmtReal) && (
-                                <div style={{ fontSize: '11px', fontWeight: '500', color: corValorEfetivo(efetivo) }}>
-                                  {resumoValorEfetivo(efetivo, fmtReal)}
-                                </div>
-                              )}
-                            </td>
-                            <td style={{ padding: '12px', textAlign: 'center' }}>
-                              {getStatusBadge(mensalidade)}
-                            </td>
-                            <td style={{ padding: '12px', textAlign: 'center', fontSize: '13px', color: '#666' }}>
-                              {mensalidade.data_pagamento ? (
-                                <>
-                                  {formatDate(mensalidade.data_pagamento)}
-                                  {mensalidade.forma_pagamento && (
-                                    <div style={{ fontSize: '11px', color: '#94a3b8' }}>
-                                      {mensalidade.forma_pagamento}
-                                    </div>
-                                  )}
-                                </>
-                              ) : '—'}
-                            </td>
-                          </tr>
-                          )
+                  <section className="ficha-secao ficha-secao--cartao">
+                    <h3 className="ficha-secao__titulo">Vendas avulsas ({cobrancasAvulsasCliente.length})</h3>
+                    <div className="ficha-secao__corpo">
+                    {isMobile ? (
+                      <ListaCompacta
+                        itens={cobrancasAvulsasCliente}
+                        vazio="Nenhuma venda avulsa"
+                        render={(v) => ({
+                          titulo: v.descricao || 'Venda',
+                          sub: formatDate(v.data_pagamento || v.data_vencimento || v.created_at),
+                          valor: `R$ ${formatCurrency(parseFloat(v.valor || 0))}`,
+                          badge: statusBadge(v)
                         })}
-                      </tbody>
-                    </table>
+                      />
+                    ) : (
+                    <Table
+                      size="sm"
+                      hoverable={false}
+                      rowKey="id"
+                      data={cobrancasAvulsasCliente}
+                      emptyIcon="mdi:shopping-outline"
+                      emptyTitle="Nenhuma venda avulsa"
+                      columns={[
+                        { key: 'descricao', label: 'Descrição', render: (v) => v.descricao || 'Venda' },
+                        { key: 'valor', label: 'Valor', align: 'right', render: (v) => `R$ ${formatCurrency(parseFloat(v.valor || 0))}` },
+                        { key: 'status', label: 'Situação', align: 'center', render: statusBadge },
+                        { key: 'data', label: 'Data', align: 'center', render: (v) => formatDate(v.data_pagamento || v.data_vencimento || v.created_at) }
+                      ]}
+                    />
+                    )}
+                    </div>
+                  </section>
+                </>}
+
+                {/* ===== DOCUMENTOS ===== */}
+                {abaPerfil === 'documentos' && <>
+                  <section className="ficha-secao ficha-secao--separada">
+                    <AnamneseSection
+                      clienteId={c.id}
+                      userId={userId}
+                      isLocked={isLocked}
+                    />
+                  </section>
+                  <section className="ficha-secao">
+                    <ContratosSection
+                      clienteId={c.id}
+                      devedor={c}
+                      userId={userId}
+                      nomeEmpresa={nomeEmpresa}
+                    />
+                  </section>
+                </>}
+
+                {/* ===== ESTATÍSTICAS ===== */}
+                {abaPerfil === 'estatisticas' && <>
+                  <div className="ficha-numeros">
+                    <StatCard size="sm" label="Total pago" accent="success" value={`R$ ${formatCurrency(c.valorPago || 0)}`} hint="desde o início" />
+                    <StatCard size="sm" label="Tempo de casa" accent="info" value={tempoDeCasa} hint="como aluno" />
+                    <StatCard size="sm" label="Mensagens" accent="neutral" value={c.totalMensagensEnviadas || 0} hint="enviadas" />
+                    <StatCard size="sm" label="Último contato" accent="neutral"
+                      value={c.ultimoContato ? new Date(c.ultimoContato).toLocaleDateString('pt-BR') : 'Nunca'}
+                      hint={c.ultimoContato ? new Date(c.ultimoContato).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : 'sem registro'} />
                   </div>
-                )}
+
+                  {/* Aulas restantes (só para plano tipo pacote) */}
+                  {temPacote && (
+                    <section className="ficha-bloco">
+                      <div className="ficha-bloco__topo">
+                        <span className="ficha-bloco__titulo">Aulas restantes</span>
+                        <Button variant="outline" size="sm" onClick={() => {
+                          setMostrarRecarregar(!mostrarRecarregar)
+                          setPlanoRecarregar(c.plano_id || '')
+                        }}>Renovar pacote</Button>
+                      </div>
+
+                      {mostrarRecarregar && (
+                        <div className="ficha-renovar">
+                          <Select
+                            label="Pacote"
+                            portal
+                            value={planoRecarregar}
+                            onChange={(v) => setPlanoRecarregar(v || '')}
+                            placeholder="Escolha o pacote"
+                            options={planos.filter(p => p.tipo === 'pacote').map(p => ({
+                              value: p.id,
+                              label: `${p.nome} · ${p.numero_aulas} aulas · R$ ${formatCurrency(parseFloat(p.valor))}`
+                            }))}
+                          />
+                          <Button
+                            variant="primary"
+                            disabled={!planoRecarregar}
+                            onClick={async () => {
+                              const planoNovo = planos.find(p => p.id === planoRecarregar)
+                              if (!planoNovo) return
+                              try {
+                                // 1. Atualizar créditos do aluno
+                                await supabase.from('devedores').update({
+                                  aulas_restantes: planoNovo.numero_aulas,
+                                  aulas_total: planoNovo.numero_aulas,
+                                  plano_id: planoNovo.id
+                                }).eq('id', c.id)
+
+                                // 2. Criar mensalidade já paga
+                                await supabase.from('mensalidades').insert({
+                                  user_id: userId,
+                                  devedor_id: c.id,
+                                  valor: parseFloat(planoNovo.valor),
+                                  data_vencimento: new Date().toISOString().split('T')[0],
+                                  status: 'pago',
+                                  is_mensalidade: true,
+                                  numero_mensalidade: 1,
+                                  forma_pagamento: 'pix',
+                                  data_pagamento: hojeISO()
+                                })
+
+                                setClienteSelecionado(prev => ({
+                                  ...prev,
+                                  aulas_restantes: planoNovo.numero_aulas,
+                                  aulas_total: planoNovo.numero_aulas,
+                                  plano_id: planoNovo.id
+                                }))
+                                setMostrarRecarregar(false)
+                                showToast(`Pacote renovado: ${planoNovo.numero_aulas} aulas! Pagamento de R$ ${parseFloat(planoNovo.valor).toFixed(2)} registrado.`, 'success')
+                                carregarClientes()
+                                if (c.id) carregarMensalidadesCliente(c.id)
+                              } catch (err) {
+                                showToast('Erro ao renovar pacote: ' + err.message, 'error')
+                              }
+                            }}
+                          >
+                            Confirmar renovação
+                          </Button>
+                        </div>
+                      )}
+
+                      <div className="ficha-pacote">
+                        <span className={`ficha-pacote__numero ficha-tom--${tomPacote}`}>{c.aulas_restantes}</span>
+                        <span className="ficha-pacote__total">de {c.aulas_total} aulas</span>
+                      </div>
+                      <div className="ficha-barra">
+                        <div className={`ficha-barra__cheio ficha-fundo--${tomPacote}`}
+                          style={{ width: `${c.aulas_total > 0 ? Math.max((c.aulas_restantes / c.aulas_total) * 100, 0) : 0}%` }} />
+                      </div>
+                      {c.aulas_restantes <= 0 && <Alert variant="danger">Pacote esgotado. Renove para continuar.</Alert>}
+                      {c.aulas_restantes > 0 && c.aulas_restantes <= 2 && <Alert variant="warning">Poucas aulas restantes.</Alert>}
+                    </section>
+                  )}
+
+                  {/* Frequência */}
+                  {presencasAluno.length > 0 ? (
+                    <section className="ficha-bloco">
+                      <button type="button" className="ficha-bloco__topo ficha-bloco__topo--botao"
+                        onClick={() => setMostrarFrequencia(!mostrarFrequencia)} aria-expanded={mostrarFrequencia}>
+                        <span className="ficha-bloco__titulo">
+                          Frequência <Badge variant={tomFreq}>{pctFreq}%</Badge>
+                        </span>
+                        <span className="ficha-bloco__lado">
+                          {presentes} de {presencasAluno.length} aulas
+                          <Icon icon={mostrarFrequencia ? 'mdi:chevron-up' : 'mdi:chevron-down'} width="20" />
+                        </span>
+                      </button>
+                      <div className="ficha-barra">
+                        <div className={`ficha-barra__cheio ficha-fundo--${tomFreq}`} style={{ width: `${pctFreq}%` }} />
+                      </div>
+                      {mostrarFrequencia && (
+                        <ul className="ficha-presencas">
+                          {presencasAluno.map(p => (
+                            <li key={p.id} className="ficha-presenca">
+                              <Badge variant={p.presente ? 'success' : 'danger'}>{p.presente ? 'Veio' : 'Faltou'}</Badge>
+                              <div className="ficha-presenca__textos">
+                                <div className="ficha-presenca__linha">
+                                  <span className="ficha-presenca__data">
+                                    {new Date(p.data + 'T00:00:00').toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' })}
+                                  </span>
+                                  <span className="ficha-presenca__aula">
+                                    {(p.aulas?.horario || p.grade_horarios?.horario)?.substring(0, 5)} {(p.aulas?.descricao || p.grade_horarios?.descricao) ? `· ${p.aulas?.descricao || p.grade_horarios?.descricao}` : ''}
+                                  </span>
+                                </div>
+                                {p.observacao && <p className="ficha-presenca__obs">{p.observacao}</p>}
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </section>
+                  ) : (
+                    <section className="ficha-bloco">
+                      <span className="ficha-bloco__titulo">Frequência</span>
+                      <p className="ficha-secao__dica">Nenhuma presença marcada ainda.</p>
+                    </section>
+                  )}
+                </>}
               </div>
 
-              {/* Vendas avulsas vinculadas ao aluno */}
-              <div style={{ marginTop: '24px' }}>
-                <h3 style={{ margin: '0 0 16px 0', fontSize: '16px', fontWeight: '600', color: '#344848' }}>
-                  Vendas avulsas ({cobrancasAvulsasCliente.length})
-                </h3>
-                {cobrancasAvulsasCliente.length === 0 ? (
-                  <p style={{ textAlign: 'center', color: '#999', padding: '20px' }}>
-                    Nenhuma venda avulsa vinculada
-                  </p>
-                ) : (
-                  <div style={{ maxHeight: isSmallScreen ? '200px' : '300px', overflowY: 'auto' }}>
-                    <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                      <thead style={{ position: 'sticky', top: 0, backgroundColor: 'white', zIndex: 1 }}>
-                        <tr style={{ backgroundColor: '#f9f9f9', borderBottom: '2px solid #e0e0e0' }}>
-                          <th style={{ padding: '10px', textAlign: 'left', fontSize: '12px', fontWeight: '600', color: '#666' }}>
-                            Descrição
-                          </th>
-                          <th style={{ padding: '10px', textAlign: 'right', fontSize: '12px', fontWeight: '600', color: '#666' }}>
-                            Valor
-                          </th>
-                          <th style={{ padding: '10px', textAlign: 'center', fontSize: '12px', fontWeight: '600', color: '#666' }}>
-                            Status
-                          </th>
-                          <th style={{ padding: '10px', textAlign: 'center', fontSize: '12px', fontWeight: '600', color: '#666' }}>
-                            Data
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {cobrancasAvulsasCliente.map((venda) => (
-                          <tr key={venda.id} style={{ borderBottom: '1px solid #e5e7eb' }}>
-                            <td style={{ padding: '12px', fontSize: '14px', color: '#333' }}>
-                              {venda.descricao || 'Venda'}
-                            </td>
-                            <td style={{ padding: '12px', fontSize: '14px', fontWeight: '600', color: '#333', textAlign: 'right' }}>
-                              R$ {formatCurrency(parseFloat(venda.valor || 0))}
-                            </td>
-                            <td style={{ padding: '12px', textAlign: 'center' }}>
-                              {getStatusBadge(venda)}
-                            </td>
-                            <td style={{ padding: '12px', fontSize: '14px', color: '#333', textAlign: 'center' }}>
-                              {formatDate(venda.data_pagamento || venda.data_vencimento || venda.created_at)}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </div>
-              </>}
-
-              {/* Botão de excluir no rodapé do modal */}
-              <div style={{
-                marginTop: '24px',
-                paddingTop: '20px',
-                borderTop: '1px solid #e0e0e0',
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center'
-              }}>
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    handleExcluirCliente(clienteSelecionado, e)
-                  }}
-                  style={{
-                    padding: '10px 20px',
-                    backgroundColor: 'transparent',
-                    color: '#f44336',
-                    border: '2px solid #f44336',
-                    borderRadius: '6px',
-                    cursor: 'pointer',
-                    fontSize: '14px',
-                    fontWeight: '600',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '8px',
-                    transition: 'all 0.2s'
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.backgroundColor = '#f44336'
-                    e.currentTarget.style.color = 'white'
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.backgroundColor = 'transparent'
-                    e.currentTarget.style.color = '#f44336'
-                  }}
-                >
-                  <Icon icon="mdi:delete-outline" width="18" />
-                  Excluir Aluno
-                </button>
-                <button
-                  onClick={() => setMostrarModal(false)}
-                  style={{
-                    padding: '10px 24px',
-                    backgroundColor: '#344848',
-                    color: 'white',
-                    border: 'none',
-                    borderRadius: '6px',
-                    cursor: 'pointer',
-                    fontSize: '14px',
-                    fontWeight: '500'
-                  }}
-                >
-                  Fechar
-                </button>
-              </div>
+              {/* ---------- Rodapé (só na aba Dados) ---------- */}
+              {abaPerfil === 'dados' && (
+                <footer className="ficha__rodape">
+                  <Button variant="ghost" className="ficha__excluir" icon="mdi:delete-outline"
+                    onClick={(e) => { e.stopPropagation(); handleExcluirCliente(c, e) }}>
+                    Excluir aluno
+                  </Button>
+                  <Button variant="primary" onClick={handleSalvarEdicao}>Salvar alterações</Button>
+                </footer>
+              )}
             </div>
           </div>
-        </div>
-      )}
+        )
+      })()}
 
       {/* Modal de confirmação de exclusão */}
       <ConfirmModal
@@ -4179,10 +3387,10 @@ Equipe ${nomeEmpresa}`
               </div>
               <div>
                 <h3 style={{ margin: 0, fontSize: '18px', fontWeight: '600', color: '#333' }}>
-                  {mostrarModalSelecionarPlano.alterar ? 'Alterar Plano' : 'Ativar Assinatura'}
+                  {mostrarModalSelecionarPlano.alterar ? 'Editar assinatura' : 'Ativar Assinatura'}
                 </h3>
                 <p style={{ margin: '4px 0 0', fontSize: '13px', color: '#666' }}>
-                  {mostrarModalSelecionarPlano.alterar ? 'Escolha o novo plano do aluno' : 'Defina o plano e as datas da assinatura'}
+                  {mostrarModalSelecionarPlano.alterar ? 'Mude o plano ou o vencimento da próxima mensalidade' : 'Defina o plano e as datas da assinatura'}
                 </p>
               </div>
             </div>
@@ -4316,7 +3524,7 @@ Equipe ${nomeEmpresa}`
                 onClick={confirmarAtivarAssinaturaComPlano}
                 disabled={!planoParaAtivar || !dataInicioAssinaturaModal || !dataVencimentoAssinaturaModal}
               >
-                {mostrarModalSelecionarPlano.alterar ? 'Salvar plano' : 'Ativar Assinatura'}
+                {mostrarModalSelecionarPlano.alterar ? 'Salvar assinatura' : 'Ativar Assinatura'}
               </Button>
             </div>
           </div>
@@ -5244,5 +4452,30 @@ Equipe ${nomeEmpresa}`
       />
       </>}
     </div>
+  )
+}
+
+// Lista de cobranças da ficha no celular: uma linha por item (data e situação
+// à esquerda, valor à direita), no lugar da tabela que virava cartão comprido.
+function ListaCompacta({ itens, vazio, render }) {
+  if (!itens.length) return <p className="ficha-secao__dica ficha-lista-vazia">{vazio}</p>
+  return (
+    <ul className="ficha-compacta">
+      {itens.map(item => {
+        const l = render(item)
+        return (
+          <li key={item.id} className="ficha-compacta__item">
+            <div className="ficha-compacta__esq">
+              <span className="ficha-compacta__titulo">{l.titulo}</span>
+              {l.sub && <span className="ficha-compacta__sub">{l.sub}</span>}
+            </div>
+            <div className="ficha-compacta__dir">
+              <span className="ficha-compacta__valor">{l.valor}</span>
+              {l.badge}
+            </div>
+          </li>
+        )
+      })}
+    </ul>
   )
 }

@@ -1,0 +1,415 @@
+/* ============================================================
+   Ficha do aluno (modal da tela Alunos)
+   Topo fixo, abas, corpo que rola e rodapé fixo na aba Dados.
+   ============================================================ */
+
+.ficha-fundo {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal, 1000);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(15, 23, 42, 0.5);
+}
+
+.ficha {
+  width: 100%;
+  max-width: 800px;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-bg-surface);
+  border-radius: var(--radius-2xl, 16px);
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.2);
+  overflow: hidden;
+}
+
+/* ---------- topo ---------- */
+.ficha__topo {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 20px 24px 16px;
+}
+
+.ficha__foto {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  flex-shrink: 0;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  overflow: hidden;
+  cursor: pointer;
+  background: var(--mensalli-green-50);
+}
+.ficha__foto:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.ficha__foto img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.ficha__inicial {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--color-brand-fill);
+}
+.ficha__camera {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.ficha__quem { flex: 1; min-width: 0; }
+.ficha__nome {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--color-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ficha__info {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  margin-top: 4px;
+}
+.ficha__tel { font-size: 14px; color: var(--color-text-secondary); }
+
+.ficha__acoes {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  align-self: flex-start;
+}
+
+/* ---------- abas ---------- */
+.ficha__abas {
+  padding: 0 24px 12px;
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+/* Fundo cinza só do tamanho dos botões (não estica até o fim da linha) */
+.ficha__abas .ds-tabs {
+  display: inline-flex;
+  width: auto;
+  max-width: 100%;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ficha__abas .ds-tabs::-webkit-scrollbar { display: none; }
+.ficha__abas .ds-tabs__item { flex-shrink: 0; }
+
+/* ---------- corpo ---------- */
+.ficha__corpo {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 20px 24px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.ficha-secao { display: flex; flex-direction: column; gap: 12px; }
+.ficha-secao--separada {
+  padding-bottom: 24px;
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+.ficha-secao__titulo {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--color-text-primary);
+}
+.ficha-secao__dica {
+  margin: -8px 0 0;
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+
+.ficha-grade {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.ficha-grade--cep { grid-template-columns: 140px minmax(0, 1fr) 100px; }
+.ficha-grade--cidade { grid-template-columns: repeat(3, minmax(0, 1fr)) 72px; }
+.ficha-rotulo { display: block; margin-bottom: 6px; }
+
+/* Caixa com borda (menor de idade, endereço) */
+.ficha-caixa {
+  padding: 12px 14px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg, 8px);
+}
+.ficha-caixa .ds-switch { width: 100%; justify-content: space-between; }
+.ficha-caixa__campos { margin-top: 12px; }
+
+.ficha-endereco { padding: 0; }
+.ficha-endereco summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  min-height: 56px;
+  cursor: pointer;
+  list-style: none;
+}
+.ficha-endereco summary::-webkit-details-marker { display: none; }
+.ficha-endereco summary:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: inherit; }
+.ficha-endereco__textos { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ficha-endereco__titulo { font-size: 14px; font-weight: 600; color: var(--color-text-primary); }
+.ficha-endereco__resumo {
+  font-size: 13px;
+  color: var(--color-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ficha-endereco__seta { color: var(--color-text-muted); transition: transform 0.2s; flex-shrink: 0; }
+.ficha-endereco[open] .ficha-endereco__seta { transform: rotate(180deg); }
+.ficha-endereco__campos { padding: 0 14px 14px; display: flex; flex-direction: column; gap: 12px; }
+
+/* Lista de chaves (plano e mensagens) */
+.ficha-lista {
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg, 8px);
+}
+.ficha-linha {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  min-height: 60px;
+}
+.ficha-linha + .ficha-linha { border-top: 1px solid var(--color-border-subtle); }
+.ficha-linha__textos { flex: 1; min-width: 0; }
+.ficha-linha__nome { font-size: 14px; font-weight: 600; color: var(--color-text-primary); }
+.ficha-linha__dica { margin-top: 2px; font-size: 12px; line-height: 1.4; color: var(--color-text-muted); }
+.ficha-linha__controle { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+
+/* ---------- financeiro / estatísticas ---------- */
+.ficha-numeros {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.ficha-numeros--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+.ficha-valor { display: inline-flex; flex-direction: column; align-items: inherit; }
+.ficha-valor__extra { font-size: 11px; font-weight: 500; color: var(--color-text-muted); }
+
+.ficha-bloco {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg, 8px);
+}
+.ficha-bloco__topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.ficha-bloco__topo--botao {
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+.ficha-bloco__topo--botao:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: 4px; }
+.ficha-bloco__titulo {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--color-text-primary);
+}
+.ficha-bloco__lado {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+
+.ficha-renovar {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--radius-lg, 8px);
+  background: var(--color-bg-muted);
+}
+.ficha-renovar > :first-child { flex: 1; min-width: 0; }
+
+.ficha-pacote { display: flex; align-items: baseline; gap: 6px; }
+.ficha-pacote__numero { font-size: 28px; font-weight: 700; }
+.ficha-pacote__total { font-size: 14px; color: var(--color-text-muted); }
+
+.ficha-barra {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--color-bg-muted);
+  overflow: hidden;
+}
+.ficha-barra__cheio { height: 100%; border-radius: 999px; transition: width 0.3s ease; }
+
+.ficha-tom--success { color: var(--success-700, #388E3C); }
+.ficha-tom--warning { color: var(--warning-700, #E65100); }
+.ficha-tom--danger { color: var(--danger-500, #F44336); }
+.ficha-fundo--success { background: var(--mensalli-green-500, #4CAF50); }
+.ficha-fundo--warning { background: var(--warning-500, #FF9800); }
+.ficha-fundo--danger { background: var(--danger-500, #F44336); }
+
+.ficha-presencas {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  max-height: 320px;
+  overflow-y: auto;
+}
+.ficha-presenca {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 0;
+}
+.ficha-presenca + .ficha-presenca { border-top: 1px solid var(--color-border-subtle); }
+.ficha-presenca__textos { flex: 1; min-width: 0; }
+.ficha-presenca__linha { display: flex; justify-content: space-between; gap: 8px; }
+.ficha-presenca__data { font-size: 13px; font-weight: 600; color: var(--color-text-primary); }
+.ficha-presenca__aula { font-size: 12px; color: var(--color-text-muted); text-align: right; }
+.ficha-presenca__obs { margin: 4px 0 0; font-size: 12px; line-height: 1.4; color: var(--color-text-secondary); white-space: pre-wrap; }
+
+/* ---------- rodapé ---------- */
+.ficha__rodape {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 24px;
+  border-top: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-surface);
+}
+.ficha__excluir.ds-btn { color: var(--danger-500, #F44336); }
+
+/* ---------- celular ---------- */
+@media (max-width: 768px) {
+  .ficha-fundo {
+    top: calc(var(--app-topbar-h, 56px) + var(--safe-top, 0px));
+    padding: 0;
+    align-items: stretch;
+    background: var(--color-bg-surface);
+  }
+  .ficha { max-width: none; max-height: none; height: 100%; border-radius: 0; box-shadow: none; }
+  .ficha__topo { padding: 16px 16px 12px; gap: 12px; }
+  .ficha__foto { width: 48px; height: 48px; }
+  .ficha__nome { font-size: 18px; }
+  .ficha__abas { padding: 0 16px 12px; }
+  .ficha__abas .ds-tabs__item { padding: 8px 10px; font-size: 13px; }
+  .ficha__corpo { padding: 16px; gap: 20px; }
+  .ficha__rodape { padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); }
+  .ficha-numeros { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Celular estreito (360–400px): as 4 abas cabem inteiras numa linha só */
+@media (max-width: 400px) {
+  .ficha__abas .ds-tabs { display: flex; width: 100%; }
+  .ficha__abas .ds-tabs__item { flex: 1 1 auto; min-width: 0; padding: 8px 6px; font-size: 12.5px; }
+}
+
+@media (max-width: 640px) {
+  .ficha-grade,
+  .ficha-grade--cep,
+  .ficha-grade--cidade { grid-template-columns: minmax(0, 1fr); }
+  .ficha-grade--cidade { grid-template-columns: minmax(0, 1fr) 80px; }
+  .ficha-grade--cidade > :nth-child(1),
+  .ficha-grade--cidade > :nth-child(2) { grid-column: 1 / -1; }
+  .ficha-linha { flex-wrap: wrap; }
+  .ficha-renovar { flex-direction: column; align-items: stretch; }
+}
+
+/* Lista compacta de cobranças (celular) */
+.ficha-compacta {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg, 8px);
+}
+.ficha-compacta__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+}
+.ficha-compacta__item + .ficha-compacta__item { border-top: 1px solid var(--color-border-subtle); }
+.ficha-compacta__esq,
+.ficha-compacta__dir { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.ficha-compacta__dir { align-items: flex-end; flex-shrink: 0; }
+.ficha-compacta__titulo { font-size: 14px; font-weight: 600; color: var(--color-text-primary); }
+.ficha-compacta__sub { font-size: 12px; color: var(--color-text-muted); }
+.ficha-compacta__valor { font-size: 14px; font-weight: 700; color: var(--color-text-primary); }
+.ficha-lista-vazia { margin: 0; }
+
+/* ---------- separação das partes: cartões com faixa de título ---------- */
+
+.ficha-secao--cartao {
+  gap: 0;
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-xl, 12px);
+  overflow: hidden;
+}
+.ficha-secao--cartao > .ficha-secao__titulo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  font-size: 14px;
+  color: var(--color-brand-fill);
+  background: var(--mensalli-green-50);
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+.ficha-secao__corpo {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+}
+.ficha-secao__corpo--lista { padding: 0; }
+.ficha-secao__corpo--lista .ficha-lista { border: none; border-radius: 0; }
+.ficha-secao--cartao .ficha-compacta { border: none; margin: -16px; }
+/* O corpo é uma coluna flex que rola: os filhos não podem encolher */
+.ficha__corpo > * { flex-shrink: 0; }

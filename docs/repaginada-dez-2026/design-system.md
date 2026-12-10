@@ -245,3 +245,12 @@ Revisão só pelo código: nenhuma tela foi aberta no navegador, então tamanho 
 - **Menu ou lista dentro da tela** (categoria das automações, categoria de venda, categoria de produto, "Enviar para", filtros, campos de formulário): `Select` **sem ícone**.
 - Já aplicado: categoria das automações (WhatsApp), categoria em Vendas (filtro e formulário), categoria do produto na Loja, "Enviar para" em Campanhas.
 
+### Opções lado a lado dentro da tela: `Chips` (decidido em 02/12/2026)
+
+- Quando uma área tem várias opções que ficam uma do lado da outra (ex.: etapas do CRM no celular: "Novo 6 · Em contato 0 · Convertido 0 · Perdido 0"), usar `Chips` (`src/design-system/components/Chips.js`).
+- **Não usar** a aba com linha embaixo (`Tabs variant="underline"`): o dono acha feia, e ela já tinha sido tirada do sistema.
+- Visual: botão com contorno cinza; o escolhido fica **verde claro** (fundo `--mensalli-green-50`, borda `--mensalli-green-500`, texto `--color-brand-fill`). **Não** é verde cheio, para não se confundir com o botão principal (`Button primary`) que costuma ficar logo acima.
+- Uma linha só; se não couber, rola para o lado. Contagem opcional (`count`) ao lado do nome.
+- O menu de seção do topo da tela continua sendo `Tabs variant="segmented"` (ex.: Leads / Experimentais / Alunos; Mensalidades / Vendas / Despesas).
+- Já aplicado: etapas do CRM no celular.
+

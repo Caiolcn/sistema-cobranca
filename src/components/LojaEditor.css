@@ -1,0 +1,405 @@
+/* ============================================================
+   Editor da Loja (Marketing › Loja) — repaginada de dezembro/2026.
+   Usa o mesmo visual do link na bio (classes bio-* de BioEditor.css):
+   topo com status e link, cartões que abrem e fecham, barra fixa de
+   salvar e prévia ao lado (computador) ou em tela cheia (celular).
+   Aqui fica só o que é próprio da Loja.
+   ============================================================ */
+
+/* ---------- topo: o que falta ---------- */
+.loja-pendencias {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--color-border-subtle);
+}
+.loja-pendencia {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+}
+.loja-pendencia + .loja-pendencia { border-top: 1px solid var(--color-border-subtle); }
+.loja-pendencia__icone { flex-shrink: 0; color: var(--danger-500); }
+.loja-pendencia__icone--aviso { color: var(--warning-500); }
+.loja-pendencia__textos { flex: 1; min-width: 0; }
+.loja-pendencia__titulo { font-size: 14px; font-weight: 600; color: var(--color-text-primary); }
+.loja-pendencia__detalhe { font-size: 12px; color: var(--color-text-muted); line-height: 1.4; margin-top: 2px; }
+.loja-pendencia .ds-btn { flex-shrink: 0; }
+
+.loja-abas { margin-top: 4px; }
+
+/* ---------- configurar ---------- */
+.loja-config { display: flex; flex-direction: column; gap: 12px; }
+.loja-aviso { margin: 0; font-size: 13px; color: var(--warning-700); }
+
+/* Chave com texto: texto à esquerda, chave à direita, linha toda clicável */
+.loja-chave { width: 100%; justify-content: space-between; }
+
+/* Linha de seção da página (Capa, Como funciona, Depoimentos...) */
+.loja-secao { padding: 12px 14px; }
+.loja-secao + .loja-secao { border-top: 1px solid var(--color-border-subtle); }
+.loja-secao__campos { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+
+/* Lista curta editável (FAQ, depoimentos) */
+.loja-lista-ed { display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
+.loja-lista-ed > .ds-btn { align-self: flex-start; }
+.loja-lista-ed__item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-muted);
+}
+.loja-lista-ed__remover { align-self: flex-end; }
+
+/* Tema "Loja clara" é branco: ganha contorno para aparecer */
+.loja-tema--claro { border: 1px solid var(--color-border-default); }
+
+/* ---------- prévia ---------- */
+.loja-previa-vazia { padding: 40px 20px; color: var(--neutral-400); font-size: 13px; text-align: center; }
+.loja-previa__computador { display: flex; margin: 10px auto 0; }
+
+/* ---------- sem o add-on ---------- */
+.loja-addon { max-width: 560px; margin: 24px auto; display: flex; flex-direction: column; gap: 14px; }
+.loja-addon__cartao {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 4px;
+  padding: 32px 24px;
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-2xl);
+}
+.loja-addon__icone {
+  width: 64px;
+  height: 64px;
+  border-radius: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 14px;
+  background: var(--mensalli-green-50);
+  color: var(--color-brand-fill);
+}
+.loja-addon__titulo { margin: 0 0 6px; font-size: 22px; font-weight: 700; color: var(--color-text-primary); }
+.loja-addon__texto { margin: 0 0 14px; font-size: 15px; line-height: 1.6; color: var(--color-text-secondary); }
+.loja-addon__preco { font-size: 28px; font-weight: 700; color: var(--color-text-primary); }
+.loja-addon__nota { font-size: 12px; color: var(--color-text-muted); margin: 4px 0 12px; }
+.loja-addon__cartao > .loja-addon__nota:last-child { margin: 10px 0 0; }
+.loja-addon__inclui {
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-xl);
+  overflow: hidden;
+}
+.loja-addon__inclui-titulo {
+  padding: 14px 14px 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--color-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* ---------- produtos ---------- */
+.loja-produtos__topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.loja-produtos__contagem { font-size: 13px; color: var(--color-text-muted); }
+.loja-produtos__chips { margin-top: 2px; }
+
+.loja-itens {
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-xl);
+  overflow: hidden;
+}
+.loja-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  min-height: 64px;
+}
+.loja-item + .loja-item { border-top: 1px solid var(--color-border-subtle); }
+.loja-item--oculto .loja-item__foto,
+.loja-item--oculto .loja-item__textos { opacity: 0.55; }
+
+.loja-item__abrir {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0;
+  background: none;
+  border: none;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  border-radius: var(--radius-lg);
+}
+.loja-item__abrir:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+
+.loja-item__foto {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.loja-item__foto img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+.loja-item__textos { flex: 1; min-width: 0; }
+.loja-item__nome {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+.loja-item__nome-texto { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.loja-item__estrela { flex-shrink: 0; color: var(--warning-500); }
+.loja-item__linha {
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--color-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.loja-item__preco { font-weight: 600; color: var(--color-text-secondary); }
+.loja-item__alerta { margin-top: 2px; font-size: 12px; color: var(--warning-700); }
+
+.loja-item__controles { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+
+@media (max-width: 640px) {
+  .loja-produtos__topo .ds-btn { width: 100%; }
+  .loja-item { padding: 10px; gap: 8px; }
+  .loja-item__abrir { gap: 10px; }
+  .loja-item__foto { width: 40px; height: 40px; }
+  .loja-pendencia { flex-wrap: wrap; }
+  .loja-pendencia .ds-btn { margin-left: 30px; }
+}
+
+/* ---------- link da loja + QR (Configurar › Publicação) ---------- */
+.loja-link { display: flex; flex-direction: column; gap: 12px; }
+.loja-link__qr { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.loja-link__qr-img {
+  padding: 8px;
+  background: var(--neutral-0);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-xl);
+  line-height: 0;
+}
+.loja-link__qr-textos { flex: 1; min-width: 180px; display: flex; flex-direction: column; gap: 8px; }
+.loja-link__qr-botoes { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* Topo: selo e texto lado a lado, alinhados à esquerda */
+.loja-topo .bio-topo__linha { justify-content: flex-start; }
+
+/* O que falta: uma linha que abre e fecha (o link fica sempre aberto) */
+.loja-pendencias__resumo {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 10px 0 0;
+  background: none;
+  border: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  color: var(--color-text-primary);
+}
+.loja-pendencias__resumo:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: var(--radius-lg); }
+.loja-pendencias__texto { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; }
+.loja-pendencias__ver { font-size: 13px; font-weight: 600; color: var(--color-brand-fill); }
+.loja-pendencias__seta { flex-shrink: 0; color: var(--color-text-muted); transition: transform 0.2s; }
+.loja-pendencias__seta--aberta { transform: rotate(180deg); }
+.loja-pendencias__resumo + .loja-pendencia { margin-top: 6px; border-top: 1px solid var(--color-border-subtle); }
+
+/* ---------- modal do item (Novo item / Editar item) ---------- */
+.loja-tipos { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+.loja-tipo {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 14px;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-xl);
+  transition: border-color 0.15s, background 0.15s;
+}
+.loja-tipo:hover { border-color: var(--color-border-default); background: var(--color-bg-muted); }
+.loja-tipo:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.loja-tipo__icone {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.loja-tipo__nome { display: block; font-size: 14px; font-weight: 700; color: var(--color-text-primary); }
+.loja-tipo__desc { display: block; margin-top: 2px; font-size: 12px; line-height: 1.45; color: var(--color-text-muted); }
+
+.loja-modal__tipo { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+.loja-modal__grupo { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-bottom: 14px; }
+.loja-modal__secao { border-top: 1px solid var(--color-border-subtle); padding-top: 14px; }
+.loja-modal__secao > .ds-btn { margin-top: 2px; }
+.loja-modal__dupla { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+
+.loja-plano-info {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 10px 12px;
+  font-size: 13px;
+  color: var(--color-text-secondary);
+  background: var(--color-bg-muted);
+  border-radius: var(--radius-lg);
+}
+.loja-plano-info strong { color: var(--color-text-primary); }
+.loja-plano-info__nota { color: var(--color-text-muted); }
+
+.loja-foto { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.loja-foto__caixa {
+  width: 96px;
+  height: 96px;
+  flex-shrink: 0;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-muted);
+  background: var(--color-bg-muted);
+  border: 2px dashed var(--color-border-default);
+  border-radius: var(--radius-xl);
+}
+.loja-foto__caixa--com { border: 1px solid var(--color-border-subtle); }
+.loja-foto__caixa img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.loja-foto__textos {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+.loja-pergunta {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  margin-bottom: 8px;
+  background: var(--color-bg-muted);
+  border-radius: var(--radius-lg);
+}
+.loja-pergunta__linha { display: flex; align-items: center; gap: 6px; }
+.loja-pergunta__linha > .ds-input-field { flex: 1; min-width: 0; }
+
+.loja-variacao { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.loja-variacao > .ds-input-field { flex: 1; min-width: 0; }
+.loja-variacao > .loja-variacao__estoque { flex: 0 0 110px; }
+
+/* ---------- pedidos ---------- */
+.loja-ped { display: flex; flex-direction: column; gap: 12px; }
+/* Sempre 2 por linha: a coluna da Loja é estreita (a prévia fica ao lado no computador) */
+.loja-ped__resumo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.loja-ped__ferramentas { display: flex; align-items: center; gap: 8px; }
+.loja-ped__ferramentas > .ds-input-field { flex: 1; min-width: 0; }
+.loja-ped__carregando { padding: 32px 16px; text-align: center; font-size: 13px; color: var(--color-text-muted); }
+
+/* Linha do pedido: botão que abre o detalhe (mesmo visual da lista de itens) */
+.loja-ped__item {
+  width: 100%;
+  background: none;
+  border: none;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.loja-ped__item:hover { background: var(--color-bg-muted); }
+.loja-ped__item:focus-visible { outline: none; box-shadow: inset var(--focus-ring); }
+.loja-ped__item .loja-item__textos, .loja-ped__item .loja-item__linha { display: block; }
+.loja-ped__direita { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; }
+.loja-ped__preco { font-size: 14px; font-weight: 700; color: var(--color-text-primary); white-space: nowrap; }
+
+.loja-ped__paginas {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+
+/* Detalhe do pedido (painel lateral) */
+.loja-ped__cabeca { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 4px; }
+.loja-ped__total { font-size: 20px; font-weight: 700; color: var(--color-text-primary); }
+.loja-ped__secao {
+  margin: 16px 0 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--color-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.loja-ped__linha {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 0;
+  font-size: 13px;
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+.loja-ped__rotulo { flex-shrink: 0; color: var(--color-text-muted); }
+.loja-ped__valor { text-align: right; word-break: break-word; font-weight: 500; color: var(--color-text-primary); }
+.loja-ped__link { margin-top: 6px; }
+.loja-ped__link .bio-link__url { font-size: 13px; }
+.loja-ped__ficha { margin-top: 16px; }
+.loja-ped__acoes { display: flex; gap: 8px; flex-wrap: wrap; }
+
+@media (max-width: 640px) {
+  .loja-ped__resumo { gap: 8px; }
+}
+
+/* Filtro de status dos Pedidos em pílula: fica logo abaixo do CSV e do recarregar,
+   e com a borda e o canto dos Chips padrão parecia mais um botão. Decisão do dono
+   (04/12/2026): só nesta tela; os Chips das outras telas continuam como estão. */
+.loja-ped__chips .ds-chip {
+  border-radius: 999px;
+  border-color: transparent;
+  background: var(--color-bg-muted);
+}
+.loja-ped__chips .ds-chip:hover:not(:disabled) { border-color: transparent; background: var(--neutral-200); }
+.loja-ped__chips .ds-chip[aria-pressed="true"],
+.loja-ped__chips .ds-chip[aria-pressed="true"]:hover {
+  background: var(--mensalli-green-50);
+  border-color: var(--mensalli-green-500);
+  color: var(--color-brand-fill);
+}

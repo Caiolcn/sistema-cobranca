@@ -4,6 +4,9 @@ import { Icon } from '@iconify/react'
 import Button from './Button'
 import './Modal.css'
 
+// Quantos Modals estão abertos agora (para a trava de rolagem do body)
+let modaisAbertos = 0
+
 /* ============================================================
    Modal — DS Mensalli
 
@@ -88,12 +91,15 @@ export default function Modal({
     return () => document.removeEventListener('keydown', handleKeyDown)
   }, [isOpen, closeOnEsc, onClose])
 
-  // Scroll lock no body
+  // Scroll lock no body. Conta os modais abertos: com um pop-up de confirmação
+  // por cima de outro modal, fechar o pop-up não pode destravar a página.
   useEffect(() => {
     if (!isOpen) return
+    modaisAbertos += 1
     document.body.classList.add('ds-modal-open')
     return () => {
-      document.body.classList.remove('ds-modal-open')
+      modaisAbertos = Math.max(0, modaisAbertos - 1)
+      if (modaisAbertos === 0) document.body.classList.remove('ds-modal-open')
     }
   }, [isOpen])
 

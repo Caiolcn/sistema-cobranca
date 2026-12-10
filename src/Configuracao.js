@@ -28,6 +28,9 @@ import ChoiceCard from './design-system/components/ChoiceCard'
 import Checkbox from './design-system/components/Checkbox'
 import Switch from './design-system/components/Switch'
 import Badge from './design-system/components/Badge'
+import EmptyState from './design-system/components/EmptyState'
+import './components/BioEditor.css'
+import './AgendamentoOnline.css'
 
 // Preview da landing page publica (renderiza o componente real em modo preview)
 const LandingAcademia = lazy(() => import('./pages/LandingAcademia'))
@@ -271,7 +274,9 @@ function Configuracao({ secao = 'config' }) {
     diasFrente: 14
   })
   const [salvandoAgendamento, setSalvandoAgendamento] = useState(false)
-  const [gerandoSlug, setGerandoSlug] = useState(false)
+  // Como está gravado no banco: o selo "No ar" e o link do topo seguem isso,
+  // não o que está sendo editado.
+  const [agendamentoSalvo, setAgendamentoSalvo] = useState(null)
 
   // Landing Page Publica
   const [landingConfig, setLandingConfig] = useState({
@@ -436,12 +441,14 @@ function Configuracao({ secao = 'config' }) {
       })
 
       // Carregar config de agendamento
-      setAgendamentoConfig({
+      const agendamentoDoBanco = {
         slug: data.agendamento_slug || '',
         ativo: data.agendamento_ativo || false,
         antecedenciaHoras: data.agendamento_antecedencia_horas || 2,
         diasFrente: data.agendamento_dias_frente ?? 14
-      })
+      }
+      setAgendamentoConfig(agendamentoDoBanco)
+      setAgendamentoSalvo(agendamentoDoBanco)
 
       // Carregar config da landing page
       setLandingConfig({
@@ -2393,28 +2400,6 @@ function Configuracao({ secao = 'config' }) {
   // AGENDAMENTO ONLINE
   // ==========================================
 
-  const gerarSlug = async () => {
-    if (!dadosEmpresa.nomeEmpresa) {
-      showToast('Preencha o nome da empresa primeiro', 'warning')
-      return
-    }
-    setGerandoSlug(true)
-    try {
-      const { data, error } = await supabase.rpc('gerar_agendamento_slug', { nome_empresa: dadosEmpresa.nomeEmpresa })
-      if (error) throw error
-      setAgendamentoConfig(prev => ({ ...prev, slug: data }))
-      showToast('Slug gerado!', 'success')
-    } catch (err) {
-      console.error('Erro ao gerar slug:', err)
-      // Fallback: gerar localmente
-      let slug = dadosEmpresa.nomeEmpresa.toLowerCase().trim()
-        .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-        .replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '').replace(/-+/g, '-').replace(/^-|-$/g, '')
-      setAgendamentoConfig(prev => ({ ...prev, slug }))
-    }
-    setGerandoSlug(false)
-  }
-
   const salvarAgendamento = async () => {
     if (agendamentoConfig.ativo && !agendamentoConfig.slug) {
       showToast('Defina um slug antes de ativar', 'warning')
@@ -2433,6 +2418,7 @@ function Configuracao({ secao = 'config' }) {
         .eq('id', contextUserId)
 
       if (error) throw error
+      setAgendamentoSalvo({ ...agendamentoConfig, diasFrente: Math.min(60, Math.max(0, agendamentoConfig.diasFrente)) })
       showToast('Configuração de agendamento salva!', 'success')
     } catch (err) {
       console.error('Erro ao salvar agendamento:', err)
@@ -2441,8 +2427,8 @@ function Configuracao({ secao = 'config' }) {
     setSalvandoAgendamento(false)
   }
 
-  const copiarLinkAgendamento = () => {
-    const link = `${window.location.origin}/agendar/${agendamentoConfig.slug}`
+  const copiarLinkAgendamento = (slug = agendamentoConfig.slug) => {
+    const link = `${window.location.origin}/agendar/${slug}`
     navigator.clipboard.writeText(link).then(() => {
       showToast('Link copiado!', 'success')
     }).catch(() => {
@@ -4264,234 +4250,130 @@ function Configuracao({ secao = 'config' }) {
   const renderAgendamento = () => {
     if (isLocked('premium')) {
       return (
-        <div style={{
-          backgroundColor: 'white', borderRadius: '12px', padding: '60px 40px',
-          textAlign: 'center', border: '1px solid #e5e7eb', maxWidth: '500px', margin: '40px auto'
-        }}>
-          <div style={{
-            width: '64px', height: '64px', borderRadius: '50%', backgroundColor: '#fff3e0',
-            display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 20px auto'
-          }}>
-            <Icon icon="mdi:lock" width="32" style={{ color: '#ff9800' }} />
-          </div>
-          <h2 style={{ margin: '0 0 12px', fontSize: '22px', fontWeight: '600', color: '#1a1a1a' }}>
-            Agendamento Online
-          </h2>
-          <p style={{ margin: '0 0 24px', fontSize: '15px', color: '#666', lineHeight: '1.6' }}>
-            Permita que seus alunos agendem e cancelem aulas por um link público.
-            Disponível no plano <strong>Premium</strong>.
-          </p>
-          <button onClick={() => navigate('/app/configuracao?aba=assinatura')}
-            style={{
-              padding: '12px 32px', backgroundColor: '#ff9800', color: 'white',
-              border: 'none', borderRadius: '8px', fontSize: '15px', fontWeight: '600', cursor: 'pointer'
-            }}>
-            Fazer Upgrade
-          </button>
+        <div className="bio-bloqueado">
+          <EmptyState
+            variant="forbidden"
+            icon="mdi:lock-outline"
+            title="Agendamento Online"
+            description="Seus alunos marcam e cancelam aulas sozinhos por um link. Disponível no plano Premium."
+            action={<Button variant="primary" onClick={() => navigate('/app/configuracao?aba=assinatura')}>Ver planos</Button>}
+          />
         </div>
       )
     }
+
+    const salvo = agendamentoSalvo || agendamentoConfig
+    const noArSalvo = !!(salvo.ativo && salvo.slug)
+    const alterado = !!agendamentoSalvo && (
+      agendamentoSalvo.ativo !== agendamentoConfig.ativo ||
+      agendamentoSalvo.slug !== agendamentoConfig.slug ||
+      agendamentoSalvo.diasFrente !== agendamentoConfig.diasFrente ||
+      agendamentoSalvo.antecedenciaHoras !== agendamentoConfig.antecedenciaHoras
+    )
+    const linkSalvo = `${window.location.origin}/agendar/${salvo.slug}`
+    const dias = agendamentoConfig.diasFrente
+    const diaDaSemana = ['segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado', 'domingo'][dias % 7]
+
     return (
-    <div style={{ maxWidth: '600px', width: '100%', boxSizing: 'border-box' }}>
-      <h3 style={{ margin: '0 0 6px', fontSize: '16px', fontWeight: '600', color: '#344848' }}>
-        Agendamento Online
-      </h3>
-      <p style={{ margin: '0 0 24px', fontSize: '13px', color: '#888' }}>
-        Permita que seus alunos agendem e cancelem aulas por um link público
-      </p>
-
-      {/* Toggle Ativar */}
-      <div style={{
-        display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-        padding: isMobile ? '12px' : '16px', backgroundColor: agendamentoConfig.ativo ? '#f0fdf4' : '#f9fafb',
-        borderRadius: '10px', marginBottom: '20px',
-        border: agendamentoConfig.ativo ? '1px solid #bbf7d0' : '1px solid #e5e7eb'
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? '8px' : '12px', minWidth: 0, flex: 1 }}>
-          <Icon icon={agendamentoConfig.ativo ? 'mdi:calendar-check' : 'mdi:calendar-remove'} width={isMobile ? 20 : 24}
-            style={{ color: agendamentoConfig.ativo ? '#16a34a' : '#999', flexShrink: 0 }} />
-          <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: isMobile ? '13px' : '14px', fontWeight: '600', color: '#1a1a1a' }}>
-              {agendamentoConfig.ativo ? 'Agendamento ativo' : 'Agendamento desativado'}
-            </div>
-            <div style={{ fontSize: '12px', color: '#888' }}>
-              {agendamentoConfig.ativo ? 'Alunos podem agendar pelo link' : 'Link de agendamento está offline'}
-            </div>
-          </div>
-        </div>
-        <div
-          onClick={() => setAgendamentoConfig(prev => ({ ...prev, ativo: !prev.ativo }))}
-          style={{
-            width: '44px', minWidth: '44px', height: '24px', borderRadius: '12px', cursor: 'pointer',
-            backgroundColor: agendamentoConfig.ativo ? '#16a34a' : '#d1d5db',
-            position: 'relative', transition: 'background-color 0.2s', marginLeft: '8px'
-          }}
-        >
-          <div style={{
-            width: '20px', height: '20px', borderRadius: '50%', backgroundColor: 'white',
-            position: 'absolute', top: '2px',
-            left: agendamentoConfig.ativo ? '22px' : '2px',
-            transition: 'left 0.2s', boxShadow: '0 1px 3px rgba(0,0,0,0.2)'
-          }} />
-        </div>
-      </div>
-
-      {/* Slug */}
-      <div style={{ marginBottom: '20px' }}>
-        <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: '#555', marginBottom: '8px' }}>
-          Link de agendamento
-        </label>
-        <div style={{ display: 'flex', gap: '8px', flexWrap: isMobile ? 'wrap' : 'nowrap' }}>
-          <div style={{
-            flex: 1, minWidth: 0, display: 'flex', alignItems: 'center',
-            border: '1px solid #ddd', borderRadius: '8px', overflow: 'hidden', backgroundColor: '#f9fafb'
-          }}>
-            <span style={{ padding: '10px 0 10px 12px', fontSize: '13px', color: '#888', whiteSpace: 'nowrap' }}>
-              /agendar/
+      <div className="bio-form ag">
+        {/* Topo: está no ar? + link para copiar */}
+        <div className="bio-topo ag-topo">
+          <div className="bio-topo__linha">
+            <Badge variant={noArSalvo ? 'success' : 'default'} icon="mdi:circle-medium">{noArSalvo ? 'No ar' : 'Desligado'}</Badge>
+            <span className="bio-topo__texto">
+              {noArSalvo ? 'Mande o link para os alunos' : 'O link está desligado'}
             </span>
-            <input
-              type="text"
+          </div>
+          {noArSalvo && (
+            <div className="bio-link">
+              <span className="bio-link__url">{linkSalvo.replace(/^https?:\/\//, '')}</span>
+              <div className="bio-link__acoes">
+                <Button variant="outline" size="sm" icon="mdi:content-copy" onClick={() => copiarLinkAgendamento(salvo.slug)}>Copiar</Button>
+                <Button as="a" href={linkSalvo} target="_blank" rel="noopener noreferrer" variant="outline" size="sm" icon="mdi:open-in-new">Abrir</Button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Link */}
+        <section className="bio-etapa bio-etapa--aberta">
+          <div className="bio-etapa__topo ag-cartao__topo">
+            <span className="bio-etapa__textos"><span className="bio-etapa__titulo">Link de agendamento</span></span>
+          </div>
+          <div className="bio-etapa__corpo">
+            <div className="bio-no-ar">
+              <Switch
+                checked={!!agendamentoConfig.ativo}
+                onChange={(e) => setAgendamentoConfig(prev => ({ ...prev, ativo: e.target.checked }))}
+                label="Agendamento no ar"
+                description="Alunos marcam e cancelam aulas pelo link"
+                labelPosition="left"
+              />
+            </div>
+            <Input
+              label="Endereço do link"
+              prefix="/agendar/"
               value={agendamentoConfig.slug}
               onChange={e => setAgendamentoConfig(prev => ({ ...prev, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '') }))}
               placeholder="minha-empresa"
-              style={{
-                flex: 1, minWidth: 0, padding: '10px 12px 10px 0', border: 'none', outline: 'none',
-                fontSize: '14px', fontWeight: '500', backgroundColor: 'transparent', boxSizing: 'border-box'
-              }}
+              helper="Só letras minúsculas, números e hífen"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
             />
           </div>
-          <button
-            onClick={gerarSlug}
-            disabled={gerandoSlug}
-            style={{
-              padding: '10px 14px', backgroundColor: '#f3f4f6', border: '1px solid #ddd',
-              borderRadius: '8px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px',
-              fontSize: '12px', fontWeight: '600', color: '#555', flexShrink: 0
-            }}
-          >
-            <Icon icon="mdi:auto-fix" width="16" />
-            {gerandoSlug ? '...' : 'Gerar'}
-          </button>
-        </div>
-        {agendamentoConfig.slug && (
-          <div style={{ marginTop: '8px', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: isMobile ? 'wrap' : 'nowrap' }}>
-            <code style={{
-              flex: 1, minWidth: 0, fontSize: isMobile ? '11px' : '12px', padding: '8px 12px', backgroundColor: '#f1f5f9',
-              borderRadius: '6px', color: '#475569', overflow: 'hidden', textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap', display: 'block', boxSizing: 'border-box',
-              ...(isMobile ? { width: '100%' } : {})
-            }}>
-              {window.location.origin}/agendar/{agendamentoConfig.slug}
-            </code>
-            <button
-              onClick={copiarLinkAgendamento}
-              style={{
-                padding: '8px 12px', backgroundColor: '#344848', color: 'white',
-                border: 'none', borderRadius: '6px', cursor: 'pointer',
-                fontSize: '12px', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '4px',
-                flexShrink: 0, ...(isMobile ? { width: '100%', justifyContent: 'center' } : {})
-              }}
-            >
-              <Icon icon="mdi:content-copy" width="14" />
-              Copiar link
-            </button>
+        </section>
+
+        {/* Regras */}
+        <section className="bio-etapa bio-etapa--aberta">
+          <div className="bio-etapa__topo ag-cartao__topo">
+            <span className="bio-etapa__textos"><span className="bio-etapa__titulo">Regras</span></span>
           </div>
-        )}
-      </div>
+          <div className="bio-etapa__corpo">
+            <Input
+              className="ag-numero"
+              type="number"
+              inputMode="numeric"
+              min="0"
+              max="60"
+              label="Até quantos dias à frente o aluno pode marcar"
+              suffix="dias"
+              value={agendamentoConfig.diasFrente}
+              onChange={e => setAgendamentoConfig(prev => ({ ...prev, diasFrente: parseInt(e.target.value) || 0 }))}
+              helper={dias === 0
+                ? 'O aluno só consegue marcar aula para o mesmo dia'
+                : `Ex.: com ${dias}, numa segunda o aluno marca até ${diaDaSemana}${dias >= 7 ? ` (${dias} dias depois)` : ''}. Menos dias = menos falta.`}
+            />
+            <Input
+              className="ag-numero"
+              type="number"
+              inputMode="numeric"
+              min="0"
+              max="72"
+              label="Prazo mínimo para cancelar"
+              suffix="horas antes"
+              value={agendamentoConfig.antecedenciaHoras}
+              onChange={e => setAgendamentoConfig(prev => ({ ...prev, antecedenciaHoras: parseInt(e.target.value) || 0 }))}
+              helper={`O aluno só pode cancelar se faltar mais que ${agendamentoConfig.antecedenciaHoras}h para a aula`}
+            />
+          </div>
+        </section>
 
-      {/* Até quantos dias à frente o aluno pode marcar */}
-      <div style={{ marginBottom: '24px' }}>
-        <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: '#555', marginBottom: '8px' }}>
-          Até quando o aluno pode agendar
-        </label>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <input
-            type="number"
-            min="0"
-            max="60"
-            value={agendamentoConfig.diasFrente}
-            onChange={e => setAgendamentoConfig(prev => ({ ...prev, diasFrente: parseInt(e.target.value) || 0 }))}
-            style={{
-              width: '80px', padding: '10px 12px', border: '1px solid #ddd', borderRadius: '8px',
-              fontSize: '16px', textAlign: 'center', boxSizing: 'border-box'
-            }}
-          />
-          <span style={{ fontSize: '14px', color: '#555' }}>dias à frente</span>
-        </div>
-        <p style={{ fontSize: '12px', color: '#888', margin: '6px 0 0' }}>
-          {agendamentoConfig.diasFrente === 0
-            ? 'O aluno só consegue marcar aula para o mesmo dia'
-            : `Ex.: com ${agendamentoConfig.diasFrente}, numa segunda o aluno marca até ${['segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado', 'domingo'][agendamentoConfig.diasFrente % 7]}${agendamentoConfig.diasFrente >= 7 ? ` (${agendamentoConfig.diasFrente} dias depois)` : ''}. Menos dias = menos falta.`}
-        </p>
-      </div>
+        <Alert variant="info" title="Como funciona">
+          Crie as aulas em <strong>Horários › Agendamento</strong>, ligue aqui e compartilhe o link.
+          Alunos cadastrados se identificam pelo telefone. Novos alunos preenchem nome, telefone e
+          nascimento e entram como aula experimental, na fila <strong>Aguardando aprovação</strong> da tela de Alunos.
+        </Alert>
 
-      {/* Antecedência */}
-      <div style={{ marginBottom: '24px' }}>
-        <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: '#555', marginBottom: '8px' }}>
-          Prazo mínimo para cancelamento
-        </label>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <input
-            type="number"
-            min="0"
-            max="72"
-            value={agendamentoConfig.antecedenciaHoras}
-            onChange={e => setAgendamentoConfig(prev => ({ ...prev, antecedenciaHoras: parseInt(e.target.value) || 0 }))}
-            style={{
-              width: '80px', padding: '10px 12px', border: '1px solid #ddd', borderRadius: '8px',
-              fontSize: '16px', textAlign: 'center', boxSizing: 'border-box'
-            }}
-          />
-          <span style={{ fontSize: '14px', color: '#555' }}>horas antes da aula</span>
-        </div>
-        <p style={{ fontSize: '12px', color: '#888', margin: '6px 0 0' }}>
-          O aluno só pode cancelar se faltar mais que {agendamentoConfig.antecedenciaHoras}h para a aula
-        </p>
-      </div>
-
-      {/* Botão Salvar */}
-      <button
-        onClick={salvarAgendamento}
-        disabled={salvandoAgendamento}
-        style={{
-          padding: '12px 28px',
-          backgroundColor: salvandoAgendamento ? '#ccc' : '#344848',
-          color: 'white', border: 'none', borderRadius: '8px',
-          fontSize: '14px', fontWeight: '600',
-          cursor: salvandoAgendamento ? 'not-allowed' : 'pointer',
-          display: 'flex', alignItems: 'center', gap: '8px',
-          width: isMobile ? '100%' : 'auto', justifyContent: 'center'
-        }}
-      >
-        {salvandoAgendamento ? (
-          <>
-            <Icon icon="eos-icons:loading" width="18" />
-            Salvando...
-          </>
-        ) : (
-          <>
-            <Icon icon="mdi:check" width="18" />
-            Salvar configuração
-          </>
-        )}
-      </button>
-
-      {/* Info box */}
-      <div style={{
-        marginTop: '24px', padding: isMobile ? '12px' : '16px', backgroundColor: '#eef2ff',
-        borderRadius: '10px', border: '1px solid #c7d2fe'
-      }}>
-        <div style={{ display: 'flex', gap: '10px' }}>
-          <Icon icon="mdi:information-outline" width="20" style={{ color: '#4338ca', flexShrink: 0, marginTop: '1px' }} />
-          <div style={{ fontSize: '13px', color: '#4338ca', lineHeight: '1.5' }}>
-            <strong>Como funciona:</strong> Crie as aulas na aba <strong>Horários → Agendamento</strong>,
-            ative aqui e compartilhe o link. Alunos cadastrados se identificam pelo telefone.
-            Novos alunos preenchem nome, telefone e nascimento e entram como aula experimental,
-            na fila <strong>Aguardando aprovação</strong> da tela de Alunos.
+        <div className="bio-barra">
+          {alterado && <span className="bio-barra__aviso">Alterações não salvas</span>}
+          <div className="bio-barra__botoes">
+            <Button variant="primary" onClick={salvarAgendamento} disabled={!!agendamentoSalvo && !alterado} loading={salvandoAgendamento}>
+              Salvar configuração
+            </Button>
           </div>
         </div>
       </div>
-    </div>
     )
   }
 

@@ -213,6 +213,11 @@ body.ds-modal-open {
   .ds-modal-backdrop {
     padding: 0;
     align-items: flex-end;
+    /* A folha nunca passa de 92dvh e rola por dentro (.ds-modal__body), então o
+       fundo não precisa rolar. Com overflow auto, enquanto a folha sobe (animação)
+       ela fica abaixo da tela por um instante, aparece barra de rolagem no fundo
+       e o modal nasce 15px mais estreito e depois "estica". */
+    overflow: hidden;
   }
 
   .ds-modal,

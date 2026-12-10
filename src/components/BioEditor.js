@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Icon } from '@iconify/react'
 import { supabase } from '../supabaseClient'
@@ -11,41 +11,111 @@ import {
   FONTES_BIO, todosOsTemas, resolverBio, carregarFontesBio, youtubeId, tipoDaMidia, bioPublicada, TEMA_PADRAO, FONTE_PADRAO
 } from '../data/bioTemas'
 import { validarSlug, slugificar } from '../utils/slugs'
+import Button from '../design-system/components/Button'
+import Input from '../design-system/components/Input'
+import Textarea from '../design-system/components/Textarea'
+import Switch from '../design-system/components/Switch'
+import Chips from '../design-system/components/Chips'
+import Badge from '../design-system/components/Badge'
+import Alert from '../design-system/components/Alert'
+import Modal from '../design-system/components/Modal'
+import EmptyState from '../design-system/components/EmptyState'
+import './BioEditor.css'
 
-// Editor do link na bio (Marketing › Bio). Salva em usuarios.bio_config (jsonb).
-// O preview ao lado usa o mesmo BioView da página pública: clicou, mudou.
+// Editor do link na bio (Marketing › Link na bio). Salva em usuarios.bio_config (jsonb).
+// Organizado em 4 etapas com checklist (Aparência, Botões, Fotos e vídeos, Publicar):
+// só uma fica aberta por vez e cada uma mostra um resumo quando fechada.
+// A prévia usa o mesmo BioView da página pública: clicou, mudou.
 
 const MAX_MIDIAS = 8
 const MAX_LINKS = 5
 const MAX_FOTO = 3 * 1024 * 1024
 const MAX_VIDEO = 30 * 1024 * 1024
-const VERDE = '#16a34a'
 
-const titulo = { display: 'block', fontSize: '13px', fontWeight: 600, color: '#374151', marginBottom: '8px' }
-const dica = { fontSize: '12px', color: '#6b7280', margin: '0 0 10px' }
-const campo = { width: '100%', boxSizing: 'border-box', padding: '10px 12px', border: '1px solid #d1d5db', borderRadius: '8px', fontSize: '14px', fontFamily: 'inherit', backgroundColor: '#fff' }
+const REDES = [
+  ['instagram', 'mdi:instagram', 'Instagram', 'instagram.com/suaacademia'],
+  ['tiktok', 'ic:baseline-tiktok', 'TikTok', 'tiktok.com/@suaacademia'],
+  ['facebook', 'mdi:facebook', 'Facebook', 'facebook.com/suaacademia'],
+  ['youtube', 'mdi:youtube', 'YouTube', 'youtube.com/@seucanal'],
+  ['site', 'mdi:web', 'Site', 'www.seusite.com.br']
+]
 
-function Bloco({ icone, nome, children }) {
+const linkValido = (l) => (l.titulo || '').trim() && (l.url || '').trim()
+
+// Situação de cada etapa (usada no checklist e para abrir a primeira pendente)
+function estadoDaBio({ empresa, bio, salvo, linha, premium, lojaAtiva }) {
+  const cfg = resolverBio(empresa, bio)
+  const links = Array.isArray(bio.links) ? bio.links : []
+  const botoes = [
+    premium && empresa.agendamento_ativo && empresa.agendamento_slug && cfg.mostrar.agendar,
+    lojaAtiva && cfg.mostrar.loja,
+    empresa.telefone && cfg.mostrar.whatsapp,
+    empresa.endereco_completo && cfg.mostrar.mapa
+  ].filter(Boolean).length
+    + Object.values(cfg.redes).filter(v => (v || '').trim()).length
+    + links.filter(linkValido).length
+  let salvoObj = {}
+  try { salvoObj = JSON.parse(salvo || '{}') } catch { salvoObj = {} }
+  const slugSalvo = linha.landing_slug || ''
+  const prontas = {
+    aparencia: !!cfg.capa && !!cfg.frase.trim(),
+    botoes: botoes > 0,
+    fotos: cfg.midias.length > 0,
+    publicar: !!slugSalvo && bioPublicada(salvoObj, linha.landing_ativo)
+  }
+  const primeiraPendente = ['aparencia', 'botoes', 'fotos', 'publicar'].find(id => !prontas[id]) || null
+  return { cfg, botoes, prontas, primeiraPendente }
+}
+
+function Etapa({ id, numero, titulo, resumo, pronta, aberta, onToggle, opcional, proxima, onContinuar, children }) {
   return (
-    <div style={{ backgroundColor: '#fff', border: '1px solid #e5e7eb', borderRadius: '14px', padding: '18px', marginBottom: '14px' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '14px' }}>
-        <Icon icon={icone} width="20" style={{ color: '#344848' }} />
-        <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 700, color: '#1f2937' }}>{nome}</h3>
-      </div>
-      {children}
+    <section id={`bio-etapa-${id}`} className={`bio-etapa${aberta ? ' bio-etapa--aberta' : ''}`}>
+      <button type="button" className="bio-etapa__topo" onClick={onToggle} aria-expanded={aberta}>
+        <span className={`bio-etapa__num${pronta ? ' bio-etapa__num--ok' : ''}`} aria-hidden="true">
+          {pronta ? <Icon icon="mdi:check" width="18" /> : numero}
+        </span>
+        <span className="bio-etapa__textos">
+          <span className="bio-etapa__titulo">
+            {titulo}
+            {opcional && <span className="bio-etapa__opcional">opcional</span>}
+          </span>
+          {!aberta && <span className="bio-etapa__resumo">{resumo}</span>}
+        </span>
+        <Icon icon="mdi:chevron-down" width="22" className="bio-etapa__seta" />
+      </button>
+      {aberta && (
+        <div className="bio-etapa__corpo">
+          {children}
+          {proxima && (
+            <div className="bio-etapa__continuar">
+              <Button variant="outline" iconRight="mdi:arrow-right" onClick={onContinuar}>Continuar: {proxima}</Button>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  )
+}
+
+function Rotulo({ titulo, dica }) {
+  return (
+    <div className="bio-rotulo">
+      <div className="bio-rotulo__titulo">{titulo}</div>
+      {dica && <div className="bio-rotulo__dica">{dica}</div>}
     </div>
   )
 }
 
-function Chave({ ligado, onChange, children }) {
+// Linha de um botão fixo: nome, explicação curta e a chave (ou o que falta para ligar)
+function LinhaBotao({ nome, dica, children }) {
   return (
-    <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', padding: '8px 0', cursor: 'pointer', fontSize: '14px', color: '#374151' }}>
-      <span>{children}</span>
-      <span onClick={(e) => { e.preventDefault(); onChange(!ligado) }}
-        style={{ width: '40px', height: '22px', borderRadius: '999px', backgroundColor: ligado ? VERDE : '#d1d5db', position: 'relative', flexShrink: 0, transition: 'background 0.15s' }}>
-        <span style={{ position: 'absolute', top: '2px', left: ligado ? '20px' : '2px', width: '18px', height: '18px', borderRadius: '50%', backgroundColor: '#fff', transition: 'left 0.15s', boxShadow: '0 1px 2px rgba(0,0,0,0.3)' }} />
-      </span>
-    </label>
+    <div className="bio-botao">
+      <div className="bio-botao__textos">
+        <div className="bio-botao__nome">{nome}</div>
+        {dica && <div className="bio-botao__dica">{dica}</div>}
+      </div>
+      <div className="bio-botao__controle">{children}</div>
+    </div>
   )
 }
 
@@ -67,6 +137,9 @@ export default function BioEditor({ onIrParaAgendamento }) {
   const [previewAberto, setPreviewAberto] = useState(false)
   const [copiado, setCopiado] = useState(false)
   const [slugCampo, setSlugCampo] = useState('')       // endereço digitado (landing_slug)
+  const [aberta, setAberta] = useState(undefined)      // etapa aberta (undefined = ainda não decidida)
+  const capaRef = useRef(null)
+  const midiaRef = useRef(null)
 
   useEffect(() => { carregarFontesBio(FONTES_BIO.map(f => f.id)) }, [])
 
@@ -117,36 +190,39 @@ export default function BioEditor({ onIrParaAgendamento }) {
     }
   }, [linha, premium, lojaAtiva, agendamentoSlug])
 
+  // Ao abrir a tela, já abre a primeira etapa que falta (uma vez só, para não pular enquanto a pessoa edita)
+  useEffect(() => {
+    if (aberta !== undefined || !empresa || planoCarregando) return
+    setAberta(estadoDaBio({ empresa, bio, salvo, linha, premium, lojaAtiva }).primeiraPendente)
+  }, [aberta, empresa, bio, salvo, linha, premium, lojaAtiva, planoCarregando])
+
   if (planoCarregando) {
-    return <div style={{ padding: '40px', textAlign: 'center', color: '#666' }}>Carregando...</div>
+    return <div className="bio-carregando">Carregando...</div>
   }
 
   // A página pública só abre para Pro e Premium (edge landing-dados): no Starter o link ficaria morto.
   if (isLocked('pro')) {
     return (
-      <div style={{ backgroundColor: 'white', borderRadius: '12px', padding: '60px 40px', textAlign: 'center', border: '1px solid #e5e7eb', maxWidth: '500px', margin: '40px auto' }}>
-        <div style={{ width: '64px', height: '64px', borderRadius: '50%', backgroundColor: '#fff3e0', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 20px auto' }}>
-          <Icon icon="mdi:lock" width="32" style={{ color: '#ff9800' }} />
-        </div>
-        <h2 style={{ margin: '0 0 12px', fontSize: '22px', fontWeight: 600, color: '#1a1a1a' }}>Seu link na bio</h2>
-        <p style={{ margin: '0 0 24px', fontSize: '15px', color: '#666', lineHeight: 1.6 }}>
-          Uma página para a bio do Instagram com botão de agendar, WhatsApp, redes e fotos ou vídeos.
-          Disponível a partir do plano <strong>Pro</strong>.
-        </p>
-        <button onClick={() => navigate('/app/configuracao?aba=assinatura')}
-          style={{ padding: '12px 32px', backgroundColor: '#ff9800', color: 'white', border: 'none', borderRadius: '8px', fontSize: '15px', fontWeight: 600, cursor: 'pointer' }}>
-          Fazer upgrade
-        </button>
+      <div className="bio-bloqueado">
+        <EmptyState
+          variant="forbidden"
+          icon="mdi:lock-outline"
+          title="Seu link na bio"
+          description="Uma página para a bio do Instagram com botão de agendar, WhatsApp, redes e fotos ou vídeos. Disponível a partir do plano Pro."
+          action={<Button variant="primary" onClick={() => navigate('/app/configuracao?aba=assinatura')}>Ver planos</Button>}
+        />
       </div>
     )
   }
 
   if (loading || !empresa) {
-    return <div style={{ padding: '40px', textAlign: 'center', color: '#666' }}>Carregando...</div>
+    return <div className="bio-carregando">Carregando...</div>
   }
 
-  const cfg = resolverBio(empresa, bio)
+  const { cfg, botoes: qtdBotoes, prontas } = estadoDaBio({ empresa, bio, salvo, linha, premium, lojaAtiva })
   const temas = todosOsTemas(empresa.cor_primaria)
+  const temaAtual = temas.find(t => t.id === (bio.tema || TEMA_PADRAO)) || temas[0]
+  const fonteAtual = FONTES_BIO.find(f => f.id === (bio.fonte || FONTE_PADRAO)) || FONTES_BIO[0]
   // Endereço público da academia (usuarios.landing_slug). A bio abre em /<endereço> (e também em /<endereço>/bio).
   const slugSalvo = linha.landing_slug || ''
   const slugLimpo = slugCampo.trim().toLowerCase()
@@ -156,10 +232,17 @@ export default function BioEditor({ onIrParaAgendamento }) {
   const noAr = bioPublicada(bio, linha.landing_ativo)
   const alterado = JSON.stringify(bio) !== salvo || slugMudou
   const linkBio = slugSalvo ? `${window.location.origin}/${slugSalvo}` : ''
+  const totalProntas = Object.values(prontas).filter(Boolean).length
 
   const atualizar = (patch) => setBio(prev => ({ ...prev, ...patch }))
   const setRede = (chave, valor) => setBio(prev => ({ ...prev, redes: { ...(prev.redes || {}), [chave]: valor } }))
   const setMostrar = (chave, valor) => setBio(prev => ({ ...prev, mostrar: { ...(prev.mostrar || {}), [chave]: valor } }))
+  // Abre a etapa e rola até o topo dela (no celular a etapa anterior fecha e a tela "pula")
+  const abrir = (id) => {
+    setAberta(id)
+    setTimeout(() => document.getElementById(`bio-etapa-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
+  }
+  const alternar = (id) => (aberta === id ? setAberta(null) : abrir(id))
 
   // Ao mexer na mídia, "congela" a lista atual (inclui as fotos herdadas do site)
   const midias = cfg.midias.map(m => ({ tipo: m.tipo || tipoDaMidia(m.url), url: m.url }))
@@ -234,19 +317,20 @@ export default function BioEditor({ onIrParaAgendamento }) {
     try {
       const limpo = {
         ...bio,
-        links: links.filter(l => (l.titulo || '').trim() && (l.url || '').trim())
+        links: links.filter(linkValido)
       }
       if (slugMudou && slugLimpo) {
         const v = validarSlug(slugLimpo)
-        if (!v.ok) { showToast(v.erro, 'warning'); return }
+        if (!v.ok) { showToast(v.erro, 'warning'); abrir('publicar'); return }
       }
-      if (noAr && !slugLimpo) { showToast('Defina o endereço antes de colocar a bio no ar', 'warning'); return }
+      if (noAr && !slugLimpo) { showToast('Defina o endereço antes de colocar a bio no ar', 'warning'); abrir('publicar'); return }
       const atualizacao = { bio_config: limpo }
       if (slugMudou) atualizacao.landing_slug = slugLimpo || null
       const { error } = await supabase.from('usuarios').update(atualizacao).eq('id', userId)
       if (error) {
         if (error.code === '23505' || /landing_slug/.test(error.message)) {
           showToast('Esse endereço já está em uso por outra conta. Escolha outro.', 'warning')
+          abrir('publicar')
           return
         }
         if (error.code === '42703' || error.code === 'PGRST204' || /bio_config/.test(error.message)) {
@@ -277,308 +361,306 @@ export default function BioEditor({ onIrParaAgendamento }) {
     }
   }
 
-  const preview = (
-    <div style={{ width: '100%', maxWidth: '340px', margin: '0 auto' }}>
-      <div style={{ borderRadius: '38px', padding: '10px', backgroundColor: '#111827', boxShadow: '0 20px 50px rgba(0,0,0,0.25)' }}>
-        <div style={{ borderRadius: '29px', overflow: 'hidden', height: mobile ? '560px' : 'min(640px, calc(100vh - 150px))', overflowY: 'auto', scrollbarWidth: 'none', backgroundColor: '#000' }}>
-          <BioView empresa={empresa} bio={bio} preview />
-        </div>
+  const acoesLink = (
+    <div className="bio-link__acoes">
+      <Button variant="outline" size="sm" icon={copiado ? 'mdi:check' : 'mdi:content-copy'} onClick={copiarLink}>
+        {copiado ? 'Copiado' : 'Copiar'}
+      </Button>
+      <Button as="a" href={linkBio} target="_blank" rel="noopener noreferrer" variant="outline" size="sm" icon="mdi:open-in-new">
+        Abrir
+      </Button>
+    </div>
+  )
+
+  const telaDoCelular = (altura) => (
+    <div className="bio-celular">
+      <div className="bio-celular__tela" style={{ height: altura }}>
+        <BioView empresa={empresa} bio={bio} preview />
       </div>
     </div>
   )
 
-  const formulario = (
-    <div style={{ flex: 1, minWidth: 0, maxWidth: '640px' }}>
+  // ---------- resumo do topo: no ar ou quanto falta ----------
+  const resumoTopo = prontas.publicar ? (
+    <div className="bio-topo bio-topo--no-ar">
+      <div className="bio-topo__linha">
+        <Badge variant="success" icon="mdi:circle-medium">No ar</Badge>
+        <span className="bio-topo__texto">Cole este link na bio do Instagram</span>
+      </div>
+      <div className="bio-link">
+        <span className="bio-link__url">{linkBio.replace(/^https?:\/\//, '')}</span>
+        {acoesLink}
+      </div>
+    </div>
+  ) : (
+    <div className="bio-topo">
+      <div className="bio-topo__linha">
+        <span className="bio-topo__titulo">Monte sua bio em 4 passos</span>
+        <span className="bio-topo__contagem">{totalProntas} de 4</span>
+      </div>
+      <div className="bio-progresso" aria-hidden="true">
+        <div className="bio-progresso__barra" style={{ width: `${(totalProntas / 4) * 100}%` }} />
+      </div>
+    </div>
+  )
 
-      {/* Endereço e publicação da bio */}
-      <div style={{ backgroundColor: noAr && slugSalvo ? '#f0fdf4' : '#fffbeb', border: `1px solid ${noAr && slugSalvo ? '#bbf7d0' : '#fde68a'}`, borderRadius: '14px', padding: '14px 16px', marginBottom: '14px' }}>
-        <div style={{ fontSize: '12px', fontWeight: 700, color: noAr && slugSalvo ? '#166534' : '#92400e', marginBottom: '8px' }}>Endereço da sua bio</div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-          <span style={{ fontSize: '14px', color: '#475569' }}>{window.location.host}/</span>
-          <input value={slugCampo} maxLength={40} placeholder="nome-da-sua-academia"
-            onChange={(e) => setSlugCampo(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
-            style={{ ...campo, width: 'auto', flex: '1 1 160px', minWidth: '140px', fontWeight: 700, backgroundColor: '#fff' }} />
-          {!slugCampo && !slugSalvo && slugificar(empresa.nome_empresa).length >= 3 && (
-            <button type="button" onClick={() => setSlugCampo(slugificar(empresa.nome_empresa))}
-              style={{ padding: '8px 12px', borderRadius: '8px', border: '1px solid #d1d5db', backgroundColor: '#fff', color: '#374151', fontWeight: 600, fontSize: '13px', cursor: 'pointer' }}>
-              Sugerir
-            </button>
+  // ---------- etapa 1: aparência ----------
+  const etapaAparencia = (
+    <>
+      <Rotulo titulo="Foto de capa" dica="A faixa no topo, atrás do logo. Foto deitada, até 3MB." />
+      <button type="button" className={`bio-capa${cfg.capa ? '' : ' bio-capa--vazia'}`}
+        onClick={() => capaRef.current?.click()} disabled={enviandoCapa}>
+        {cfg.capa
+          ? <img src={cfg.capa} alt="Capa da bio" />
+          : (
+            <span className="bio-capa__vazia">
+              <Icon icon={enviandoCapa ? 'eos-icons:loading' : 'mdi:image-plus-outline'} width="28" />
+              {enviandoCapa ? 'Enviando...' : 'Adicionar foto de capa'}
+            </span>
+          )}
+        {cfg.capa && <span className="bio-capa__trocar">{enviandoCapa ? 'Enviando...' : 'Trocar foto'}</span>}
+      </button>
+      <input ref={capaRef} type="file" accept="image/*" onChange={enviarCapa} disabled={enviandoCapa} hidden />
+      {(cfg.capa || ('capa' in bio && empresa.foto_capa_url && bio.capa !== empresa.foto_capa_url)) && (
+        <div className="bio-capa__acoes">
+          {cfg.capa && <Button variant="ghost" size="sm" onClick={() => atualizar({ capa: '' })}>Remover capa</Button>}
+          {'capa' in bio && empresa.foto_capa_url && bio.capa !== empresa.foto_capa_url && (
+            <Button variant="ghost" size="sm" onClick={() => atualizar({ capa: empresa.foto_capa_url })}>Usar a capa do site</Button>
           )}
         </div>
-        {avisoSlug && !avisoSlug.ok && (
-          <div style={{ marginTop: '6px', fontSize: '12px', color: '#b91c1c' }}>{avisoSlug.erro}</div>
-        )}
-        {slugSalvo && slugMudou && (
-          <div style={{ marginTop: '6px', fontSize: '12px', color: '#92400e', lineHeight: 1.5 }}>
-            Atenção: trocar o endereço faz os links que você já divulgou pararem de funcionar.
-          </div>
-        )}
+      )}
 
-        <div style={{ height: '1px', backgroundColor: 'rgba(0,0,0,0.07)', margin: '12px 0 4px' }} />
-        <Chave ligado={noAr} onChange={(v) => atualizar({ publicada: v })}>
-          <strong>Bio no ar</strong> <span style={{ color: '#6b7280' }}>(qualquer pessoa com o link consegue abrir)</span>
-        </Chave>
-
-        {slugSalvo && noAr && !slugMudou && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', marginTop: '6px' }}>
-            <div style={{ flex: 1, minWidth: 0, fontSize: '13px', color: '#14532d', fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{linkBio}</div>
-            <button type="button" onClick={copiarLink}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 12px', borderRadius: '8px', border: '1px solid #86efac', backgroundColor: '#fff', color: '#166534', fontWeight: 600, fontSize: '13px', cursor: 'pointer' }}>
-              <Icon icon={copiado ? 'mdi:check' : 'mdi:content-copy'} width="16" /> {copiado ? 'Copiado' : 'Copiar'}
+      <Rotulo titulo="Cores" dica="Fundo, botão e texto já combinam entre si." />
+      <div className="bio-temas">
+        {temas.map(t => {
+          const ativo = temaAtual.id === t.id
+          return (
+            <button key={t.id} type="button" onClick={() => atualizar({ tema: t.id })} aria-pressed={ativo}
+              className={`bio-tema${ativo ? ' bio-tema--ativo' : ''}`}>
+              <span className="bio-tema__bola" style={{ background: `linear-gradient(135deg, ${t.fundo[0]} 0%, ${t.fundo[1]} 100%)` }}>
+                <span className="bio-tema__destaque" style={{ backgroundColor: t.destaque }} />
+              </span>
+              <span className="bio-tema__nome">{t.nome}</span>
             </button>
-            <a href={linkBio} target="_blank" rel="noopener noreferrer"
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 12px', borderRadius: '8px', border: '1px solid #86efac', backgroundColor: '#fff', color: '#166534', fontWeight: 600, fontSize: '13px', textDecoration: 'none' }}>
-              <Icon icon="mdi:open-in-new" width="16" /> Abrir
-            </a>
-          </div>
-        )}
-        {slugSalvo && !noAr && (
-          <div style={{ marginTop: '4px', fontSize: '12px', color: '#92400e', lineHeight: 1.5 }}>
-            Fora do ar: o link ainda não abre. Ligue <strong>Bio no ar</strong> e salve.
-          </div>
-        )}
-        {!slugSalvo && (
-          <div style={{ marginTop: '4px', fontSize: '12px', color: '#6b7280', lineHeight: 1.5 }}>
-            Escolha um endereço, ligue <strong>Bio no ar</strong> e clique em <strong>Salvar bio</strong>.
-          </div>
-        )}
+          )
+        })}
       </div>
 
-      {/* Visual */}
-      <Bloco icone="mdi:palette-outline" nome="Visual">
-        <span style={titulo}>Foto de capa</span>
-        <p style={dica}>A faixa no topo da página, atrás do logo. Foto horizontal, até 3MB.</p>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', marginBottom: '22px' }}>
-          <label style={{
-            width: '168px', height: '70px', borderRadius: '10px', overflow: 'hidden', flexShrink: 0, cursor: enviandoCapa ? 'wait' : 'pointer',
-            border: cfg.capa ? '1px solid #e5e7eb' : '2px dashed #cbd5e1', backgroundColor: '#f9fafb',
-            display: 'flex', alignItems: 'center', justifyContent: 'center', opacity: enviandoCapa ? 0.6 : 1
-          }}>
-            {cfg.capa
-              ? <img src={cfg.capa} alt="Capa" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-              : <Icon icon={enviandoCapa ? 'eos-icons:loading' : 'mdi:image-plus-outline'} width="26" style={{ color: '#9ca3af' }} />}
-            <input type="file" accept="image/*" onChange={enviarCapa} disabled={enviandoCapa} style={{ display: 'none' }} />
-          </label>
-          <div style={{ fontSize: '12px', color: '#6b7280', lineHeight: 1.6 }}>
-            {cfg.capa ? 'Clique na imagem para trocar' : 'Clique para adicionar a capa'}
-            {cfg.capa && (
-              <div>
-                <button type="button" onClick={() => atualizar({ capa: '' })}
-                  style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', padding: 0, fontSize: '12px', textDecoration: 'underline' }}>remover capa</button>
-              </div>
-            )}
-            {'capa' in bio && empresa.foto_capa_url && bio.capa !== empresa.foto_capa_url && (
-              <div>
-                <button type="button" onClick={() => atualizar({ capa: empresa.foto_capa_url })}
-                  style={{ background: 'none', border: 'none', color: '#2563eb', cursor: 'pointer', padding: 0, fontSize: '12px', textDecoration: 'underline' }}>usar a capa do site</button>
-              </div>
-            )}
-          </div>
-        </div>
+      <Rotulo titulo="Letra" dica="Vale para a página toda: nome, frase e botões." />
+      <Chips aria-label="Letra" className="bio-fontes" value={fonteAtual.id} onChange={(v) => atualizar({ fonte: v })}
+        items={FONTES_BIO.map(f => ({ value: f.id, label: <span style={{ fontFamily: f.stack, fontSize: '16px' }}>{f.label}</span> }))} />
 
-        <span style={titulo}>Cores</span>
-        <p style={dica}>Escolha uma combinação. O fundo, o botão e o texto já combinam entre si.</p>
-        <div style={{ display: 'flex', gap: '14px', flexWrap: 'wrap', marginBottom: '22px' }}>
-          {temas.map(t => {
-            const ativo = (bio.tema || TEMA_PADRAO) === t.id
-            return (
-              <button key={t.id} type="button" onClick={() => atualizar({ tema: t.id })} title={t.nome} aria-label={t.nome}
-                style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', textAlign: 'center' }}>
-                <span style={{
-                  display: 'block', width: '46px', height: '46px', borderRadius: '50%', position: 'relative',
-                  background: `linear-gradient(135deg, ${t.fundo[0]} 0%, ${t.fundo[1]} 100%)`,
-                  boxShadow: ativo ? `0 0 0 3px #fff, 0 0 0 5px #111827` : '0 1px 4px rgba(0,0,0,0.25)',
-                  transition: 'box-shadow 0.15s'
-                }}>
-                  <span style={{ position: 'absolute', right: '-2px', bottom: '-2px', width: '18px', height: '18px', borderRadius: '50%', backgroundColor: t.destaque, border: '2px solid #fff' }} />
-                </span>
-                <span style={{ display: 'block', marginTop: '8px', fontSize: '11px', fontWeight: ativo ? 700 : 500, color: ativo ? '#111827' : '#6b7280' }}>{t.nome}</span>
-              </button>
-            )
-          })}
-        </div>
+      <Textarea label="Frase da bio" value={cfg.frase} maxLength={140} rows={3} showCounter
+        onChange={(e) => atualizar({ frase: e.target.value })}
+        placeholder="Ex.: Aulas de muay thai para todos os níveis" />
+    </>
+  )
 
-        <span style={titulo}>Fonte</span>
-        <p style={dica}>Vale para a página toda: nome, frase e botões.</p>
-        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '22px' }}>
-          {FONTES_BIO.map(f => {
-            const ativo = (bio.fonte || FONTE_PADRAO) === f.id
-            return (
-              <button key={f.id} type="button" onClick={() => atualizar({ fonte: f.id })}
-                style={{
-                  padding: '9px 14px', borderRadius: '10px', cursor: 'pointer', fontFamily: f.stack, fontSize: '16px',
-                  border: ativo ? '2px solid #111827' : '1px solid #d1d5db', backgroundColor: ativo ? '#111827' : '#fff', color: ativo ? '#fff' : '#374151'
-                }}>
-                {f.label}
-              </button>
-            )
-          })}
-        </div>
-
-        <span style={titulo}>Frase da bio</span>
-        <textarea value={cfg.frase} maxLength={140} rows={2} onChange={(e) => atualizar({ frase: e.target.value })}
-          placeholder="Ex.: Aulas de muay thai para todos os níveis"
-          style={{ ...campo, resize: 'vertical' }} />
-        <div style={{ textAlign: 'right', fontSize: '11px', color: '#9ca3af', marginTop: '4px' }}>{cfg.frase.length}/140</div>
-      </Bloco>
-
-      {/* Botões */}
-      <Bloco icone="mdi:gesture-tap-button" nome="Botões">
+  // ---------- etapa 2: botões ----------
+  const etapaBotoes = (
+    <>
+      <Rotulo titulo="Botões principais" dica="Ligue os que devem aparecer na sua bio." />
+      <div className="bio-botoes">
         {!premium ? (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', padding: '12px 14px', margin: '2px 0 8px', borderRadius: '12px', backgroundColor: '#fff7ed', border: '1px solid #fed7aa' }}>
-            <Icon icon="mdi:lock" width="20" style={{ color: '#ea580c', flexShrink: 0 }} />
-            <div style={{ flex: 1, minWidth: '190px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '14px', fontWeight: 600, color: '#7c2d12' }}>
-                Agendar aula
-                <span style={{ fontSize: '10px', fontWeight: 800, letterSpacing: '0.04em', color: '#fff', backgroundColor: '#ea580c', borderRadius: '5px', padding: '2px 6px' }}>PREMIUM</span>
-              </div>
-              <div style={{ fontSize: '12px', color: '#9a3412', lineHeight: 1.45, marginTop: '2px' }}>
-                O aluno marca a aula experimental direto da sua bio e já cai na sua agenda. Exclusivo do plano Premium.
-              </div>
-            </div>
-            <button type="button" onClick={() => navigate('/app/configuracao?aba=assinatura')}
-              style={{ padding: '8px 14px', borderRadius: '8px', border: 'none', backgroundColor: '#ea580c', color: '#fff', fontWeight: 700, fontSize: '13px', cursor: 'pointer' }}>
-              Fazer upgrade do plano
-            </button>
-          </div>
+          <LinhaBotao
+            nome={<>Agendar aula <Badge variant="warning" size="sm">Premium</Badge></>}
+            dica="O aluno marca a aula experimental direto da bio e já cai na sua agenda.">
+            <Button variant="outline" size="sm" onClick={() => navigate('/app/configuracao?aba=assinatura')}>Ver planos</Button>
+          </LinhaBotao>
         ) : empresa.agendamento_ativo && empresa.agendamento_slug ? (
-          <Chave ligado={cfg.mostrar.agendar} onChange={(v) => setMostrar('agendar', v)}>Agendar aula</Chave>
+          <LinhaBotao nome="Agendar aula" dica="Abre o seu agendamento online.">
+            <Switch checked={cfg.mostrar.agendar} onChange={(e) => setMostrar('agendar', e.target.checked)} aria-label="Mostrar Agendar aula" />
+          </LinhaBotao>
         ) : (
-          <div style={{ padding: '10px 12px', margin: '2px 0 8px', borderRadius: '10px', backgroundColor: '#f8fafc', border: '1px dashed #cbd5e1', fontSize: '12.5px', color: '#475569', lineHeight: 1.5 }}>
-            Para mostrar o botão <strong>Agendar aula</strong> na bio, ative o <strong>Agendamento online</strong>.
-            {onIrParaAgendamento && <> <button type="button" onClick={onIrParaAgendamento} style={{ background: 'none', border: 'none', color: '#2563eb', textDecoration: 'underline', cursor: 'pointer', padding: 0, fontWeight: 700 }}>Ativar agora</button></>}
-          </div>
+          <LinhaBotao nome="Agendar aula" dica="Ative o agendamento online para mostrar este botão.">
+            {onIrParaAgendamento && <Button variant="outline" size="sm" onClick={onIrParaAgendamento}>Ativar</Button>}
+          </LinhaBotao>
         )}
         {lojaAtiva ? (
-          <Chave ligado={cfg.mostrar.loja} onChange={(v) => setMostrar('loja', v)}>Loja e matrícula</Chave>
+          <LinhaBotao nome="Loja e matrícula" dica="Abre a sua loja para o aluno se matricular.">
+            <Switch checked={cfg.mostrar.loja} onChange={(e) => setMostrar('loja', e.target.checked)} aria-label="Mostrar Loja e matrícula" />
+          </LinhaBotao>
         ) : (
-          <div style={{ padding: '10px 12px', margin: '2px 0 8px', borderRadius: '10px', backgroundColor: '#f8fafc', border: '1px dashed #cbd5e1', fontSize: '12.5px', color: '#475569', lineHeight: 1.5 }}>
-            Para mostrar o botão <strong>Loja e matrícula</strong>, coloque sua loja no ar em <strong>Marketing › Loja</strong>.
-            {' '}<button type="button" onClick={() => navigate('/app/marketing?aba=loja')} style={{ background: 'none', border: 'none', color: '#2563eb', textDecoration: 'underline', cursor: 'pointer', padding: 0, fontWeight: 700 }}>Abrir Loja</button>
-          </div>
+          <LinhaBotao nome="Loja e matrícula" dica="Coloque sua loja no ar para mostrar este botão.">
+            <Button variant="outline" size="sm" onClick={() => navigate('/app/marketing?aba=loja')}>Abrir Loja</Button>
+          </LinhaBotao>
         )}
-        <Chave ligado={cfg.mostrar.whatsapp} onChange={(v) => setMostrar('whatsapp', v)}>
-          WhatsApp {empresa.telefone ? '' : <em style={{ color: '#9ca3af' }}>(cadastre o telefone em Dados da Empresa)</em>}
-        </Chave>
-        <Chave ligado={cfg.mostrar.mapa} onChange={(v) => setMostrar('mapa', v)}>
-          Como chegar {empresa.endereco_completo ? '' : <em style={{ color: '#9ca3af' }}>(cadastre o endereço em Dados da Empresa)</em>}
-        </Chave>
+        <LinhaBotao nome="WhatsApp" dica={empresa.telefone ? 'Abre uma conversa com você.' : 'Cadastre o telefone em Dados da Empresa.'}>
+          <Switch checked={cfg.mostrar.whatsapp} onChange={(e) => setMostrar('whatsapp', e.target.checked)} aria-label="Mostrar WhatsApp" />
+        </LinhaBotao>
+        <LinhaBotao nome="Como chegar" dica={empresa.endereco_completo ? 'Abre o seu endereço no mapa.' : 'Cadastre o endereço em Dados da Empresa.'}>
+          <Switch checked={cfg.mostrar.mapa} onChange={(e) => setMostrar('mapa', e.target.checked)} aria-label="Mostrar Como chegar" />
+        </LinhaBotao>
+      </div>
 
-        <div style={{ height: '1px', backgroundColor: '#f1f5f9', margin: '12px 0 16px' }} />
-        <span style={titulo}>Redes e links</span>
-        <p style={dica}>Deixe em branco para esconder o botão.</p>
-        <div style={{ display: 'grid', gap: '10px' }}>
-          {[
-            ['instagram', 'mdi:instagram', 'Instagram', 'instagram.com/suaacademia'],
-            ['tiktok', 'ic:baseline-tiktok', 'TikTok', 'tiktok.com/@suaacademia'],
-            ['facebook', 'mdi:facebook', 'Facebook', 'facebook.com/suaacademia'],
-            ['youtube', 'mdi:youtube', 'YouTube', 'youtube.com/@seucanal'],
-            ['site', 'mdi:web', 'Site', 'www.seusite.com.br']
-          ].map(([chave, icone, nome, ph]) => (
-            <div key={chave} style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <Icon icon={icone} width="22" style={{ color: '#374151', flexShrink: 0 }} />
-              <input value={cfg.redes[chave]} onChange={(e) => setRede(chave, e.target.value)} placeholder={`${nome}: ${ph}`} style={campo} />
-            </div>
-          ))}
-        </div>
-
-      </Bloco>
-
-      {/* Botões personalizados: título + link, viram botões na página */}
-      <Bloco icone="mdi:plus-box-multiple-outline" nome="Seus botões">
-        <p style={dica}>Crie botões com o título e o link que quiser. Ex.: "Grupo do WhatsApp", "Tabela de preços", "Nosso cardápio". Até {MAX_LINKS}; aparecem abaixo dos botões fixos.</p>
-        {links.map((l, i) => (
-          <div key={i} style={{ display: 'flex', gap: '8px', marginBottom: '8px', alignItems: 'center' }}>
-            <input value={l.titulo || ''} onChange={(e) => setLink(i, { titulo: e.target.value })} placeholder="Texto do botão" maxLength={30} style={{ ...campo, flex: '0 0 36%' }} />
-            <input value={l.url || ''} onChange={(e) => setLink(i, { url: e.target.value })} placeholder="https://..." style={campo} />
-            <button type="button" onClick={() => atualizar({ links: links.filter((_, k) => k !== i) })} aria-label="Remover botão"
-              style={{ border: 'none', background: 'none', cursor: 'pointer', color: '#ef4444', padding: '4px' }}>
-              <Icon icon="mdi:close" width="20" />
-            </button>
-          </div>
+      <Rotulo titulo="Redes sociais" dica="Deixe em branco para esconder." />
+      <div className="bio-redes">
+        {REDES.map(([chave, icone, nome, ph]) => (
+          <Input key={chave} icon={icone} value={cfg.redes[chave]} onChange={(e) => setRede(chave, e.target.value)}
+            placeholder={ph} aria-label={nome} />
         ))}
-        {links.length < MAX_LINKS && (
-          <button type="button" onClick={() => atualizar({ links: [...links, { titulo: '', url: '' }] })}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 12px', borderRadius: '8px', border: '1px dashed #9ca3af', backgroundColor: '#fff', color: '#374151', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}>
-            <Icon icon="mdi:plus" width="16" /> Adicionar botão
+      </div>
+
+      <Rotulo titulo="Seus botões" dica={`Ex.: "Grupo do WhatsApp", "Tabela de preços". Até ${MAX_LINKS}, aparecem depois dos principais.`} />
+      {links.map((l, i) => (
+        <div key={i} className="bio-meu-botao">
+          <Input value={l.titulo || ''} onChange={(e) => setLink(i, { titulo: e.target.value })} placeholder="Texto do botão" maxLength={30} aria-label="Texto do botão" />
+          <Input value={l.url || ''} onChange={(e) => setLink(i, { url: e.target.value })} placeholder="https://..." aria-label="Link do botão" />
+          <Button variant="ghost" icon="mdi:close" iconOnly aria-label="Remover botão"
+            onClick={() => atualizar({ links: links.filter((_, k) => k !== i) })} />
+        </div>
+      ))}
+      {links.length < MAX_LINKS && (
+        <Button variant="outline" size="sm" icon="mdi:plus" onClick={() => atualizar({ links: [...links, { titulo: '', url: '' }] })}>
+          Adicionar botão
+        </Button>
+      )}
+    </>
+  )
+
+  // ---------- etapa 3: fotos e vídeos ----------
+  const etapaFotos = (
+    <>
+      <p className="bio-texto">Aparecem num carrossel no fim da página, nesta ordem. Até {MAX_MIDIAS}. Foto até 3MB, vídeo até 30MB.</p>
+      <div className="bio-midias">
+        {midias.map((m, i) => {
+          const yt = m.tipo === 'youtube' ? youtubeId(m.url) : null
+          return (
+            <div key={m.url + i} className="bio-midia">
+              {m.tipo === 'foto' && <img src={m.url} alt="" />}
+              {m.tipo === 'video' && <video src={m.url} preload="metadata" muted />}
+              {yt && <img src={`https://img.youtube.com/vi/${yt}/hqdefault.jpg`} alt="" />}
+              {m.tipo !== 'foto' && (
+                <span className="bio-midia__tipo">
+                  <Icon icon={m.tipo === 'youtube' ? 'mdi:youtube' : 'mdi:play'} width="12" /> {m.tipo === 'youtube' ? 'YouTube' : 'Vídeo'}
+                </span>
+              )}
+              <button type="button" className="bio-midia__remover" onClick={() => setMidias(midias.filter((_, k) => k !== i))} aria-label="Remover">
+                <Icon icon="mdi:close" width="14" />
+              </button>
+              <div className="bio-midia__mover">
+                <button type="button" disabled={i === 0} onClick={() => mover(i, -1)} aria-label="Mover para trás"><Icon icon="mdi:chevron-left" width="22" /></button>
+                <button type="button" disabled={i === midias.length - 1} onClick={() => mover(i, 1)} aria-label="Mover para frente"><Icon icon="mdi:chevron-right" width="22" /></button>
+              </div>
+            </div>
+          )
+        })}
+        {midias.length < MAX_MIDIAS && (
+          <button type="button" className="bio-midia bio-midia--nova" onClick={() => midiaRef.current?.click()} disabled={enviando}>
+            <Icon icon={enviando ? 'eos-icons:loading' : 'mdi:plus'} width="26" />
+            <span>{enviando ? 'Enviando...' : 'Foto ou vídeo'}</span>
           </button>
         )}
-      </Bloco>
+      </div>
+      <input ref={midiaRef} type="file" accept="image/*,video/mp4,video/webm,video/quicktime" onChange={enviarArquivo} disabled={enviando} hidden />
+      <div className="bio-youtube">
+        <Input icon="mdi:youtube" value={youtubeCampo} onChange={(e) => setYoutubeCampo(e.target.value)}
+          placeholder="Link do YouTube" aria-label="Link do YouTube"
+          onKeyDown={(e) => { if (e.key === 'Enter') adicionarYoutube() }} />
+        <Button variant="outline" onClick={adicionarYoutube} disabled={!youtubeCampo.trim()}>Adicionar</Button>
+      </div>
+    </>
+  )
 
-      {/* Fotos e vídeos */}
-      <Bloco icone="mdi:image-multiple-outline" nome="Fotos e vídeos">
-        <p style={dica}>Aparecem num carrossel no fim da página, na ordem abaixo. Até {MAX_MIDIAS} itens. Foto até 3MB, vídeo até 30MB.</p>
-        {midias.length > 0 && (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(104px, 1fr))', gap: '10px', marginBottom: '14px' }}>
-            {midias.map((m, i) => {
-              const yt = m.tipo === 'youtube' ? youtubeId(m.url) : null
-              return (
-                <div key={m.url + i} style={{ position: 'relative', aspectRatio: '4 / 5', borderRadius: '10px', overflow: 'hidden', backgroundColor: '#111827', border: '1px solid #e5e7eb' }}>
-                  {m.tipo === 'foto' && <img src={m.url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
-                  {m.tipo === 'video' && <video src={m.url} preload="metadata" muted style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
-                  {yt && <img src={`https://img.youtube.com/vi/${yt}/hqdefault.jpg`} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
-                  {m.tipo !== 'foto' && (
-                    <span style={{ position: 'absolute', left: '6px', top: '6px', backgroundColor: 'rgba(0,0,0,0.65)', color: '#fff', borderRadius: '6px', padding: '2px 6px', fontSize: '10px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
-                      <Icon icon={m.tipo === 'youtube' ? 'mdi:youtube' : 'mdi:play'} width="12" /> {m.tipo === 'youtube' ? 'YouTube' : 'Vídeo'}
-                    </span>
-                  )}
-                  <button type="button" onClick={() => setMidias(midias.filter((_, k) => k !== i))} aria-label="Remover"
-                    style={{ position: 'absolute', right: '4px', top: '4px', width: '24px', height: '24px', borderRadius: '50%', border: 'none', backgroundColor: 'rgba(0,0,0,0.65)', color: '#fff', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <Icon icon="mdi:close" width="14" />
-                  </button>
-                  <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, display: 'flex', justifyContent: 'space-between', padding: '4px', background: 'linear-gradient(transparent, rgba(0,0,0,0.6))' }}>
-                    <button type="button" disabled={i === 0} onClick={() => mover(i, -1)} aria-label="Mover para trás"
-                      style={{ border: 'none', background: 'none', color: '#fff', cursor: 'pointer', opacity: i === 0 ? 0.3 : 1, padding: 0 }}><Icon icon="mdi:chevron-left" width="22" /></button>
-                    <button type="button" disabled={i === midias.length - 1} onClick={() => mover(i, 1)} aria-label="Mover para frente"
-                      style={{ border: 'none', background: 'none', color: '#fff', cursor: 'pointer', opacity: i === midias.length - 1 ? 0.3 : 1, padding: 0 }}><Icon icon="mdi:chevron-right" width="22" /></button>
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        )}
-        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
-          <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '9px 14px', borderRadius: '8px', backgroundColor: '#111827', color: '#fff', fontSize: '13px', fontWeight: 600, cursor: enviando ? 'wait' : 'pointer', opacity: enviando ? 0.6 : 1 }}>
-            <Icon icon={enviando ? 'eos-icons:loading' : 'mdi:upload'} width="16" /> {enviando ? 'Enviando...' : 'Foto ou vídeo'}
-            <input type="file" accept="image/*,video/mp4,video/webm,video/quicktime" onChange={enviarArquivo} disabled={enviando} style={{ display: 'none' }} />
-          </label>
-          <div style={{ display: 'flex', gap: '6px', flex: 1, minWidth: '220px' }}>
-            <input value={youtubeCampo} onChange={(e) => setYoutubeCampo(e.target.value)} placeholder="Ou cole um link do YouTube" style={campo}
-              onKeyDown={(e) => { if (e.key === 'Enter') adicionarYoutube() }} />
-            <button type="button" onClick={adicionarYoutube}
-              style={{ padding: '0 14px', borderRadius: '8px', border: '1px solid #d1d5db', backgroundColor: '#fff', color: '#374151', fontWeight: 600, fontSize: '13px', cursor: 'pointer' }}>Adicionar</button>
-          </div>
+  // ---------- etapa 4: publicar ----------
+  const sugestao = !slugCampo && !slugSalvo && slugificar(empresa.nome_empresa).length >= 3
+  const etapaPublicar = (
+    <>
+      <Input label="Endereço da sua bio" prefix={`${window.location.host}/`} value={slugCampo} maxLength={40}
+        placeholder="nome-da-sua-academia"
+        onChange={(e) => setSlugCampo(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
+        error={avisoSlug && !avisoSlug.ok ? avisoSlug.erro : undefined} />
+      {sugestao && (
+        <Button variant="ghost" size="sm" className="bio-sugerir" onClick={() => setSlugCampo(slugificar(empresa.nome_empresa))}>
+          Usar "{slugificar(empresa.nome_empresa)}"
+        </Button>
+      )}
+      {slugSalvo && slugMudou && (
+        <Alert variant="warning">Trocar o endereço faz os links que você já divulgou pararem de funcionar.</Alert>
+      )}
+
+      <div className="bio-no-ar">
+        <Switch checked={noAr} onChange={(e) => atualizar({ publicada: e.target.checked })} labelPosition="left"
+          label="Bio no ar" description="Qualquer pessoa com o link consegue abrir." />
+      </div>
+
+      {slugSalvo && noAr && !slugMudou && !alterado && (
+        <div className="bio-link bio-link--caixa">
+          <span className="bio-link__url">{linkBio.replace(/^https?:\/\//, '')}</span>
+          {acoesLink}
         </div>
-      </Bloco>
+      )}
+      {alterado && (
+        <Alert variant="info">Clique em <strong>Salvar bio</strong> para valer.</Alert>
+      )}
+      {!alterado && slugSalvo && !noAr && (
+        <Alert variant="neutral">Fora do ar: o link ainda não abre. Ligue <strong>Bio no ar</strong> e salve.</Alert>
+      )}
+    </>
+  )
 
-      {/* Salvar */}
-      <div style={{ position: 'sticky', bottom: 0, padding: '12px 0', background: 'linear-gradient(transparent, #f9fafb 30%)', display: 'flex', alignItems: 'center', gap: '12px' }}>
-        <button type="button" onClick={salvar} disabled={salvando || !alterado}
-          style={{ padding: '12px 28px', borderRadius: '10px', border: 'none', backgroundColor: alterado ? VERDE : '#d1d5db', color: '#fff', fontWeight: 700, fontSize: '15px', cursor: alterado && !salvando ? 'pointer' : 'default' }}>
-          {salvando ? 'Salvando...' : 'Salvar bio'}
-        </button>
-        {alterado && <span style={{ fontSize: '12px', color: '#b45309' }}>Alterações não salvas</span>}
+  const nomeEtapas = [
+    {
+      id: 'aparencia', titulo: 'Aparência', etapa: etapaAparencia,
+      resumo: `${temaAtual.nome} · ${fonteAtual.label}${cfg.capa ? '' : ' · sem capa'}${cfg.frase.trim() ? '' : ' · sem frase'}`
+    },
+    {
+      id: 'botoes', titulo: 'Botões', etapa: etapaBotoes,
+      resumo: qtdBotoes ? `${qtdBotoes} ${qtdBotoes === 1 ? 'botão' : 'botões'} na bio` : 'Nenhum botão ligado'
+    },
+    {
+      id: 'fotos', titulo: 'Fotos e vídeos', etapa: etapaFotos, opcional: true,
+      resumo: midias.length ? `${midias.length} de ${MAX_MIDIAS}` : 'Nenhuma ainda'
+    },
+    {
+      id: 'publicar', titulo: 'Publicar', etapa: etapaPublicar,
+      resumo: prontas.publicar ? `No ar em ${window.location.host}/${slugSalvo}` : (slugSalvo ? 'Fora do ar' : 'Escolha o endereço e coloque no ar')
+    }
+  ]
+
+  const formulario = (
+    <div className="bio-form">
+      {resumoTopo}
+      {nomeEtapas.map((e, i) => (
+        <Etapa key={e.id} id={e.id} numero={i + 1} titulo={e.titulo} resumo={e.resumo} opcional={e.opcional}
+          pronta={prontas[e.id]} aberta={aberta === e.id} onToggle={() => alternar(e.id)}
+          proxima={nomeEtapas[i + 1]?.titulo} onContinuar={() => abrir(nomeEtapas[i + 1].id)}>
+          {e.etapa}
+        </Etapa>
+      ))}
+
+      <div className="bio-barra">
+        {alterado && <span className="bio-barra__aviso">Alterações não salvas</span>}
+        <div className="bio-barra__botoes">
+          {mobile && (
+            <Button variant="outline" icon="mdi:cellphone" onClick={() => setPreviewAberto(true)}>Ver prévia</Button>
+          )}
+          <Button variant="primary" onClick={salvar} disabled={!alterado} loading={salvando}>Salvar bio</Button>
+        </div>
       </div>
     </div>
   )
 
   if (mobile) {
     return (
-      <div>
+      <div className="bio-ed">
         {formulario}
-        <button type="button" onClick={() => setPreviewAberto(v => !v)}
-          style={{ width: '100%', margin: '4px 0 14px', padding: '12px', borderRadius: '10px', border: '1px solid #d1d5db', backgroundColor: '#fff', color: '#374151', fontWeight: 600, fontSize: '14px', cursor: 'pointer' }}>
-          {previewAberto ? 'Esconder prévia' : 'Ver como fica'}
-        </button>
-        {previewAberto && preview}
+        <Modal isOpen={previewAberto} onClose={() => setPreviewAberto(false)} title="Prévia da bio" size="fullscreen">
+          <Modal.Body padding="tight">
+            {telaDoCelular('calc(92dvh - 120px)')}
+          </Modal.Body>
+        </Modal>
       </div>
     )
   }
 
   return (
-    <div style={{ display: 'flex', gap: '32px', alignItems: 'flex-start' }}>
+    <div className="bio-ed bio-ed--lado">
       {formulario}
-      <div style={{ position: 'sticky', top: '16px', flexShrink: 0, width: '340px' }}>{preview}</div>
+      <aside className="bio-previa">
+        <div className="bio-previa__titulo">Prévia</div>
+        {telaDoCelular('min(640px, calc(100vh - 190px))')}
+      </aside>
     </div>
   )
 }
