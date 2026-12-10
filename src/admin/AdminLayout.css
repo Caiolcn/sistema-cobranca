@@ -188,6 +188,58 @@
   color: var(--mensalli-dark-300);
 }
 
+/* ---------- Menu recolhido (só ícones, no computador) ---------- */
+
+.adm-sidebar {
+  transition: width 180ms ease-out;
+}
+
+.adm-usuario-texto {
+  flex: 1;
+  min-width: 0;
+}
+
+.adm-sidebar.recolhido {
+  width: 72px;
+}
+
+.adm-sidebar.recolhido .adm-sidebar-topo {
+  justify-content: center;
+  padding-right: 0;
+}
+
+.adm-sidebar.recolhido .adm-nav {
+  padding: 16px 12px;
+  overflow-x: hidden;
+}
+
+/* Sem os títulos dos grupos, uma linha fina separa um grupo do outro. */
+.adm-sidebar.recolhido .adm-nav-titulo {
+  display: none;
+}
+
+.adm-sidebar.recolhido .adm-nav-grupo + .adm-nav-grupo {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.adm-sidebar.recolhido .adm-nav-item {
+  justify-content: center;
+  padding: 10px 0;
+}
+
+.adm-sidebar.recolhido .adm-nav-texto,
+.adm-sidebar.recolhido .adm-usuario-texto {
+  display: none;
+}
+
+.adm-sidebar.recolhido .adm-usuario {
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 0 2px;
+}
+
 /* ---------- Topbar ---------- */
 
 .adm-topbar {
