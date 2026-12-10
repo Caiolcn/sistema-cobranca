@@ -204,9 +204,9 @@ export default function FrequenciaAlunos({ userId, inicio, fim }) {
       <div className="section-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
         <h2 style={{ margin: 0 }}>Frequência dos Alunos</h2>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+        <div className="freq-controles" style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
           {modOptions.length > 1 && (
-            <div style={{ minWidth: '210px' }}>
+            <div className="freq-modalidade" style={{ minWidth: '210px' }}>
               <Select
                 portal
                 options={modOptions}
@@ -217,7 +217,7 @@ export default function FrequenciaAlunos({ userId, inicio, fim }) {
               />
             </div>
           )}
-          <div style={{ minWidth: '200px' }}>
+          <div className="freq-busca" style={{ minWidth: '200px' }}>
             <SearchInput
               value={busca}
               onChange={(e) => setBusca(e.target.value)}

@@ -6,16 +6,18 @@ import { formatarBRL } from '../../planosMensalli'
 import Button from '../../design-system/components/Button'
 import Badge from '../../design-system/components/Badge'
 import EmptyState from '../../design-system/components/EmptyState'
+import Chips from '../../design-system/components/Chips'
+import Dropdown from '../../design-system/components/Dropdown'
 import { ConfirmDialog } from '../../design-system/components/Modal'
 import LojaProdutoModal from './LojaProdutoModal'
 import { TIPOS_ITEM, Chave, formatarDataHora, erroDeSchema, MSG_SQL } from './lojaUtil'
 
-// Sub-aba Produtos: lista ordenada por `ordem`, com ativar/desativar,
-// reordenar, editar e excluir. Tudo salva na hora (não passa pela barra Salvar).
+// Sub-aba Produtos: Chips por tipo (Todos · Planos · Pacotes...) e a lista já
+// aberta, agrupada por tipo e na ordem de `ordem`. Cada item mostra só a chave
+// de visível e um menu ⋯ (Editar, Destaque, Subir, Descer, Excluir); tocar no
+// item abre a edição. Tudo salva na hora (não passa pela barra Salvar).
 
 const ORDEM_GRUPOS = ['plano', 'pacote', 'evento', 'produto']
-
-const botaoIcone = (disabled) => ({ width: '30px', height: '30px', borderRadius: '8px', border: '1px solid #e5e7eb', backgroundColor: '#fff', color: disabled ? '#d1d5db' : '#374151', cursor: disabled ? 'default' : 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: 0 })
 
 function resumoEstoque(p) {
   if (p.tipo === 'produto') {
@@ -52,7 +54,7 @@ export default function LojaProdutos({ produtos, setProdutos, planos, modalidade
   const [modal, setModal] = useState({ aberto: false, produto: null })
   const [excluindo, setExcluindo] = useState(null)      // produto em confirmação
   const [ocupado, setOcupado] = useState(false)
-  const [gruposAbertos, setGruposAbertos] = useState({})   // tipo -> aberto; fechados por padrão
+  const [filtro, setFiltro] = useState('todos')          // 'todos' ou um tipo
 
   const atualizarLocal = (row) => setProdutos(prev => {
     const existe = prev.some(p => p.id === row.id)
@@ -126,97 +128,96 @@ export default function LojaProdutos({ produtos, setProdutos, planos, modalidade
 
   const proximaOrdem = produtos.reduce((m, p) => Math.max(m, p.ordem ?? 0), -1) + 1
 
+  const tiposComItens = ORDEM_GRUPOS.filter(tipo => produtos.some(p => p.tipo === tipo))
+  // Se o tipo escolhido ficou sem itens (excluiu o último), volta para Todos
+  const filtroAtual = filtro === 'todos' || tiposComItens.includes(filtro) ? filtro : 'todos'
+  const gruposVisiveis = filtroAtual === 'todos' ? tiposComItens : [filtroAtual]
+
+  const linhaItem = ({ p, i }, k, total, t) => {
+    const extra = resumoEstoque(p)
+    const precoPlano = p.planos && p.planos.valor != null ? Number(p.planos.valor) : null
+    const precoDesatualizado = precoPlano != null && Math.abs(precoPlano - Number(p.valor)) >= 0.01
+    const primeiro = k === 0
+    const ultimo = k === total - 1
+    const editar = () => setModal({ aberto: true, produto: p })
+    return (
+      <div key={p.id} className={`loja-item${p.ativo ? '' : ' loja-item--oculto'}`}>
+        <button type="button" className="loja-item__abrir" onClick={editar} aria-label={`Editar ${p.nome}`}>
+          <span className="loja-item__foto" style={{ backgroundColor: t.fundo, color: t.cor }}>
+            {p.imagem_url ? <img src={p.imagem_url} alt="" /> : <Icon icon={t.icon} width="22" />}
+          </span>
+          <span className="loja-item__textos">
+            <span className="loja-item__nome">
+              <span className="loja-item__nome-texto">{p.nome}</span>
+              {p.destaque && <Icon icon="mdi:star" width="16" className="loja-item__estrela" aria-label="Em destaque" />}
+              {!p.ativo && <Badge variant="default" size="xs">Oculto</Badge>}
+            </span>
+            <span className="loja-item__linha" style={{ display: 'block' }}>
+              <span className="loja-item__preco">{formatarBRL(p.valor)}</span>
+              {extra && <> · {extra}</>}
+            </span>
+            {precoDesatualizado && (
+              <span className="loja-item__alerta" style={{ display: 'block' }}>O plano agora custa {formatarBRL(precoPlano)}. Abra e salve para atualizar.</span>
+            )}
+          </span>
+        </button>
+        <div className="loja-item__controles">
+          <Chave ligado={!!p.ativo} onChange={(v) => alternarAtivo(p, v)} rotulo={`Mostrar ${p.nome} na loja`} />
+          <Dropdown align="end" trigger={<Button variant="ghost" size="sm" icon="mdi:dots-vertical" iconOnly aria-label={`Mais ações de ${p.nome}`} />}>
+            <Dropdown.Item onClick={editar}>Editar</Dropdown.Item>
+            <Dropdown.Item onClick={() => alternarDestaque(p)} disabled={ocupado}>
+              {p.destaque ? 'Tirar dos destaques' : 'Marcar como destaque'}
+            </Dropdown.Item>
+            <Dropdown.Item onClick={() => mover(i, -1)} disabled={primeiro || ocupado}>Subir</Dropdown.Item>
+            <Dropdown.Item onClick={() => mover(i, 1)} disabled={ultimo || ocupado}>Descer</Dropdown.Item>
+            <Dropdown.Divider />
+            <Dropdown.Item danger onClick={() => setExcluindo(p)}>Excluir</Dropdown.Item>
+          </Dropdown>
+        </div>
+      </div>
+    )
+  }
+
   return (
-    <div>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap', marginBottom: '14px' }}>
-        <div style={{ fontSize: '13px', color: '#6b7280' }}>
+    <div className="bio-form" style={{ maxWidth: 'none' }}>
+      <div className="loja-produtos__topo">
+        <div className="loja-produtos__contagem">
           {produtos.length === 0 ? 'Nenhum item ainda.' : `${produtos.filter(p => p.ativo).length} de ${produtos.length} ${produtos.length === 1 ? 'item visível' : 'itens visíveis'} na loja`}
         </div>
         <Button variant="primary" icon="mdi:plus" onClick={() => setModal({ aberto: true, produto: null })}>Novo item</Button>
       </div>
 
       {produtos.length === 0 ? (
-        <div style={{ backgroundColor: '#fff', border: '1px solid #e5e7eb', borderRadius: '14px' }}>
+        <div className="loja-itens">
           <EmptyState variant="first-use" icon="mdi:storefront-outline" title="Sua loja está vazia"
             description="Adicione um plano, pacote, produto ou evento. Você também pode importar seus planos de uma vez."
             action={<Button variant="primary" icon="mdi:plus" onClick={() => setModal({ aberto: true, produto: null })}>Novo item</Button>}
             secondary={onImportarPlanos && <Button variant="ghost" icon="mdi:import" onClick={onImportarPlanos}>Importar planos</Button>} />
         </div>
       ) : (
-        <div style={{ display: 'grid', gap: '10px' }}>
-          {ORDEM_GRUPOS.map((tipo) => {
+        <>
+          {tiposComItens.length > 1 && (
+            <Chips aria-label="Tipo de item" className="loja-produtos__chips" value={filtroAtual} onChange={setFiltro}
+              items={[
+                { value: 'todos', label: 'Todos', count: produtos.length },
+                ...tiposComItens.map(tipo => ({ value: tipo, label: TIPOS_ITEM[tipo].plural, count: produtos.filter(p => p.tipo === tipo).length }))
+              ]} />
+          )}
+          {gruposVisiveis.map(tipo => {
             const t = TIPOS_ITEM[tipo]
             const itens = produtos.map((p, i) => ({ p, i })).filter(({ p }) => p.tipo === tipo)
-            if (!itens.length) return null
-            const aberto = !!gruposAbertos[tipo]
-            const ativos = itens.filter(({ p }) => p.ativo).length
-            const destaques = itens.filter(({ p }) => p.destaque).length
             return (
-              <div key={tipo} style={{ backgroundColor: '#fff', border: '1px solid #e5e7eb', borderRadius: '14px', overflow: 'hidden' }}>
-                {/* Cabeçalho do grupo (colapsável) */}
-                <button type="button" onClick={() => setGruposAbertos(prev => ({ ...prev, [tipo]: !aberto }))} aria-expanded={aberto}
-                  style={{ width: '100%', display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 14px', border: 'none', background: '#fff', cursor: 'pointer', textAlign: 'left', fontFamily: 'inherit' }}>
-                  <div style={{ width: '36px', height: '36px', borderRadius: '10px', backgroundColor: t.fundo, color: t.cor, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                    <Icon icon={t.icon} width="20" />
-                  </div>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontWeight: 700, fontSize: '14px', color: '#111827' }}>{t.plural} <span style={{ color: '#6b7280', fontWeight: 600 }}>· {itens.length}</span></div>
-                    <div style={{ fontSize: '12px', color: '#6b7280', marginTop: '1px' }}>
-                      {ativos === itens.length ? 'todos visíveis' : `${ativos} de ${itens.length} visíveis`}
-                      {destaques ? ` · ${destaques} em destaque` : ''}
-                    </div>
-                  </div>
-                  <Icon icon="mdi:chevron-down" width="20" style={{ color: '#6b7280', transform: aberto ? 'rotate(180deg)' : 'none', transition: 'transform .2s', flexShrink: 0 }} />
-                </button>
-
-                {aberto && (
-                  <div style={{ display: 'grid', gap: '6px', padding: '0 10px 10px' }}>
-                    {itens.map(({ p, i }, k) => {
-                      const extra = resumoEstoque(p)
-                      const precoPlano = p.planos && p.planos.valor != null ? Number(p.planos.valor) : null
-                      const precoDesatualizado = precoPlano != null && Math.abs(precoPlano - Number(p.valor)) >= 0.01
-                      const primeiro = k === 0
-                      const ultimo = k === itens.length - 1
-                      return (
-                        <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '10px 12px', backgroundColor: '#f9fafb', border: '1px solid #eef0f3', borderRadius: '12px', opacity: p.ativo ? 1 : 0.6 }}>
-                          <div style={{ width: '44px', height: '44px', borderRadius: '10px', overflow: 'hidden', flexShrink: 0, backgroundColor: t.fundo, color: t.cor, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                            {p.imagem_url ? <img src={p.imagem_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <Icon icon={t.icon} width="22" />}
-                          </div>
-                          <div style={{ flex: 1, minWidth: 0 }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                              <span style={{ fontWeight: 700, fontSize: '14px', color: '#111827', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.nome}</span>
-                              {!p.ativo && <Badge variant="default" size="xs">Oculto</Badge>}
-                              {p.destaque && <Badge customColor="#fffbeb" customTextColor="#b45309" size="xs">Destaque</Badge>}
-                            </div>
-                            <div style={{ fontSize: '12.5px', color: '#6b7280', marginTop: '2px', display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                              <span style={{ fontWeight: 600, color: '#374151' }}>{formatarBRL(p.valor)}</span>
-                              {extra && <span>· {extra}</span>}
-                              {precoDesatualizado && (
-                                <span style={{ color: '#b45309' }} title="O preço do plano mudou. Abra o item e salve para atualizar.">· plano agora custa {formatarBRL(precoPlano)}</span>
-                              )}
-                            </div>
-                          </div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
-                            <button type="button" onClick={() => alternarDestaque(p)} disabled={ocupado}
-                              aria-label={p.destaque ? 'Tirar dos destaques' : 'Marcar como destaque'} title={p.destaque ? 'Em destaque na loja' : 'Marcar como destaque'}
-                              style={{ ...botaoIcone(false), color: p.destaque ? '#f59e0b' : '#9ca3af', ...(p.destaque ? { borderColor: '#fde68a', backgroundColor: '#fffbeb' } : {}) }}>
-                              <Icon icon={p.destaque ? 'mdi:star' : 'mdi:star-outline'} width="17" />
-                            </button>
-                            <Chave ligado={!!p.ativo} onChange={(v) => alternarAtivo(p, v)} />
-                            <button type="button" onClick={() => mover(i, -1)} disabled={primeiro || ocupado} aria-label="Subir" style={botaoIcone(primeiro)}><Icon icon="mdi:arrow-up" width="16" /></button>
-                            <button type="button" onClick={() => mover(i, 1)} disabled={ultimo || ocupado} aria-label="Descer" style={botaoIcone(ultimo)}><Icon icon="mdi:arrow-down" width="16" /></button>
-                            <button type="button" onClick={() => setModal({ aberto: true, produto: p })} aria-label="Editar" style={botaoIcone(false)}><Icon icon="mdi:pencil-outline" width="16" /></button>
-                            <button type="button" onClick={() => setExcluindo(p)} aria-label="Excluir" style={{ ...botaoIcone(false), color: '#ef4444', borderColor: '#fecaca' }}><Icon icon="mdi:trash-can-outline" width="16" /></button>
-                          </div>
-                        </div>
-                      )
-                    })}
-                  </div>
+              <section key={tipo} className="loja-grupo">
+                {gruposVisiveis.length > 1 && (
+                  <div className="bio-rotulo"><div className="bio-rotulo__titulo">{t.plural} · {itens.length}</div></div>
                 )}
-              </div>
+                <div className="loja-itens" style={{ marginTop: gruposVisiveis.length > 1 ? '8px' : 0 }}>
+                  {itens.map((it, k) => linhaItem(it, k, itens.length, t))}
+                </div>
+              </section>
             )
           })}
-        </div>
+        </>
       )}
 
       <LojaProdutoModal

@@ -6,12 +6,13 @@ import { formatarBRL } from '../../planosMensalli'
 import Button from '../../design-system/components/Button'
 import Badge from '../../design-system/components/Badge'
 import Input from '../../design-system/components/Input'
-import Select from '../../design-system/components/Select'
-import Table from '../../design-system/components/Table'
+import StatCard from '../../design-system/components/StatCard'
+import Chips from '../../design-system/components/Chips'
+import EmptyState from '../../design-system/components/EmptyState'
 import Modal, { ConfirmDialog } from '../../design-system/components/Modal'
 import { STATUS_PEDIDO, STATUS_VENDIDO, METODO_LABEL, TIPOS_ITEM, formatarDataHora, formatarData, linkPedido, copiar, erroDeSchema, MSG_SQL } from './lojaUtil'
 
-// Sub-aba Pedidos: resumo do mês, tabela com filtro/busca/paginação e um
+// Sub-aba Pedidos: resumo do mês, lista com filtro/busca/paginação e um
 // painel lateral com os detalhes e as ações operacionais do gestor
 // (marcar retirado, cancelar, reprocessar). Criação de pedido é da edge.
 
@@ -24,24 +25,17 @@ export function BadgeStatus({ status }) {
   return <Badge variant={s.variant}>{s.label}</Badge>
 }
 
-function CardNumero({ rotulo, valor, cor }) {
+function Linha({ rotulo, children }) {
+  if (children == null || children === '') return null
   return (
-    <div style={{ flex: '1 1 140px', backgroundColor: '#fff', border: '1px solid #e5e7eb', borderRadius: '12px', padding: '12px 14px' }}>
-      <div style={{ fontSize: '11px', fontWeight: 600, color: '#6b7280', textTransform: 'uppercase', letterSpacing: '0.04em' }}>{rotulo}</div>
-      <div style={{ fontSize: '20px', fontWeight: 800, color: cor || '#111827', marginTop: '4px' }}>{valor}</div>
+    <div className="loja-ped__linha">
+      <span className="loja-ped__rotulo">{rotulo}</span>
+      <span className="loja-ped__valor">{children}</span>
     </div>
   )
 }
 
-function Linha({ rotulo, children }) {
-  if (children == null || children === '') return null
-  return (
-    <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px', padding: '7px 0', borderBottom: '1px solid #f1f5f9', fontSize: '13px' }}>
-      <span style={{ color: '#6b7280', flexShrink: 0 }}>{rotulo}</span>
-      <span style={{ color: '#111827', fontWeight: 500, textAlign: 'right', wordBreak: 'break-word' }}>{children}</span>
-    </div>
-  )
-}
+const Secao = ({ children }) => <div className="loja-ped__secao">{children}</div>
 
 function csvEscape(v) {
   const s = v == null ? '' : String(v)
@@ -103,6 +97,18 @@ export default function LojaPedidos({ userId, slug, produtos }) {
     }
     return { vendido, aguardandoPag, aguardandoRet, turmaPend }
   }, [pedidos])
+
+  // Chips de status: "Todos" + só os status que têm pedido (e o escolhido, mesmo zerado)
+  const chipsStatus = useMemo(() => {
+    const cont = {}
+    for (const p of pedidos) cont[p.status] = (cont[p.status] || 0) + 1
+    return [
+      { value: 'todos', label: 'Todos', count: pedidos.length },
+      ...Object.entries(STATUS_PEDIDO)
+        .filter(([v]) => cont[v] || v === filtro)
+        .map(([v, st]) => ({ value: v, label: st.label, count: cont[v] || 0 }))
+    ]
+  }, [pedidos, filtro])
 
   const filtrados = useMemo(() => {
     const q = busca.trim().toLowerCase()
@@ -199,64 +205,58 @@ export default function LojaPedidos({ userId, slug, produtos }) {
     URL.revokeObjectURL(a.href)
   }
 
-  const colunas = [
-    { key: 'created_at', label: 'Data', width: 130, render: r => <span style={{ whiteSpace: 'nowrap', fontSize: '13px' }}>{formatarDataHora(r.created_at)}</span> },
-    { key: 'nome', label: 'Comprador', render: r => (
-      <div>
-        <div style={{ fontWeight: 600, fontSize: '13.5px' }}>{r.nome}</div>
-        <div style={{ fontSize: '12px', color: '#6b7280' }}>{r.telefone}</div>
-      </div>
-    ) },
-    { key: 'item_nome', label: 'Item', render: r => (
-      <div>
-        <div style={{ fontSize: '13.5px' }}>{r.item_nome}</div>
-        <div style={{ fontSize: '12px', color: '#6b7280' }}>{[TIPOS_ITEM[r.tipo]?.label, r.variacao].filter(Boolean).join(' · ')}</div>
-      </div>
-    ) },
-    { key: 'valor', label: 'Valor', align: 'right', render: r => <strong>{formatarBRL(r.valor)}</strong> },
-    { key: 'metodo', label: 'Método', render: r => METODO_LABEL[r.metodo] || r.metodo || '—' },
-    { key: 'status', label: 'Status', render: r => <BadgeStatus status={r.status} /> }
-  ]
-
-  const opcoesStatus = [{ value: 'todos', label: 'Todos os status' }, ...Object.entries(STATUS_PEDIDO).map(([v, s]) => ({ value: v, label: s.label }))]
   const respostas = sel && sel.respostas && typeof sel.respostas === 'object' ? Object.entries(sel.respostas) : []
   const rotulos = sel ? (rotulosExtras[sel.produto_id] || {}) : {}
 
   return (
-    <div>
-      <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', marginBottom: '14px' }}>
-        <CardNumero rotulo="Vendido no mês" valor={formatarBRL(resumo.vendido)} cor="#15803d" />
-        <CardNumero rotulo="Aguardando pagamento" valor={resumo.aguardandoPag} cor="#b45309" />
-        <CardNumero rotulo="Aguardando retirada" valor={resumo.aguardandoRet} cor="#6d28d9" />
-        <CardNumero rotulo="Turma pendente" valor={resumo.turmaPend} cor="#1d4ed8" />
+    <div className="loja-ped">
+      <div className="loja-ped__resumo">
+        <StatCard size="sm" label="Vendido no mês" value={formatarBRL(resumo.vendido)} accent="success" loading={loading} />
+        <StatCard size="sm" label="Aguardando pagamento" value={resumo.aguardandoPag} accent="warning" loading={loading} />
+        <StatCard size="sm" label="Aguardando retirada" value={resumo.aguardandoRet} accent="primary" loading={loading} />
+        <StatCard size="sm" label="Turma pendente" value={resumo.turmaPend} accent="info" loading={loading} />
       </div>
 
-      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: '12px' }}>
-        <div style={{ flex: '1 1 200px' }}>
-          <Input placeholder="Buscar por nome, telefone ou item" icon="mdi:magnify" value={busca} onChange={(e) => setBusca(e.target.value)} clearable onClear={() => setBusca('')} />
-        </div>
-        <div style={{ flex: '0 1 220px' }}>
-          <Select options={opcoesStatus} value={filtro} onChange={(v) => setFiltro(v || 'todos')} />
-        </div>
+      <div className="loja-ped__ferramentas">
+        <Input placeholder="Buscar por nome, telefone ou item" icon="mdi:magnify" value={busca} onChange={(e) => setBusca(e.target.value)} clearable onClear={() => setBusca('')} aria-label="Buscar pedidos" />
         <Button variant="outline" icon="mdi:download" onClick={exportarCsv} disabled={!filtrados.length}>CSV</Button>
-        <Button variant="ghost" icon="mdi:refresh" iconOnly aria-label="Recarregar" onClick={carregar} />
+        <Button variant="outline" icon="mdi:refresh" iconOnly aria-label="Recarregar" onClick={carregar} />
       </div>
 
-      <div style={{ backgroundColor: '#fff', border: '1px solid #e5e7eb', borderRadius: '14px', overflow: 'hidden' }}>
-        <Table
-          columns={colunas}
-          data={visiveis}
-          rowKey="id"
-          loading={loading}
-          onRowClick={(r) => setSel(r)}
-          emptyIcon="mdi:cart-outline"
-          emptyTitle={pedidos.length ? 'Nenhum pedido com esse filtro' : 'Nenhum pedido ainda'}
-          emptyMessage={pedidos.length ? 'Tente outro status ou limpe a busca.' : 'Quando alguém comprar na sua loja, o pedido aparece aqui.'}
-        />
-      </div>
+      {pedidos.length > 0 && (
+        <Chips className="loja-ped__chips" aria-label="Status do pedido" items={chipsStatus} value={filtro} onChange={setFiltro} />
+      )}
+
+      {loading ? (
+        <div className="loja-itens loja-ped__carregando">Carregando pedidos...</div>
+      ) : !visiveis.length ? (
+        <div className="loja-itens">
+          <EmptyState
+            icon="mdi:cart-outline"
+            title={pedidos.length ? 'Nenhum pedido com esse filtro' : 'Nenhum pedido ainda'}
+            description={pedidos.length ? 'Tente outro status ou limpe a busca.' : 'Quando alguém comprar na sua loja, o pedido aparece aqui.'}
+          />
+        </div>
+      ) : (
+        <div className="loja-itens">
+          {visiveis.map(p => (
+            <button key={p.id} type="button" className="loja-item loja-ped__item" onClick={() => setSel(p)}>
+              <span className="loja-item__textos">
+                <span className="loja-item__nome"><span className="loja-item__nome-texto">{p.nome}</span></span>
+                <span className="loja-item__linha">{[p.item_nome, p.variacao].filter(Boolean).join(' · ')}</span>
+                <span className="loja-item__linha">{[formatarDataHora(p.created_at), METODO_LABEL[p.metodo] || p.metodo].filter(Boolean).join(' · ')}</span>
+              </span>
+              <span className="loja-ped__direita">
+                <span className="loja-ped__preco">{formatarBRL(p.valor)}</span>
+                <BadgeStatus status={p.status} />
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
 
       {totalPaginas > 1 && (
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '12px', marginTop: '12px', fontSize: '13px', color: '#6b7280' }}>
+        <div className="loja-ped__paginas">
           <Button variant="outline" size="sm" icon="mdi:chevron-left" iconOnly aria-label="Página anterior" disabled={paginaAtual <= 1} onClick={() => setPagina(p => p - 1)} />
           <span>Página {paginaAtual} de {totalPaginas} · {filtrados.length} pedidos</span>
           <Button variant="outline" size="sm" icon="mdi:chevron-right" iconOnly aria-label="Próxima página" disabled={paginaAtual >= totalPaginas} onClick={() => setPagina(p => p + 1)} />
@@ -268,12 +268,12 @@ export default function LojaPedidos({ userId, slug, produtos }) {
         {sel && (
           <>
             <Modal.Body>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', marginBottom: '12px' }}>
+              <div className="loja-ped__cabeca">
                 <BadgeStatus status={sel.status} />
-                <span style={{ fontSize: '20px', fontWeight: 800, color: '#111827' }}>{formatarBRL(sel.valor)}</span>
+                <span className="loja-ped__total">{formatarBRL(sel.valor)}</span>
               </div>
 
-              <div style={{ fontSize: '12px', fontWeight: 700, color: '#6b7280', textTransform: 'uppercase', letterSpacing: '0.04em', margin: '10px 0 4px' }}>Comprador</div>
+              <Secao>Comprador</Secao>
               <Linha rotulo="Nome">{sel.nome}</Linha>
               <Linha rotulo="Telefone">{sel.telefone}</Linha>
               <Linha rotulo="CPF">{sel.cpf}</Linha>
@@ -287,7 +287,7 @@ export default function LojaPedidos({ userId, slug, produtos }) {
                 </>
               )}
 
-              <div style={{ fontSize: '12px', fontWeight: 700, color: '#6b7280', textTransform: 'uppercase', letterSpacing: '0.04em', margin: '14px 0 4px' }}>Pedido</div>
+              <Secao>Pedido</Secao>
               <Linha rotulo="Variação">{sel.variacao}</Linha>
               <Linha rotulo="Método">{METODO_LABEL[sel.metodo] || sel.metodo}</Linha>
               <Linha rotulo="Pago em">{formatarDataHora(sel.pago_em)}</Linha>
@@ -297,28 +297,32 @@ export default function LojaPedidos({ userId, slug, produtos }) {
               <Linha rotulo="Turmas escolhidas">{Array.isArray(sel.aula_ids) && sel.aula_ids.length ? `${sel.aula_ids.length}` : null}</Linha>
               <Linha rotulo="Reservou estoque">{sel.reservou_estoque ? 'Sim' : null}</Linha>
               <Linha rotulo="Asaas">{sel.asaas_payment_id}</Linha>
-              {sel.invoice_url && <Linha rotulo="Fatura"><a href={sel.invoice_url} target="_blank" rel="noopener noreferrer" style={{ color: '#2563eb' }}>abrir</a></Linha>}
+              {sel.invoice_url && (
+                <Linha rotulo="Fatura">
+                  <Button as="a" href={sel.invoice_url} target="_blank" rel="noopener noreferrer" variant="ghost" size="sm" iconRight="mdi:open-in-new">Abrir fatura</Button>
+                </Linha>
+              )}
 
               {respostas.length > 0 && (
                 <>
-                  <div style={{ fontSize: '12px', fontWeight: 700, color: '#6b7280', textTransform: 'uppercase', letterSpacing: '0.04em', margin: '14px 0 4px' }}>Respostas do cadastro</div>
+                  <Secao>Respostas do cadastro</Secao>
                   {respostas.map(([chave, valor]) => (
                     <Linha key={chave} rotulo={rotulos[chave] || chave}>{Array.isArray(valor) ? valor.join(', ') : String(valor ?? '')}</Linha>
                   ))}
                 </>
               )}
 
-              <div style={{ fontSize: '12px', fontWeight: 700, color: '#6b7280', textTransform: 'uppercase', letterSpacing: '0.04em', margin: '14px 0 6px' }}>Link do pedido</div>
-              <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-                <div style={{ flex: 1, minWidth: 0, fontSize: '12px', color: '#475569', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', padding: '8px 10px', borderRadius: '8px', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0' }}>
-                  {linkPedido(slug, sel.token)}
+              <Secao>Link do pedido</Secao>
+              <div className="bio-link bio-link--caixa loja-ped__link">
+                <span className="bio-link__url">{linkPedido(slug, sel.token).replace(/^https?:\/\//, '')}</span>
+                <div className="bio-link__acoes">
+                  <Button variant="outline" size="sm" icon="mdi:content-copy" onClick={async () => { await copiar(linkPedido(slug, sel.token)); showToast('Link copiado', 'success') }}>Copiar</Button>
+                  <Button as="a" href={linkPedido(slug, sel.token)} target="_blank" rel="noopener noreferrer" variant="outline" size="sm" icon="mdi:open-in-new">Abrir</Button>
                 </div>
-                <Button variant="outline" size="sm" icon="mdi:content-copy" iconOnly aria-label="Copiar link" onClick={async () => { await copiar(linkPedido(slug, sel.token)); showToast('Link copiado', 'success') }} />
-                <Button as="a" href={linkPedido(slug, sel.token)} target="_blank" rel="noopener noreferrer" variant="outline" size="sm" icon="mdi:open-in-new" iconOnly aria-label="Abrir" />
               </div>
 
               {sel.devedor_id && (
-                <div style={{ marginTop: '14px' }}>
+                <div className="loja-ped__ficha">
                   <Button variant="secondary" icon="mdi:account-outline" fullWidth
                     onClick={() => navigate(`/app/clientes?cliente=${sel.devedor_id}&busca=${encodeURIComponent(sel.nome || '')}`)}>
                     Abrir ficha do aluno
@@ -327,7 +331,7 @@ export default function LojaPedidos({ userId, slug, produtos }) {
               )}
             </Modal.Body>
             <Modal.Footer align="between">
-              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              <div className="loja-ped__acoes">
                 {sel.status === 'aguardando_retirada' && (
                   <Button variant="primary" icon="mdi:package-variant-closed-check" loading={acao === 'retirado'} disabled={!!acao} onClick={marcarRetirado}>Marcar retirado</Button>
                 )}

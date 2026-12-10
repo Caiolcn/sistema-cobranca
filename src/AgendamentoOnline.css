@@ -1,0 +1,25 @@
+/* ============================================================
+   Marketing › Agendamento Online — repaginada de dezembro/2026.
+   Usa o visual do link na bio (classes bio-* de BioEditor.css):
+   topo com status e link, cartões e barra fixa de salvar.
+   Aqui fica só o que é próprio desta tela.
+   ============================================================ */
+
+/* Cartões sempre abertos: o título não é botão */
+.ag .ag-cartao__topo { cursor: default; }
+
+/* Números (dias e horas): campo curto, texto de ajuda na largura toda */
+.ag .ag-numero .ds-input-row { max-width: 240px; }
+
+.ag .ds-alert { margin: 0; }
+
+@media (max-width: 640px) {
+  .ag .ag-numero .ds-input-row { max-width: none; }
+  .ag .bio-barra__botoes,
+  .ag .bio-barra__botoes .ds-btn { width: 100%; }
+  .ag .bio-barra { flex-direction: column; align-items: stretch; gap: 6px; }
+  .ag .bio-barra__aviso { text-align: center; }
+}
+
+/* Topo igual ao da Loja: cartão branco, selo e texto lado a lado à esquerda */
+.ag .ag-topo .bio-topo__linha { justify-content: flex-start; }

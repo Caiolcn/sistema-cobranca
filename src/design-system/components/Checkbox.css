@@ -5,6 +5,10 @@
    ============================================================ */
 
 .ds-checkbox {
+  /* Prende o input escondido (absolute) ao próprio controle. Sem isso, dentro
+     de um Modal ele escapava da rolagem do corpo e esticava o fundo, e a folha
+     subia para fora da tela no celular. */
+  position: relative;
   display: inline-flex;
   align-items: flex-start;
   gap: 10px;

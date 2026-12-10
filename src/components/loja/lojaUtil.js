@@ -1,56 +1,66 @@
 import { useState } from 'react'
 import { Icon } from '@iconify/react'
 import { supabase } from '../../supabaseClient'
+import Switch from '../../design-system/components/Switch'
 
 // Helpers e constantes compartilhados pelo lado do gestor da Loja (Mensalli
 // Vendas): LojaEditor e seus pedaços em components/loja/*.
 // O formato "público" de produto/empresa é o mesmo das edges loja-dados e
 // _shared/loja.ts — se mudar lá, mude produtoParaPublico() aqui.
 
-export const VERDE = '#16a34a'
+// Verde de ação do design system (#2E7D32). String de token: funciona em
+// style inline (color, backgroundColor) igual a um hex.
+export const VERDE = 'var(--color-brand-fill)'
 export const PRECO_ADDON = 'R$ 69,90/mês'
 
-// Mesmos estilos do BioEditor (copiados de propósito: o editor da loja é o
-// "irmão" do editor da bio e precisa parecer igual)
-export const titulo = { display: 'block', fontSize: '13px', fontWeight: 600, color: '#374151', marginBottom: '8px' }
-export const dica = { fontSize: '12px', color: '#6b7280', margin: '0 0 10px' }
-export const campo = { width: '100%', boxSizing: 'border-box', padding: '10px 12px', border: '1px solid #d1d5db', borderRadius: '8px', fontSize: '14px', fontFamily: 'inherit', backgroundColor: '#fff' }
+// Estilos soltos ainda usados pelo assistente (LojaWizard) e pelo modal do
+// produto. Só tokens do design system.
+export const titulo = { display: 'block', fontSize: '13px', fontWeight: 600, color: 'var(--color-text-primary)', marginBottom: '8px' }
+export const dica = { fontSize: '12px', color: 'var(--color-text-muted)', margin: '0 0 10px' }
+export const campo = { width: '100%', boxSizing: 'border-box', padding: '10px 12px', border: '1px solid var(--color-border-default)', borderRadius: 'var(--radius-lg)', fontSize: '14px', fontFamily: 'inherit', backgroundColor: 'var(--color-bg-surface)', color: 'var(--color-text-primary)' }
 
 // Cartão de seção do editor. Com `colapsavel`, o cabeçalho vira botão e o conteúdo
 // abre/fecha (fechado por padrão, a não ser que `abertoInicial`). `resumo` é um texto
-// curto que aparece ao lado do título quando fechado (ex.: "no ar", "3 de 7 ligadas").
-export function Bloco({ icone, nome, acao, children, colapsavel = false, abertoInicial = false, resumo }) {
+// curto que aparece embaixo do título quando fechado (ex.: "no ar", "3 de 7 ligadas").
+// Mesmo visual das etapas do link na bio (classes bio-etapa, em BioEditor.css).
+export function Bloco({ nome, acao, children, colapsavel = false, abertoInicial = false, resumo }) {
   const [aberto, setAberto] = useState(abertoInicial)
   const mostrar = !colapsavel || aberto
+  const cabecalho = (
+    <>
+      <span className="bio-etapa__textos">
+        <span className="bio-etapa__titulo">{nome}</span>
+        {colapsavel && !aberto && resumo && <span className="bio-etapa__resumo">{resumo}</span>}
+      </span>
+      {acao && <span onClick={(e) => e.stopPropagation()}>{acao}</span>}
+      {colapsavel && <Icon icon="mdi:chevron-down" width="22" className="bio-etapa__seta" />}
+    </>
+  )
   return (
-    <div style={{ backgroundColor: '#fff', border: '1px solid #e5e7eb', borderRadius: '14px', padding: mostrar ? '18px' : '0', marginBottom: '14px', overflow: 'hidden' }}>
-      <div
-        role={colapsavel ? 'button' : undefined} tabIndex={colapsavel ? 0 : undefined} aria-expanded={colapsavel ? aberto : undefined}
-        onClick={colapsavel ? () => setAberto(v => !v) : undefined}
-        onKeyDown={colapsavel ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setAberto(v => !v) } } : undefined}
-        style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: mostrar ? '14px' : 0, padding: mostrar ? 0 : '14px 18px', cursor: colapsavel ? 'pointer' : 'default', userSelect: colapsavel ? 'none' : 'auto' }}>
-        <Icon icon={icone} width="20" style={{ color: '#344848' }} />
-        <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 700, color: '#1f2937', flex: 1, display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
-          {nome}
-          {colapsavel && !aberto && resumo && <span style={{ fontSize: '12px', fontWeight: 600, color: '#6b7280', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>· {resumo}</span>}
-        </h3>
-        {acao && <span onClick={(e) => e.stopPropagation()}>{acao}</span>}
-        {colapsavel && <Icon icon="mdi:chevron-down" width="20" style={{ color: '#6b7280', transform: aberto ? 'rotate(180deg)' : 'none', transition: 'transform .2s', flexShrink: 0 }} />}
-      </div>
-      {mostrar && children}
-    </div>
+    <section className={`bio-etapa${mostrar ? ' bio-etapa--aberta' : ''}`}>
+      {colapsavel
+        ? <button type="button" className="bio-etapa__topo" onClick={() => setAberto(v => !v)} aria-expanded={aberto}>{cabecalho}</button>
+        : <div className="bio-etapa__topo" style={{ cursor: 'default' }}>{cabecalho}</div>}
+      {mostrar && <div className="bio-etapa__corpo">{children}</div>}
+    </section>
   )
 }
 
-export function Chave({ ligado, onChange, disabled, children }) {
+// Interruptor do design system. Com texto: o texto à esquerda e a chave à
+// direita (linha inteira clicável). Sem texto: só a chave, com `rotulo` para
+// o leitor de tela.
+export function Chave({ ligado, onChange, disabled, children, descricao, rotulo }) {
   return (
-    <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', padding: '8px 0', cursor: disabled ? 'not-allowed' : 'pointer', fontSize: '14px', color: disabled ? '#9ca3af' : '#374151' }}>
-      <span>{children}</span>
-      <span onClick={(e) => { e.preventDefault(); if (!disabled) onChange(!ligado) }}
-        style={{ width: '40px', height: '22px', borderRadius: '999px', backgroundColor: ligado ? VERDE : '#d1d5db', opacity: disabled ? 0.5 : 1, position: 'relative', flexShrink: 0, transition: 'background 0.15s' }}>
-        <span style={{ position: 'absolute', top: '2px', left: ligado ? '20px' : '2px', width: '18px', height: '18px', borderRadius: '50%', backgroundColor: '#fff', transition: 'left 0.15s', boxShadow: '0 1px 2px rgba(0,0,0,0.3)' }} />
-      </span>
-    </label>
+    <Switch
+      checked={!!ligado}
+      disabled={disabled}
+      onChange={(e) => onChange(e.target.checked)}
+      label={children}
+      description={descricao}
+      labelPosition={children ? 'left' : 'right'}
+      aria-label={children ? undefined : rotulo}
+      className={children ? 'loja-chave' : undefined}
+    />
   )
 }
 
@@ -66,10 +76,10 @@ export const CATEGORIAS_PADRAO = [
 ]
 
 export const TIPOS_ITEM = {
-  plano: { label: 'Plano', plural: 'Planos', icon: 'mdi:calendar-sync-outline', cor: '#2563eb', fundo: '#dbeafe', descricao: 'Mensalidade recorrente. O aluno vira cliente ativo e já escolhe a turma.' },
-  pacote: { label: 'Pacote', plural: 'Pacotes', icon: 'mdi:ticket-confirmation-outline', cor: '#7c3aed', fundo: '#ede9fe', descricao: 'Pacote de aulas avulsas com número fechado de aulas.' },
-  produto: { label: 'Produto', plural: 'Produtos', icon: 'mdi:tshirt-crew-outline', cor: '#ea580c', fundo: '#ffedd5', descricao: 'Uniforme, suplemento, material. Com variações e estoque.' },
-  evento: { label: 'Evento', plural: 'Eventos', icon: 'mdi:calendar-star', cor: '#16a34a', fundo: '#dcfce7', descricao: 'Campeonato, workshop, aulão. Com data, local e vagas.' }
+  plano: { label: 'Plano', plural: 'Planos', icon: 'mdi:calendar-sync-outline', cor: 'var(--info-700)', fundo: 'var(--info-50)', descricao: 'Mensalidade recorrente. O aluno vira cliente ativo e já escolhe a turma.' },
+  pacote: { label: 'Pacote', plural: 'Pacotes', icon: 'mdi:ticket-confirmation-outline', cor: 'var(--neutral-700)', fundo: 'var(--neutral-100)', descricao: 'Pacote de aulas avulsas com número fechado de aulas.' },
+  produto: { label: 'Produto', plural: 'Produtos', icon: 'mdi:tshirt-crew-outline', cor: 'var(--warning-700)', fundo: 'var(--warning-50)', descricao: 'Uniforme, suplemento, material. Com variações e estoque.' },
+  evento: { label: 'Evento', plural: 'Eventos', icon: 'mdi:calendar-star', cor: 'var(--color-brand-fill)', fundo: 'var(--mensalli-green-50)', descricao: 'Campeonato, workshop, aulão. Com data, local e vagas.' }
 }
 
 // Status do pedido -> rótulo e cor do Badge
@@ -77,7 +87,7 @@ export const STATUS_PEDIDO = {
   aguardando_pagamento: { label: 'Aguardando pagamento', variant: 'warning' },
   pago: { label: 'Pago', variant: 'success' },
   turma_pendente: { label: 'Turma pendente', variant: 'info' },
-  aguardando_retirada: { label: 'Aguardando retirada', custom: { bg: '#ede9fe', texto: '#6d28d9' } },
+  aguardando_retirada: { label: 'Aguardando retirada', variant: 'primary' },
   concluido: { label: 'Concluído', variant: 'success' },
   retirado: { label: 'Retirado', variant: 'success' },
   expirado: { label: 'Expirado', variant: 'default' },

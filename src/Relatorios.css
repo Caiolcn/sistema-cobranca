@@ -70,3 +70,143 @@
     font-size: 22px;
   }
 }
+
+/* ============================================================
+   Repaginada de dezembro/2026 (design system)
+   ============================================================ */
+.rl-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.rl-topo h2 { margin: 0; font-size: 18px; font-weight: 600; color: #344848; }
+.rl-topo p { margin: 5px 0 0; font-size: 14px; color: var(--color-text-secondary); }
+
+.rl-secao {
+  margin: 28px 0 12px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.rl-grade { display: grid; gap: 12px; }
+.rl-grade--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.rl-grade .ds-statcard__value { white-space: nowrap; }
+
+.rl-positivo { color: var(--success-700); }
+.rl-negativo { color: var(--danger-700); }
+
+/* Saldo em conta — bloco verde de destaque (mesmo verde do "Indique e ganhe"
+   da Home): é a primeira coisa que o dono vê ao abrir a tela. */
+.rl-saldo.ds-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 20px 24px;
+  border: none;
+  border-radius: 14px;
+  background: linear-gradient(120deg, #2e9e4f 0%, #4CAF50 60%, #66c46a 100%);
+  box-shadow: 0 6px 18px rgba(76, 175, 80, 0.28);
+  color: #ffffff;
+}
+.rl-saldo__icone {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.18);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.rl-saldo__info { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
+.rl-saldo__rotulo { font-size: 13px; font-weight: 600; opacity: 0.9; }
+.rl-saldo__valor { font-size: 28px; font-weight: 700; line-height: 1.15; }
+.rl-saldo__valor.rl-negativo { color: #ffffff; }
+.rl-saldo__conta { font-size: 12px; opacity: 0.85; }
+/* card-value (marca do borrado do Starter) traz cor escura e tamanho do
+   Home.css; no bloco verde o valor e a linha da conta ficam brancos. */
+.rl-saldo .rl-saldo__valor.card-value,
+.rl-saldo .rl-saldo__conta.card-value { color: var(--neutral-0); }
+.rl-saldo .rl-saldo__valor.card-value { font-size: 28px; line-height: 1.15; }
+.rl-saldo .rl-saldo__conta.card-value { font-size: 12px; font-weight: 400; line-height: 1.4; }
+.rl-saldo .rl-saldo__botao.ds-btn,
+.rl-saldo .rl-saldo__botao.ds-btn:hover:not(:disabled) {
+  background: #ffffff;
+  border-color: #ffffff;
+  color: var(--color-brand-fill);
+}
+.rl-saldo .rl-saldo__botao.ds-btn:hover:not(:disabled) { background: var(--mensalli-green-50); }
+
+/* Blocos (gráficos e faixas) */
+.rl-duas {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 28px;
+}
+.rl-bloco__topo { padding: 16px 20px 0; }
+.rl-bloco__topo h3 { margin: 0; font-size: 15px; font-weight: 600; color: var(--color-text-primary); }
+.rl-bloco__topo p { margin: 2px 0 0; font-size: 12px; color: var(--color-text-muted); }
+.rl-grafico { padding: 12px 16px 16px; }
+.rl-vazio { margin: 0; padding: 48px 12px; text-align: center; font-size: 13px; color: var(--color-text-muted); }
+
+.rl-pizza { display: flex; align-items: center; gap: 12px; }
+.rl-pizza > :first-child { flex: 1; min-width: 0; }
+.rl-legenda { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; min-width: 150px; }
+.rl-legenda li { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.rl-legenda__ponto { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+.rl-legenda__nome { flex: 1; color: var(--color-text-secondary); }
+.rl-legenda__valor { font-weight: 600; color: var(--color-text-primary); white-space: nowrap; }
+
+.rl-bloco--faixas { margin: 28px 0 24px; }
+.rl-faixas { display: block; padding: 8px 0 4px; } /* .aging-container da Home.css é grade; aqui é lista */
+.rl-faixa {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--color-border-subtle);
+}
+.rl-faixa:first-child { border-top: none; }
+.rl-faixa__info { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.rl-faixa__titulo { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: var(--color-text-primary); flex-wrap: wrap; }
+.rl-faixa__desc { font-size: 12px; color: var(--color-text-muted); }
+.rl-faixa__valor { font-size: 15px; font-weight: 700; color: var(--color-text-primary); white-space: nowrap; }
+
+@media (max-width: 1024px) {
+  .rl-duas { grid-template-columns: 1fr; }
+}
+@media (max-width: 640px) {
+  .rl-topo { flex-direction: column; align-items: stretch; }
+  .rl-topo h2 { font-size: 16px; }
+  .rl-topo p { font-size: 13px; }
+  /* Seletor de período na largura toda (o botão e a lista que abre) */
+  .rl-topo .date-range-picker { display: block; width: 100%; }
+  .rl-topo .drp-trigger { width: 100%; min-width: 0; box-sizing: border-box; }
+  .rl-topo .drp-dropdown { left: 0; right: 0; }
+  .rl-secao { margin: 22px 0 10px; }
+  .rl-grade--3 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .rl-grade--3 > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .rl-saldo.ds-card { padding: 16px; }
+  .rl-saldo__icone { width: 40px; height: 40px; }
+  .rl-saldo__valor, .rl-saldo .rl-saldo__valor.card-value { font-size: 24px; }
+  .rl-saldo__botao { width: 100%; }
+  .rl-duas { margin-top: 22px; }
+  .rl-pizza { flex-direction: column; align-items: stretch; }
+  .rl-faixa { padding: 12px 16px; }
+  /* Frequência: busca e Exportar ocupam a largura do card, alinhados às bordas */
+  .freq-controles { width: 100%; flex-wrap: nowrap !important; }
+  .freq-busca { flex: 1; min-width: 0 !important; }
+  .freq-modalidade { flex-basis: 100%; min-width: 0 !important; }
+  .freq-controles:has(.freq-modalidade) { flex-wrap: wrap !important; }
+}
+
+/* Home.css pinta todo .section-header svg de roxo (#8867A1) e isso pegava
+   os ícones da Frequência (Exportar, lupa). Só nesta tela, herdam a cor. */
+.rl .section-header svg { color: inherit; }
