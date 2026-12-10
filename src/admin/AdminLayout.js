@@ -28,6 +28,14 @@ const SvgFechar = () => (
     <path d="M6 6l12 12M18 6L6 18" />
   </svg>
 )
+// Recolher/abrir o menu no computador: painel com a seta para o lado.
+const SvgRecolher = ({ aberto }) => (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <rect x="3" y="4" width="18" height="16" rx="2" />
+    <path d="M9 4v16" />
+    <path d={aberto ? 'M16 10l-2 2 2 2' : 'M14 10l2 2-2 2'} />
+  </svg>
+)
 const SvgSair = () => (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
     <path d="M9 4H6a2 2 0 00-2 2v12a2 2 0 002 2h3M16 17l5-5-5-5M21 12H9" />
@@ -59,12 +67,27 @@ function Marca() {
   )
 }
 
-function Sidebar({ aoNavegar, aoFechar }) {
+// Menu recolhido (só ícones) fica guardado neste navegador.
+const CHAVE_RECOLHIDO = 'adm-menu-recolhido'
+const lerRecolhido = () => {
+  try { return localStorage.getItem(CHAVE_RECOLHIDO) === '1' } catch { return false }
+}
+
+function Sidebar({ aoNavegar, aoFechar, recolhido = false, aoAlternar }) {
   const { exibido, iniciais } = useNomeAdmin()
   return (
-    <aside className="adm-sidebar">
+    <aside className={`adm-sidebar${recolhido ? ' recolhido' : ''}`}>
       <div className="adm-sidebar-topo">
-        <Marca />
+        {!recolhido && <Marca />}
+        {aoAlternar && (
+          <button
+            type="button" className="adm-icone-btn" onClick={aoAlternar}
+            title={recolhido ? 'Abrir menu' : 'Recolher menu'} aria-label={recolhido ? 'Abrir menu' : 'Recolher menu'}
+            aria-expanded={!recolhido}
+          >
+            <SvgRecolher aberto={!recolhido} />
+          </button>
+        )}
         {aoFechar && (
           <button type="button" className="adm-icone-btn" onClick={aoFechar} aria-label="Fechar menu">
             <SvgFechar />
@@ -81,10 +104,12 @@ function Sidebar({ aoNavegar, aoFechar }) {
                 key={item.slug}
                 to={`/admin/${item.slug}`}
                 onClick={aoNavegar}
+                title={recolhido ? item.label : undefined}
+                aria-label={recolhido ? item.label : undefined}
                 className={({ isActive }) => `adm-nav-item${isActive ? ' ativo' : ''}`}
               >
                 <Icon icon={item.icon} width={20} height={20} />
-                {item.label}
+                <span className="adm-nav-texto">{item.label}</span>
               </NavLink>
             ))}
           </div>
@@ -92,13 +117,16 @@ function Sidebar({ aoNavegar, aoFechar }) {
       </nav>
 
       <div className="adm-rodape">
-        <NavLink to="/app/home" className="adm-nav-item">
+        <NavLink
+          to="/app/home" className="adm-nav-item"
+          title={recolhido ? 'Voltar para o app' : undefined} aria-label={recolhido ? 'Voltar para o app' : undefined}
+        >
           <Icon icon="mdi:arrow-left" width={20} height={20} />
-          Voltar para o app
+          <span className="adm-nav-texto">Voltar para o app</span>
         </NavLink>
         <div className="adm-usuario">
-          <div className="adm-avatar">{iniciais}</div>
-          <div style={{ flex: 1, minWidth: 0 }}>
+          <div className="adm-avatar" title={recolhido ? exibido : undefined}>{iniciais}</div>
+          <div className="adm-usuario-texto">
             <div className="adm-usuario-nome">{exibido}</div>
             <div className="adm-usuario-papel">admin</div>
           </div>
@@ -117,6 +145,12 @@ export default function AdminLayout() {
   const location = useLocation()
   const { primeiro } = useNomeAdmin()
   const [gavetaAberta, setGavetaAberta] = useState(false)
+  const [recolhido, setRecolhido] = useState(lerRecolhido)
+
+  const alternarMenu = () => setRecolhido(r => {
+    try { localStorage.setItem(CHAVE_RECOLHIDO, r ? '0' : '1') } catch { /* modo privado: só não lembra */ }
+    return !r
+  })
 
   // Trocou de tela (inclusive pelo "voltar" do navegador): fecha a gaveta.
   useEffect(() => { setGavetaAberta(false) }, [location.pathname])
@@ -130,7 +164,7 @@ export default function AdminLayout() {
   if (!isMobile) {
     return (
       <div className="adm-layout">
-        <Sidebar />
+        <Sidebar recolhido={recolhido} aoAlternar={alternarMenu} />
         <div className="adm-coluna">
           <header className="adm-topbar">
             <div className="adm-caminho">
