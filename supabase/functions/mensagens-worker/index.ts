@@ -4,7 +4,7 @@
 // puxando de mensagens_fila. Motivo, medido em 20/08/26:
 //
 //   - O disparo em rajada das 9h matou SEIS contas no mesmo minuto e perdeu 34
-//     mensagens. O Lucas Saulo entregou às 10:02 e caiu às 10:05, quando o lote
+//     mensagens. Uma conta entregou às 10:02 e caiu às 10:05, quando o lote
 //     bateu. Não é queda espontânea: é o nosso próprio pico.
 //   - O nó Code do n8n aborta em 300s. Naquele dia 16 mensagens ficaram como
 //     'adiado_sem_tempo' e não saíram.
@@ -16,11 +16,17 @@
 // OBSERVAVA o n8n (reconciliar_fila). Esta função a faz COMANDAR.
 //
 // Chamada:
-//   - pg_cron a cada 2 min na janela da manhã, sem body
+//   - pg_cron a cada minuto, 8:31–17:59 BRT, sem body (crons fila-worker e fila-worker-tarde)
 //   - { dryRun: true }  -> não envia e não marca nada; devolve o texto que sairia
 //   - { force: true }   -> ignora fila_worker_cfg.ativo (para teste manual)
 //
-// Nasce inerte: fila_worker_cfg.ativo = false e contas = allowlist do piloto.
+// Bloco A (05/12/2026): a régua sai 100% daqui; o n8n não manda mais a régua.
+// Ritmo por NÚMERO, decidido no banco (reivindicar_fila_lote + fila_ritmo_conta):
+// 1 mensagem por conta a cada 4–6 min, teto de 12/h por conta, janela
+// 8:30–18:00. A cron chama a cada minuto; esta função só manda o que o banco
+// liberou. Faltou capacidade -> janela maior (hora_fim), nunca ritmo maior.
+// Como o n8n fazia, cada envio bem-sucedido soma 1 no uso do plano
+// (incrementar_uso) — sem isso o limite do plano para de valer.
 
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
@@ -38,12 +44,24 @@ const corsHeaders = {
 
 // Orçamento por rodada. O runtime derruba a função por volta de 2 min; saímos
 // antes para nunca deixar linha presa em 'enviando'.
-const ORCAMENTO_MS = 90_000
-const TIMEOUT_ENVIO_MS = 45_000
-// Respiro entre mensagens da mesma rodada. O ritmo grosso vem do cron (2 min) e
-// do teto por conta; isto só evita duas chamadas coladas na mesma instância.
+// Revisão 30/11/2026: com 90s de rodada + 45s de espera a rodada chegava a
+// ~140s, colada no limite do runtime (~150s). Morta no meio, a linha ficava em
+// 'enviando' e era reenviada 10 min depois — aluno recebia duas vezes. Com 60s
+// + 20s a rodada fecha em ~85s, longe do limite do runtime.
+// Bloco A (05/12): a cron chama a cada minuto, então duas rodadas se
+// sobrepõem DE PROPÓSITO por até ~25s. É seguro: reivindicar_fila_lote trava a
+// conta (FOR UPDATE SKIP LOCKED) e grava a próxima vez dela na mesma transação,
+// então duas rodadas nunca pegam a mesma conta nem furam o intervalo de 4–6 min.
+const ORCAMENTO_MS = 60_000
+const TIMEOUT_ENVIO_MS = 20_000
+// Respiro entre mensagens da mesma rodada. O ritmo por número vem do banco
+// (1 por conta a cada 4–6 min); isto só espaça as chamadas à Evolution.
 const PAUSA_MS = 1_500
 
+
+// Alvo + o motivo pelo qual a view não devolveu a parcela (ver sql-fila-bloco-a.sql):
+// ok | paga | nao_precisava | ja_enviada | plano_vencido | whatsapp_offline | limite_plano | dados
+type AlvoFila = Alvo & { situacao?: string | null }
 
 interface Veredito {
   ok: boolean
@@ -120,7 +138,7 @@ async function executar(opts: { dryRun: boolean; force: boolean }) {
 
   const { data: alvos, error: erroClaim } = await admin.rpc('reivindicar_fila_lote', {
     p_limite: cfg.max_por_rodada ?? 20,
-    p_por_conta: cfg.max_por_conta_rodada ?? 2,
+    p_por_conta: cfg.max_por_conta_rodada ?? 1,
     p_contas: cfg.contas ?? null,
   })
 
@@ -129,19 +147,23 @@ async function executar(opts: { dryRun: boolean; force: boolean }) {
     return { erro: erroClaim.message }
   }
 
-  const lista = (alvos || []) as Alvo[]
+  const lista = (alvos || []) as AlvoFila[]
   if (lista.length === 0) return { rodada: 'vazia' }
 
   const relatorio: Record<string, unknown>[] = []
-  let enviadas = 0, falhadas = 0, devolvidas = 0
+  let enviadas = 0, falhadas = 0, devolvidas = 0, semEnvio = 0
 
   for (const a of lista) {
     // Sem tempo: devolve para 'pendente' em vez de deixar preso em 'enviando'.
+    // SEM passar por concluir_fila: ela soma tentativa, e uma linha que perde a
+    // vez 4 rodadas seguidas viraria 'falhou' sem nunca ter sido tentada
+    // (revisão 30/11 — em 60s cabem ~20 envios e o lote pega até 40).
+    // devolver_fila também devolve a vez da conta (nada saiu pelo número).
     if (Date.now() - inicio > ORCAMENTO_MS) {
-      await admin.rpc('concluir_fila', {
-        p_fila_id: a.fila_id, p_log_id: null, p_ok: false,
-        p_transitoria: true, p_motivo: 'sem tempo nesta rodada',
-      })
+      const { error: erroDevolve } = await admin.rpc('devolver_fila', { p_fila_id: a.fila_id })
+      // Se falhar, a linha fica em 'enviando' e fechar_fila_presa a marcaria
+      // como envio_incerto sem ela ter sido tentada — fica registrado aqui.
+      if (erroDevolve) console.error('❌ devolução sem tempo falhou (NÃO foi tentada):', a.fila_id, erroDevolve.message)
       devolvidas++
       continue
     }
@@ -152,24 +174,32 @@ async function executar(opts: { dryRun: boolean; force: boolean }) {
     if (opts.dryRun) {
       relatorio.push({
         conta: a.nome_empresa, aluno: a.nome_cliente, janela: a.janela,
-        telefone: numero, mensagem,
+        situacao: a.situacao ?? 'ok', telefone: numero, mensagem,
       })
       // Devolve a linha SEM passar por concluir_fila: aquela função incrementa
       // tentativas, e simular não pode gastar as tentativas de uma mensagem
       // real — algumas conferências seguidas a levariam a 'falhou' sozinha.
-      await admin
-        .from('mensagens_fila')
-        .update({ estado: 'pendente', atualizado_em: new Date().toISOString() })
-        .eq('id', a.fila_id)
+      // devolver_fila também devolve a vez da conta.
+      await admin.rpc('devolver_fila', { p_fila_id: a.fila_id })
       continue
     }
 
-    if (!a.instance_name || !a.api_key || !a.api_url || !numero || !mensagem.trim()) {
-      await admin.rpc('concluir_fila', {
-        p_fila_id: a.fila_id, p_log_id: null, p_ok: false,
-        p_transitoria: false, p_motivo: 'dados incompletos (instância, telefone ou texto)',
+    // Não manda:
+    //  - paga / ja_enviada / nao_precisava (aluno inativo, bloqueado, vencimento
+    //    mudou, janela desligada na configuração) -> concluída "nao_precisava";
+    //  - plano_vencido / whatsapp_offline / limite_plano -> barrada; a própria
+    //    reivindicar_fila_lote reabre no mesmo dia quando o motivo deixa de valer;
+    //  - dados (instância, telefone ou texto faltando de verdade) -> falhou.
+    // Nada saiu pelo número, então a conta não perde a vez.
+    const situacao = a.situacao ?? 'ok'
+    const faltaDado = !a.instance_name || !a.api_key || !a.api_url || !numero || !mensagem.trim()
+    if (situacao !== 'ok' || faltaDado) {
+      const { data: estado, error: erroEnc } = await admin.rpc('encerrar_sem_envio', {
+        p_fila_id: a.fila_id, p_situacao: situacao === 'ok' ? 'dados' : situacao,
       })
-      falhadas++
+      if (erroEnc) console.error('❌ encerrar_sem_envio falhou:', a.fila_id, erroEnc.message)
+      if (estado === 'falhou') falhadas++
+      else semEnvio++
       continue
     }
 
@@ -183,14 +213,19 @@ async function executar(opts: { dryRun: boolean; force: boolean }) {
         body: JSON.stringify({ number: numero, text: mensagem }),
         signal: ctrl.signal,
       })
-      clearTimeout(t)
+      // A leitura do corpo também fica dentro do limite: travada aqui, a rodada
+      // passava do tempo do runtime e a linha ficava presa em 'enviando'.
       const texto = await resp.text()
+      clearTimeout(t)
       let corpo: unknown = null
       try { corpo = JSON.parse(texto) } catch { corpo = { raw: texto.slice(0, 500) } }
       veredito = classificar(resp.status, corpo, texto)
     } catch (e) {
       veredito = {
-        ok: false, transitoria: true, erroCodigo: 'timeout',
+        // Estourou a espera: a Evolution pode ter entregue mesmo assim.
+        // Reenviar sozinho duplica a cobrança — fecha como falha para o
+        // gestor conferir e reenviar pela Central se o aluno não recebeu.
+        ok: false, transitoria: false, erroCodigo: 'timeout_incerto',
         erro: e instanceof Error ? e.message : String(e),
         httpStatus: null, corpo: null,
       }
@@ -222,7 +257,10 @@ async function executar(opts: { dryRun: boolean; force: boolean }) {
     if (veredito.ok) {
       const coluna = COLUNA_FLAG[a.janela]
       if (coluna) {
-        await admin
+        // A flag é o que impede o n8n das 9h (e a próxima rodada) de mandar de
+        // novo. Falhou a gravação? Tenta mais uma vez e, se insistir, deixa
+        // registrado no motivo da linha para o vigia pegar.
+        const marcar = () => admin
           .from('mensalidades')
           .update({
             [coluna]: true,
@@ -230,7 +268,17 @@ async function executar(opts: { dryRun: boolean; force: boolean }) {
             updated_at: new Date().toISOString(),
           })
           .eq('id', a.mensalidade_id)
+        let { error: erroFlag } = await marcar()
+        if (erroFlag) ({ error: erroFlag } = await marcar())
+        if (erroFlag) {
+          console.error('❌ flag não gravada:', a.mensalidade_id, coluna, erroFlag.message)
+          veredito.erroCodigo = 'flag_nao_gravada'
+        }
       }
+      // Uso do plano: 1 por mensagem entregue, como o n8n fazia (nós
+      // "Incrementar 3d1/Dia1/Atraso1"). evolution_db_pool também conta: foi entregue.
+      const { error: erroUso } = await admin.rpc('incrementar_uso', { p_user_id: a.user_id })
+      if (erroUso) console.error('❌ incrementar_uso falhou:', a.user_id, erroUso.message)
       enviadas++
     } else if (veredito.transitoria) {
       devolvidas++
@@ -250,7 +298,7 @@ async function executar(opts: { dryRun: boolean; force: boolean }) {
   }
 
   const resumo = {
-    reivindicadas: lista.length, enviadas, devolvidas, falhadas,
+    reivindicadas: lista.length, enviadas, devolvidas, falhadas, semEnvio,
     dryRun: opts.dryRun, segundos: Math.round((Date.now() - inicio) / 1000),
     ...(opts.dryRun ? { previa: relatorio } : {}),
   }

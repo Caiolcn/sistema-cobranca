@@ -24,6 +24,10 @@
 //   - { "to": "outro@email.com" }       -> sobrescreve o destinatário
 //   - { "canal": "whatsapp" }           -> resumo curto pelo WhatsApp master
 //                                          (cron das 12h BRT), em vez do e-mail
+//   - { "canal": "vigia" }              -> vigia da fila (cron fila-vigia): lê
+//                                          vigia_fila(); manda WhatsApp + e-mail
+//                                          só se houver alerta (fim da janela:
+//                                          fechamento do dia)
 //
 // Segredos necessários (supabase secrets set):
 //   RESEND_API_KEY      chave da Resend
@@ -112,6 +116,7 @@ const ROTULO_CLASSE: Record<string, string> = {
   permanente:    'Cadastro: número não existe no WhatsApp',
   config:        'Credencial/instância inválida (nosso)',
   indeterminada: 'Motivo não informado pelo provedor',
+  incerta:       'Pode ter saído — confira com o aluno antes de reenviar',
   nao_tentada:   'Nunca tentada (lote abortado)',
   sem_classe:    'Sem classificação',
 }
@@ -330,6 +335,7 @@ const ROTULO_CURTO: Record<string, string> = {
   permanente:    'número não existe no WhatsApp',
   config:        'credencial/instância inválida',
   indeterminada: 'motivo não informado',
+  incerta:       'pode ter saído (conferir com o aluno)',
 }
 
 // Num dia de instância caída são centenas de falhas; a mensagem não pode
@@ -471,6 +477,63 @@ serve(async (req) => {
     const destino: string = body?.to || EMAIL_TO || ''
 
     const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
+
+    // Vigia da fila (crons fila-vigia 9:15 / 12:15 e fila-vigia-fechamento
+    // 18:15 BRT). Só manda algo se houver alerta; depois do fim da janela
+    // (hora_fim) manda sempre o fechamento do dia.
+    // Lê só o banco (vigia_fila) — nunca sonda a Evolution.
+    if (body?.canal === 'vigia') {
+      const { data: v, error: errV } = await supabase.rpc('vigia_fila')
+      if (errV) throw new Error(`RPC vigia_fila falhou: ${errV.message}`)
+      const vigia = v as {
+        dia: string; hora: string; alertas: string[]; fechamento: boolean
+        resumo: { total: number; concluidas: number; esperando: number; fora_do_horario: number; barradas: number; falhou: number }
+      }
+      const alertasFila = vigia.alertas || []
+      // Fechamento = já passou do fim da janela (fila_worker_cfg.hora_fim).
+      const fechamento = vigia.fechamento === true
+      const r = vigia.resumo
+      const linhaResumo = `Hoje: ${r.concluidas} concluídas, ${r.esperando} esperando, ${r.barradas} barradas, ` +
+        `${r.falhou} falharam, ${r.fora_do_horario} fora do horário (de ${r.total}).`
+      const texto = [
+        `*Vigia da fila* ${formatarData(vigia.dia)} ${vigia.hora}`,
+        ...(alertasFila.length ? alertasFila.map((a) => `- ${a}`) : ['Tudo certo.']),
+        '',
+        linhaResumo,
+      ].join('\n')
+
+      if (dryRun || (!alertasFila.length && !fechamento)) {
+        return new Response(JSON.stringify({ canal: 'vigia', dryRun, enviado: false, alertas: alertasFila, texto }), {
+          status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        })
+      }
+
+      // WhatsApp (master) e, se houver alerta, e-mail também: se a Evolution
+      // cair, o WhatsApp cai junto e o e-mail ainda chega.
+      const zap = await enviarWhatsapp(supabase, texto, WHATSAPP_TO || null)
+        .catch((e) => ({ enviado: false, motivo: String(e) }))
+      let email: { enviado: boolean; status?: number; motivo?: string } = { enviado: false, motivo: 'sem alerta' }
+      if (alertasFila.length) {
+        if (!RESEND_API_KEY || !destino) {
+          email = { enviado: false, motivo: 'RESEND_API_KEY ou RELATORIO_EMAIL_TO não configurado' }
+        } else {
+          const resp = await fetch('https://api.resend.com/emails', {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${RESEND_API_KEY}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              from: EMAIL_FROM,
+              to: destino.split(',').map((e) => e.trim()).filter(Boolean),
+              subject: `[ATENCAO] Fila de cobranças ${formatarData(vigia.dia)} ${vigia.hora}: ${alertasFila.length} alerta(s)`,
+              text: texto,
+            }),
+          }).catch(() => null)
+          email = { enviado: !!resp?.ok, status: resp?.status }
+        }
+      }
+      return new Response(JSON.stringify({ canal: 'vigia', alertas: alertasFila, whatsapp: zap, email }), {
+        status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
+    }
 
     // Única leitura do banco na execução inteira.
     const { data, error } = await supabase.rpc('relatorio_mensagens_dia', { p_dia: dia })
