@@ -243,3 +243,13 @@
 @media (max-width: 640px) {
   .plj-rapida-prazo { flex: 1 1 140px; }
 }
+
+/* ---------- Desenvolvimento ---------- */
+.plj-coluna--no_ar { background-color: var(--mensalli-green-50); }
+.plj-cartao-etiquetas { display: flex; gap: 6px; flex-wrap: wrap; }
+.plj-etiqueta--funcionalidade { background-color: var(--info-50); color: var(--info-700); }
+.plj-etiqueta--layout { background-color: var(--success-50); color: var(--success-700); }
+.plj-etiqueta--bug { background-color: var(--warning-50); color: var(--warning-700); }
+.plj-etiqueta--seguranca { background-color: var(--danger-50); color: var(--danger-700); }
+.plj-etiqueta--alta { background-color: var(--danger-700); color: var(--neutral-0); }
+.plj-cartao-meta { font-size: 12px; font-weight: 500; color: var(--neutral-500); }

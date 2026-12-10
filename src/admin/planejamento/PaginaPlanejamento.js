@@ -4,6 +4,7 @@ import { ANOS_PLANEJADOS, anoPadrao } from './metas'
 import AbaAno from './AbaAno'
 import AbaMetas from './AbaMetas'
 import AbaTarefas from './AbaTarefas'
+import AbaDesenvolvimento from './AbaDesenvolvimento'
 import './Planejamento.css'
 
 /* ============================================================
@@ -12,6 +13,7 @@ import './Planejamento.css'
      ?aba=ano       Visão do ano: meta, mês a mês, leituras (padrão)
      ?aba=metas     Metas e projetos: o que fazer, em quatro colunas
      ?aba=tarefas   Tarefas: o dia a dia, com lembrete no WhatsApp
+     ?aba=dev       Desenvolvimento: o que está sendo feito no código e onde
      ?aba=conteudo  Conteúdo: o Orgânico (calendário e métricas do Instagram)
 
    A aba vai na URL para o "voltar" do navegador funcionar e para os links
@@ -25,6 +27,7 @@ const ABAS = [
   { id: 'ano', label: 'Visão do ano' },
   { id: 'metas', label: 'Metas e projetos' },
   { id: 'tarefas', label: 'Tarefas' },
+  { id: 'dev', label: 'Desenvolvimento' },
   { id: 'conteudo', label: 'Conteúdo' },
 ]
 
@@ -69,6 +72,7 @@ export default function PaginaPlanejamento() {
       {aba === 'ano' && <AbaAno ano={ano} dados={dados} />}
       {aba === 'metas' && <AbaMetas ano={ano} />}
       {aba === 'tarefas' && <AbaTarefas />}
+      {aba === 'dev' && <AbaDesenvolvimento />}
       {aba === 'conteudo' && (
         <div className="plj-embutido">
           <Suspense fallback={<p className="plj-vazio">Carregando o conteúdo…</p>}>
