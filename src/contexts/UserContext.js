@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react'
 import { supabase } from '../supabaseClient'
+import { modoEspelhoAtivo, dadosEdicaoEspelho } from '../utils/modoEspelho'
 
 const UserContext = createContext(null)
 
@@ -67,6 +68,9 @@ export function UserProvider({ children }) {
   const registrarAcesso = useCallback(async (usuarioId, ultimoAcesso) => {
     const DOZE_HORAS = 12 * 60 * 60 * 1000
     if (ultimoAcesso && Date.now() - new Date(ultimoAcesso).getTime() < DOZE_HORAS) return
+    // Admin dentro da conta do cliente (espelho ou edição liberada) não é o
+    // cliente voltando ao app: não carimba, senão o funil de reativação mente.
+    if (modoEspelhoAtivo() || dadosEdicaoEspelho()) return
 
     const { error } = await supabase
       .from('usuarios')

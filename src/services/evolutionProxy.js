@@ -1,4 +1,18 @@
 import { supabase, FUNCTIONS_URL } from '../supabaseClient'
+import { modoEspelhoAtivo, dadosEdicaoEspelho, ERRO_ESPELHO } from '../utils/modoEspelho'
+
+// Operações sem efeito na instância: ler estado e sondar se o número responde.
+const LEITURA_ESPELHO = new Set(['connectionState', 'connect', 'fetchInstances', 'whatsappNumbers'])
+// Derrubam ou apagam a sessão real do cliente: só ele faz.
+const DESTRUTIVAS = new Set(['logout', 'delete'])
+
+function motivoBloqueioEspelho(op) {
+  if (modoEspelhoAtivo() && !LEITURA_ESPELHO.has(op)) return ERRO_ESPELHO.message
+  if (dadosEdicaoEspelho() && DESTRUTIVAS.has(op)) {
+    return 'Você está na conta do cliente: desconectar ou apagar o WhatsApp dele precisa ser feito por ele.'
+  }
+  return null
+}
 
 /**
  * Único caminho do frontend para a Evolution API.
@@ -27,6 +41,17 @@ import { supabase, FUNCTIONS_URL } from '../supabaseClient'
  * @returns {Promise<{ok:boolean,status:number,data:any,instancia:string|null,erro?:string}>}
  */
 export async function chamarEvolution(op, params = {}, instance = undefined, timeoutMs = 0) {
+  // Trava do admin dentro da conta do cliente, aqui porque este é o único
+  // caminho até a Evolution (o "Desconectar" e o resetarInstancia vinham por
+  // fetch direto e escapavam das travas do whatsappService/gerarQrCode).
+  // - espelho (só leitura): só passa consulta de estado;
+  // - edição liberada: passa tudo, menos derrubar/apagar a instância real dele.
+  const bloqueio = motivoBloqueioEspelho(op)
+  if (bloqueio) {
+    console.warn('[modo espelho] chamada bloqueada:', op)
+    return { ok: false, status: 403, data: { error: bloqueio, code: ERRO_ESPELHO.code }, instancia: null, erro: bloqueio, bloqueado: true }
+  }
+
   const { data: { session } } = await supabase.auth.getSession()
   if (!session?.access_token) {
     return { ok: false, status: 401, data: null, instancia: null, erro: 'Sessão expirada' }

@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { supabase } from '../supabaseClient'
 import { useUser } from '../contexts/UserContext'
-import { modoEspelhoAtivo } from '../utils/modoEspelho'
+import { modoEspelhoAtivo, dadosEdicaoEspelho } from '../utils/modoEspelho'
 import { showToast } from '../Toast'
 import Modal from '../design-system/components/Modal'
 import Input from '../design-system/components/Input'
@@ -62,7 +62,7 @@ export default function PerfilNegocioModal({ onResolvido }) {
   useEffect(() => {
     if (loading) return
     if (previa) { setAberto(true); return }
-    if (!realUserId || isAdmin || adminViewingAs || modoEspelhoAtivo()) {
+    if (!realUserId || isAdmin || adminViewingAs || modoEspelhoAtivo() || dadosEdicaoEspelho()) {
       resolver()
       return
     }
