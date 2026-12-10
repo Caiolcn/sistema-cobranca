@@ -125,12 +125,18 @@ const CLASSES_FALHA = {
   nao_falha: { label: 'Entregue', ajuda: 'Foi entregue. O número tem JID canônico sem o 9 (conta BR anterior à Anatel) e o guard do n8n acusa como erro.' },
   nao_tentada: { label: 'Nunca tentada', ajuda: 'O lote do n8n estourou o tempo e marcou como falha algo que nunca chegou a sair.' },
   config: { label: 'Credencial', ajuda: 'Credencial ou instância inválida na Evolution. Não se resolve reenviando.' },
-  indeterminada: { label: 'Motivo não informado', ajuda: 'O provedor não devolveu motivo estruturado — o n8n gravou o erro genérico.' }
+  // Estourou a espera (timeout_incerto) ou a rodada morreu no meio do envio
+  // (envio_incerto): a Evolution pode ter entregue. Nunca volta sozinho para a
+  // fila; reenviar só depois de confirmar com o aluno (aoReenviar pergunta).
+  incerta: { label: 'Pode ter saído', ajuda: 'O envio pode ter chegado ao aluno e não temos confirmação. Confira com o aluno antes de reenviar — reenviar algo que já chegou duplica a cobrança.' },
+  indeterminada: { label: 'Motivo não informado', ajuda: 'O provedor não devolveu motivo estruturado para esta falha.' }
 }
 
 const TIPOS = {
   pre_due_3days: 'Lembrete 3 dias antes',
   due_day: 'Vence hoje',
+  // Reposição da segunda para conta que não manda no domingo (sql-fila-domingo.sql)
+  due_day_domingo: 'Cobrança do dia (venceu domingo)',
   overdue: 'Em atraso',
   payment_confirmed: 'Pagamento confirmado',
   welcome: 'Boas-vindas',
@@ -234,6 +240,10 @@ export default function CentralMensagens({ isAdmin, irParaConexao, recarregarTok
 
   const aoReenviar = useCallback(async (linha) => {
     if (reenviando) return
+    if (linha.falha_classe === 'incerta' && !window.confirm(
+      'Esta mensagem pode ter chegado ao aluno e não temos confirmação.\n\n' +
+      'Confirmou com o aluno que ele NÃO recebeu? Reenviar algo que já chegou duplica a cobrança.'
+    )) return
     setReenviando(linha.id)
     try {
       // Barrada não tem log nem texto: o envio monta a mensagem agora.
@@ -444,7 +454,8 @@ export default function CentralMensagens({ isAdmin, irParaConexao, recarregarTok
         const ehBarrada = r.fonte === 'fila' && r.situacao === 'barrada'
         const podeEnviarBarrada = ehBarrada && r.conta_conectada && ehHojeSP(r.quando)
         if ((ehBarrada && !r.conta_conectada) ||
-            (!r.pode_reenviar && r.falha_classe === 'transitoria' && !r.conta_conectada)) {
+            (!r.pode_reenviar && r.fonte === 'log' &&
+             ['transitoria', 'incerta'].includes(r.falha_classe) && !r.conta_conectada)) {
           return (
             <button
               onClick={(e) => { e.stopPropagation(); irParaConexao?.() }}
