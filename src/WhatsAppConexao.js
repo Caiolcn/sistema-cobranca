@@ -2110,7 +2110,10 @@ export default function WhatsAppConexao() {
   const desconectar = async () => {
     setLoading(true)
     try {
-      await chamarEvolution('logout', {}, config.instanceName)
+      const r = await chamarEvolution('logout', {}, config.instanceName)
+      // Barrado no modo espelho/edição na conta do cliente: não marca
+      // desconectado nem mostra sucesso.
+      if (r?.bloqueado) throw new Error(r.erro)
 
       // Atualizar status no banco de dados (tabela config)
       if (contextUserId) {

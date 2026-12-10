@@ -1,6 +1,6 @@
 import { supabase, FUNCTIONS_URL } from '../supabaseClient'
 import { chamarEvolution } from './evolutionProxy'
-import { modoEspelhoAtivo } from '../utils/modoEspelho'
+import { modoEspelhoAtivo, dadosEdicaoEspelho } from '../utils/modoEspelho'
 import { TEMPLATES_SEED } from '../data/templatesPadrao'
 
 /**
@@ -385,6 +385,13 @@ export async function gerarQrCode(config, { forcar = false, userId = null } = {}
   // clicasse em conectar criava/apagava a instância REAL dele.
   if (modoEspelhoAtivo()) {
     throw new Error('Modo espelho: você está vendo a conta do cliente. Conectar o WhatsApp precisa ser feito por ele.')
+  }
+
+  // Edição liberada na conta do cliente: "Forçar nova conexão" desloga e apaga
+  // a instância real dele — o botão mais perigoso de uma conta pagante. Esse
+  // continua sendo só do próprio cliente (decisão do dono em 10/12/2026).
+  if (forcar && dadosEdicaoEspelho()) {
+    throw new Error('Você está na conta do cliente: "Forçar nova conexão" apaga a conexão dele e precisa ser feito por ele.')
   }
 
   // RERESOLVE o nome da instância no momento do clique, em vez de confiar no

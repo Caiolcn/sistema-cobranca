@@ -37,6 +37,33 @@ export function modoEspelhoAtivo() {
 
 export function limparModoEspelho() {
   sessionStorage.removeItem(CHAVE)
+  sessionStorage.removeItem(CHAVE_EDITANDO)
+}
+
+/**
+ * "Liberar edição": tira a trava de escrita mas continua na sessão do cliente.
+ * Guarda o nome da conta só para a tarja vermelha lembrar que tudo o que for
+ * salvo agora vale de verdade na conta dele. A trava lê só CHAVE, então com
+ * CHAVE_EDITANDO a escrita passa normalmente.
+ */
+const CHAVE_EDITANDO = 'mensalli_espelho_editando'
+
+export function liberarEdicaoEspelho() {
+  const dados = dadosModoEspelho()
+  sessionStorage.setItem(CHAVE_EDITANDO, JSON.stringify({
+    conta: dados?.conta || null,
+    email: dados?.email || null,
+  }))
+  sessionStorage.removeItem(CHAVE)
+}
+
+export function dadosEdicaoEspelho() {
+  try {
+    const bruto = sessionStorage.getItem(CHAVE_EDITANDO)
+    return bruto ? JSON.parse(bruto) : null
+  } catch {
+    return null
+  }
 }
 
 /** Erro devolvido no lugar de qualquer escrita, no formato do PostgrestError. */
