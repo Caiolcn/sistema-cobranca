@@ -112,13 +112,13 @@ export default function Select({
   const searchInputRef = useRef(null)
   const dropdownRef = useRef(null)
 
-  // Dentro de um Modal do DS a lista abre NO FLUXO do modal: empurra o
-  // conteúdo e o modal cresce para caber (até o limite dele, depois rola).
-  // Antes ela abria absoluta dentro do corpo do modal, espremida numa rolagem
-  // minúscula; e com `portal` saía por fora do modal — o dono não gostou de
-  // nenhum dos dois (28/11/2026). Fora de modal, nada muda.
+  // Dentro de um Modal do DS a lista abre POR CIMA do conteúdo (fixed, via
+  // portal), mas presa dentro dos limites do modal. Histórico do que o dono
+  // recusou: absoluta no corpo do modal (espremida numa rolagem minúscula),
+  // portal solto (saía por fora do modal) — 28/11/2026 — e no fluxo do modal
+  // (empurrava os campos de baixo) — 11/12/2026. Fora de modal, nada muda.
   const [emModal, setEmModal] = useState(false)
-  const usaPortal = portal && !emModal
+  const usaPortal = portal || emModal
 
   // Posição do dropdown no modo portal (position: fixed). Abre para baixo se
   // couber; se não, abre para cima. A altura usa o espaço que sobra na tela.
@@ -129,17 +129,22 @@ export default function Select({
     const rect = (triggerRef.current || fieldRef.current).getBoundingClientRect()
     const margin = 8
     const gap = 4
-    const vw = window.innerWidth
     // Com teclado aberto no celular, a área visível é menor que a janela
     const vh = window.visualViewport ? Math.min(window.innerHeight, window.visualViewport.height + window.visualViewport.offsetTop) : window.innerHeight
-    const width = Math.max(220, rect.width)
+    // Limites: a tela, ou — dentro de modal — a caixa do modal (a lista nunca
+    // passa da borda dele).
+    const modal = fieldRef.current.closest('.ds-modal')
+    const caixa = modal
+      ? (() => { const r = modal.getBoundingClientRect(); return { top: Math.max(0, r.top), bottom: Math.min(vh, r.bottom), left: r.left, right: r.right } })()
+      : { top: 0, bottom: vh, left: 0, right: window.innerWidth }
+    const width = modal ? rect.width : Math.max(220, rect.width)
     let left = rect.left
-    if (left + width > vw - margin) left = vw - width - margin
-    if (left < margin) left = margin
+    if (left + width > caixa.right - margin) left = caixa.right - width - margin
+    if (left < caixa.left + margin) left = caixa.left + margin
 
     const desejado = showAll ? vh : 320
-    const abaixo = vh - rect.bottom - gap - margin
-    const acima = rect.top - gap - margin
+    const abaixo = caixa.bottom - rect.bottom - gap - margin
+    const acima = rect.top - caixa.top - gap - margin
     const paraCima = abaixo < Math.min(desejado, 240) && acima > abaixo
     const maxHeight = Math.max(120, Math.min(desejado, paraCima ? acima : abaixo))
     setPortalPos(paraCima
@@ -152,13 +157,8 @@ export default function Select({
   useLayoutEffect(() => {
     if (!isOpen) { setEmModal(false); return }
     const dentro = !!fieldRef.current?.closest('.ds-modal')
-    if (dentro) {
-      setEmModal(true)
-      // Mostra a lista inteira: rola o corpo do modal até ela, se precisar
-      requestAnimationFrame(() => dropdownRef.current?.scrollIntoView({ block: 'nearest' }))
-      return
-    }
-    if (!portal) return
+    setEmModal(dentro)
+    if (!portal && !dentro) return
     recalcPortalPos()
     const vv = window.visualViewport
     window.addEventListener('scroll', recalcPortalPos, true)
@@ -403,7 +403,7 @@ export default function Select({
 
       {isOpen && (() => {
         const dropdown = (
-        <div ref={dropdownRef} className={`ds-select-dropdown${showAll ? ' ds-select-dropdown--full' : ''}${emModal ? ' ds-select-dropdown--fluxo' : ''}`} role="presentation"
+        <div ref={dropdownRef} className={`ds-select-dropdown${showAll ? ' ds-select-dropdown--full' : ''}`} role="presentation"
           style={usaPortal ? {
             // 'auto' no lado que não usa: a classe já define top: calc(100% + 4px)
             position: 'fixed', top: portalPos.top ?? 'auto', bottom: portalPos.bottom ?? 'auto', left: portalPos.left,

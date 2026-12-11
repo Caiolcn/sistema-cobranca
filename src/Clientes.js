@@ -26,6 +26,7 @@ import SearchInput from './design-system/components/SearchInput'
 import Input from './design-system/components/Input'
 import Button from './design-system/components/Button'
 import Select from './design-system/components/Select'
+import Modal from './design-system/components/Modal'
 import Switch from './design-system/components/Switch'
 import Checkbox from './design-system/components/Checkbox'
 import Dropdown from './design-system/components/Dropdown'
@@ -273,18 +274,6 @@ export default function Clientes() {
     return () => { cancelado = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clientes, searchParams, userId])
-
-  // Fechar popover ao clicar fora
-  useEffect(() => {
-    const handleClickOutside = (event) => {
-      if (mostrarFiltros && !event.target.closest('.popover-filtros') && !event.target.closest('.btn-filtrar')
-          && !event.target.closest('.ds-select-dropdown')) {
-        setMostrarFiltros(false)
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
-  }, [mostrarFiltros])
 
   useEffect(() => {
     // Filtrar clientes quando busca ou filtros mudarem
@@ -1817,9 +1806,14 @@ Equipe ${nomeEmpresa}`
   }
 
   // Verificar se existem filtros ativos
-  const temFiltrosAtivos = filtroStatus !== 'todos' || filtroPlano !== 'todos' ||
-                           filtroTag !== 'todas' ||
-                           filtroAssinatura !== 'todos' || filtroInadimplente
+  // Quantos filtros da janela estão ligados (o número no botão Filtrar).
+  // Vencimento conta como um só, tenha "de", "até" ou os dois.
+  const qtdFiltrosAtivos = (filtroStatus !== 'todos' ? 1 : 0) + (filtroPlano !== 'todos' ? 1 : 0) +
+                           (filtroTag !== 'todas' ? 1 : 0) + (filtroAssinatura !== 'todos' ? 1 : 0) +
+                           (filtroInadimplente ? 1 : 0) +
+                           (filtroVencimentoDe || filtroVencimentoAte ? 1 : 0) +
+                           (filtroAniversariante ? 1 : 0)
+  const temFiltrosAtivos = qtdFiltrosAtivos > 0
 
   // Situação do aluno — mesmas cores da ficha
   const BadgeSituacao = ({ cliente }) => cliente.bolsista
@@ -1940,7 +1934,8 @@ Equipe ${nomeEmpresa}`
               className="btn-filtrar"
               variant={temFiltrosAtivos ? 'secondary' : 'outline'}
               iconRight="mdi:filter-outline"
-              onClick={() => setMostrarFiltros(!mostrarFiltros)}
+              aria-expanded={mostrarFiltros}
+              onClick={() => setMostrarFiltros(true)}
               style={{ flex: isSmallScreen ? 1 : 'none', height: '36px', minHeight: '36px', boxSizing: 'border-box' }}
             >
               Filtrar
@@ -1961,9 +1956,7 @@ Equipe ${nomeEmpresa}`
                   fontWeight: '700',
                   border: '2px solid var(--color-bg-surface)'
                 }}>
-                  {(filtroStatus !== 'todos' ? 1 : 0) + (filtroPlano !== 'todos' ? 1 : 0) +
-                   (filtroTag !== 'todas' ? 1 : 0) +
-                   (filtroAssinatura !== 'todos' ? 1 : 0) + (filtroInadimplente ? 1 : 0)}
+                  {qtdFiltrosAtivos}
                 </span>
               )}
             </Button>
@@ -2035,66 +2028,17 @@ Equipe ${nomeEmpresa}`
               Adicionar
             </Button>
 
-            {/* Popover de filtros */}
-            {mostrarFiltros && (
-              <div
-                className="popover-filtros"
-                style={{
-                  position: isSmallScreen ? 'fixed' : 'absolute',
-                  top: isSmallScreen ? 0 : '50px',
-                  right: isSmallScreen ? 0 : '0',
-                  left: isSmallScreen ? 0 : 'auto',
-                  bottom: isSmallScreen ? 0 : 'auto',
-                  width: isSmallScreen ? '100%' : '340px',
-                  height: isSmallScreen ? '100dvh' : 'auto',
-                  maxHeight: isSmallScreen ? '100dvh' : 'calc(100vh - 70px)',
-                  backgroundColor: 'var(--color-bg-surface)',
-                  borderRadius: isSmallScreen ? 0 : 'var(--radius-lg)',
-                  boxShadow: isSmallScreen ? 'none' : 'var(--shadow-lg)',
-                  border: isSmallScreen ? 'none' : '1px solid var(--color-border-subtle)',
-                  zIndex: 1001,
-                  overflowY: 'auto',
-                  display: 'flex',
-                  flexDirection: 'column'
-                }}
-              >
-                {/* Header do popover */}
-                <div style={{
-                  padding: '16px',
-                  borderBottom: '1px solid var(--color-border-subtle)',
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  position: 'sticky',
-                  top: 0,
-                  backgroundColor: 'var(--color-bg-surface)',
-                  zIndex: 1
-                }}>
-                  <h3 style={{ margin: 0, fontSize: '15px', fontWeight: '600', color: 'var(--color-text-primary)' }}>
-                    Filtros
-                  </h3>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    iconOnly
-                    icon="mdi:close"
-                    aria-label="Fechar filtros"
-                    onClick={() => setMostrarFiltros(false)}
-                  />
-                </div>
-
-                {/* Conteúdo dos filtros */}
-                <div style={{ padding: '16px' }}>
-                  {/* Filtro por Nome */}
-                  <div style={{ marginBottom: '16px' }}>
-                    <SearchInput
-                      label="Nome do Aluno"
-                      value={busca}
-                      onChange={(e) => setBusca(e.target.value)}
-                      placeholder="Buscar por nome..."
-                    />
-                  </div>
-
+            {/* Filtros — Modal do DS, igual ao de Vendas/Financeiro. A busca
+                por nome fica na tela (é o que mais se usa); aqui só o resto.
+                Os filtros valem na hora; o botão mostra quantos alunos sobram. */}
+            <Modal
+              isOpen={mostrarFiltros}
+              onClose={() => setMostrarFiltros(false)}
+              title="Filtros"
+              size="sm"
+            >
+              <Modal.Body>
+                <div>
                   {/* Filtro Status */}
                   <div style={{ marginBottom: '16px' }}>
                     <Select
@@ -2161,19 +2105,18 @@ Equipe ${nomeEmpresa}`
 
                   {/* Filtro por Vencimento */}
                   <div style={{ marginBottom: '16px' }}>
-                    <label className="ds-input-label" style={{ display: 'block', marginBottom: '8px' }}>
-                      Próximo Vencimento
-                    </label>
+                    <span className="ds-input-label" style={{ display: 'block', marginBottom: '6px' }}>
+                      Próximo vencimento
+                    </span>
                     <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                       <DateField value={filtroVencimentoDe} onChange={setFiltroVencimentoDe} />
-                      <span style={{ fontSize: '12px', color: 'var(--color-text-muted)' }}>até</span>
+                      <span style={{ color: 'var(--color-text-muted)', fontSize: 'var(--text-xs)', fontWeight: 500 }}>até</span>
                       <DateField value={filtroVencimentoAte} onChange={setFiltroVencimentoAte} />
                     </div>
                   </div>
 
                   {/* Filtro Aniversariantes */}
                   <div style={{
-                    marginBottom: '16px',
                     padding: '10px 12px',
                     backgroundColor: filtroAniversariante ? 'var(--mensalli-green-50)' : 'var(--neutral-50)',
                     borderRadius: 'var(--radius-lg)',
@@ -2186,52 +2129,37 @@ Equipe ${nomeEmpresa}`
                       onChange={(e) => setFiltroAniversariante(e.target.checked)}
                     />
                   </div>
-
                 </div>
-
-                {/* Rodapé fixo: Aplicar + Limpar. Os filtros já valem na hora,
-                    mas no celular o painel cobre a tela toda e o dono ficava
-                    sem saída — o "Ver alunos" fecha o painel e mostra a lista. */}
-                <div style={{
-                  position: 'sticky',
-                  bottom: 0,
-                  marginTop: 'auto',
-                  padding: isSmallScreen ? '12px 16px calc(12px + env(safe-area-inset-bottom))' : '12px 16px',
-                  borderTop: '1px solid var(--color-border-subtle)',
-                  backgroundColor: 'var(--color-bg-surface)',
-                  display: 'flex',
-                  gap: '8px'
-                }}>
-                  <Button
-                    variant="gray"
-                    icon="mdi:filter-off-outline"
-                    style={{ flex: 1 }}
-                    onClick={() => {
-                      setFiltroStatus('todos')
-                      setFiltroPlano('todos')
-                      setFiltroTag('todas')
-                      setFiltroAssinatura('todos')
-                      setFiltroInadimplente(false)
-                      setFiltroVencimentoDe('')
-                      setFiltroVencimentoAte('')
-                      setFiltroAniversariante(false)
-                      setBusca('')
-                      setSearchParams({})
-                    }}
-                  >
-                    Limpar
-                  </Button>
-                  <Button
-                    variant="primary"
-                    icon="mdi:check"
-                    style={{ flex: 2 }}
-                    onClick={() => setMostrarFiltros(false)}
-                  >
-                    {`Ver ${clientesFiltrados.length} ${clientesFiltrados.length === 1 ? 'aluno' : 'alunos'}`}
-                  </Button>
-                </div>
-              </div>
-            )}
+              </Modal.Body>
+              <Modal.Footer>
+                <Button
+                  variant="outline"
+                  disabled={qtdFiltrosAtivos === 0}
+                  style={{ flex: 1 }}
+                  onClick={() => {
+                    // Limpa só o que está na janela; a busca da tela fica.
+                    setFiltroStatus('todos')
+                    setFiltroPlano('todos')
+                    setFiltroTag('todas')
+                    setFiltroAssinatura('todos')
+                    setFiltroInadimplente(false)
+                    setFiltroVencimentoDe('')
+                    setFiltroVencimentoAte('')
+                    setFiltroAniversariante(false)
+                    setSearchParams({})
+                  }}
+                >
+                  Limpar
+                </Button>
+                <Button
+                  variant="primary"
+                  style={{ flex: 2 }}
+                  onClick={() => setMostrarFiltros(false)}
+                >
+                  {`Ver ${clientesFiltrados.length} ${clientesFiltrados.length === 1 ? 'aluno' : 'alunos'}`}
+                </Button>
+              </Modal.Footer>
+            </Modal>
           </div>
         </div>
       </div>
