@@ -4,15 +4,15 @@ import { Icon } from '@iconify/react'
 import { supabase } from '../supabaseClient'
 
 const TIPOS = {
-  pagamento: { icon: 'fluent:money-20-regular', cor: '#10b981', bg: '#ecfdf5' },
-  lead: { icon: 'fluent:person-add-20-regular', cor: '#8b5cf6', bg: '#f5f3ff' },
-  cadastro: { icon: 'mdi:file-document-edit-outline', cor: '#d97706', bg: '#fffbeb' },
-  agendamento: { icon: 'fluent:calendar-20-regular', cor: '#ec4899', bg: '#fdf2f8' },
-  vencendo: { icon: 'fluent:alert-20-regular', cor: '#f59e0b', bg: '#fffbeb' },
-  atrasada: { icon: 'fluent:error-circle-20-regular', cor: '#ef4444', bg: '#fef2f2' },
-  evasao: { icon: 'mdi:shield-alert-outline', cor: '#dc2626', bg: '#fef2f2' },
-  novidade: { icon: 'material-symbols:campaign-outline-rounded', cor: '#8867A1', bg: '#f3eefa' },
-  venda: { icon: 'mdi:storefront-outline', cor: '#059669', bg: '#ecfdf5' },
+  pagamento: { icon: 'fluent:money-20-regular', cor: 'var(--color-brand-fill)', bg: 'var(--mensalli-green-50)' },
+  lead: { icon: 'fluent:person-add-20-regular', cor: 'var(--info-700)', bg: 'var(--info-50)' },
+  cadastro: { icon: 'mdi:file-document-edit-outline', cor: 'var(--warning-700)', bg: 'var(--warning-50)' },
+  agendamento: { icon: 'fluent:calendar-20-regular', cor: 'var(--info-500)', bg: 'var(--info-50)' },
+  vencendo: { icon: 'fluent:alert-20-regular', cor: 'var(--warning-700)', bg: 'var(--warning-50)' },
+  atrasada: { icon: 'fluent:error-circle-20-regular', cor: 'var(--danger-500)', bg: 'var(--danger-50)' },
+  evasao: { icon: 'mdi:shield-alert-outline', cor: 'var(--danger-700)', bg: 'var(--danger-50)' },
+  novidade: { icon: 'material-symbols:campaign-outline-rounded', cor: 'var(--info-700)', bg: 'var(--info-50)' },
+  venda: { icon: 'mdi:storefront-outline', cor: 'var(--color-brand-fill)', bg: 'var(--mensalli-green-50)' },
 }
 
 // 📢 Changelog do produto no sino. Antes era um array hardcoded aqui — e por
@@ -277,12 +277,12 @@ export default function NotificacoesDropdown({ userId, onClose, onMarcarLidos })
         position: 'absolute',
         top: 'calc(100% + 8px)',
         right: 0,
-        width: '380px',
+        width: 'min(380px, calc(100vw - 24px))',
         maxHeight: '480px',
-        backgroundColor: 'white',
-        borderRadius: '12px',
-        border: '1px solid #e5e7eb',
-        boxShadow: '0 12px 32px rgba(0,0,0,0.12)',
+        backgroundColor: 'var(--neutral-0)',
+        borderRadius: 'var(--radius-xl)',
+        border: '1px solid var(--neutral-200)',
+        boxShadow: 'var(--shadow-lg)',
         zIndex: 202,
         display: 'flex',
         flexDirection: 'column',
@@ -291,23 +291,23 @@ export default function NotificacoesDropdown({ userId, onClose, onMarcarLidos })
       <div
         style={{
           padding: '14px 16px',
-          borderBottom: '1px solid #f0f0f0',
+          borderBottom: '1px solid var(--neutral-100)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
         }}
       >
-        <div style={{ fontSize: '14px', fontWeight: '700', color: '#344848' }}>Notificações</div>
-        <div style={{ fontSize: '12px', color: '#9ca3af' }}>Hoje</div>
+        <h2 style={{ margin: 0, fontSize: '14px', fontWeight: '700', color: 'var(--color-text-primary)' }}>Notificações</h2>
+        <div style={{ fontSize: '12px', color: 'var(--color-text-muted)' }}>Hoje</div>
       </div>
       <div style={{ flex: 1, overflowY: 'auto', padding: '6px' }}>
         {loading && (
-          <div style={{ padding: '24px', textAlign: 'center', color: '#999', fontSize: '13px' }}>
+          <div role="status" style={{ padding: '24px', textAlign: 'center', color: 'var(--color-text-muted)', fontSize: '13px' }}>
             Carregando...
           </div>
         )}
         {!loading && itens.length === 0 && (
-          <div style={{ padding: '40px 20px', textAlign: 'center', color: '#9ca3af' }}>
+          <div style={{ padding: '40px 20px', textAlign: 'center', color: 'var(--color-text-muted)' }}>
             <Icon icon="fluent:alert-off-20-regular" width="36" height="36" />
             <div style={{ fontSize: '13px', marginTop: '8px' }}>
               Nenhuma notificação por enquanto
@@ -318,9 +318,11 @@ export default function NotificacoesDropdown({ userId, onClose, onMarcarLidos })
           itens.map((item) => {
             const tipo = TIPOS[item.tipo]
             const isNovidade = item.tipo === 'novidade'
+            const Linha = isNovidade ? 'div' : 'button'
             return (
-              <div
+              <Linha
                 key={item.id}
+                type={isNovidade ? undefined : 'button'}
                 onClick={() => {
                   if (isNovidade) return
                   navigate(item.link)
@@ -330,18 +332,23 @@ export default function NotificacoesDropdown({ userId, onClose, onMarcarLidos })
                   display: 'flex',
                   gap: '12px',
                   padding: '10px 12px',
-                  borderRadius: '8px',
+                  borderRadius: 'var(--radius-lg)',
+                  width: '100%',
+                  border: 'none',
+                  background: 'transparent',
+                  textAlign: 'left',
+                  font: 'inherit',
                   cursor: isNovidade ? 'default' : 'pointer',
                   transition: 'background-color 0.15s',
                 }}
-                onMouseEnter={(e) => { if (!isNovidade) e.currentTarget.style.backgroundColor = '#f9fafb' }}
+                onMouseEnter={(e) => { if (!isNovidade) e.currentTarget.style.backgroundColor = 'var(--neutral-50)' }}
                 onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
               >
                 <div
                   style={{
                     width: '36px',
                     height: '36px',
-                    borderRadius: '8px',
+                    borderRadius: 'var(--radius-lg)',
                     backgroundColor: tipo.bg,
                     color: tipo.cor,
                     display: 'flex',
@@ -360,7 +367,7 @@ export default function NotificacoesDropdown({ userId, onClose, onMarcarLidos })
                       gap: '6px',
                       fontSize: '13px',
                       fontWeight: '600',
-                      color: '#111',
+                      color: 'var(--color-text-primary)',
                       overflow: 'hidden',
                       textOverflow: isNovidade ? 'clip' : 'ellipsis',
                       whiteSpace: isNovidade ? 'normal' : 'nowrap',
@@ -371,8 +378,8 @@ export default function NotificacoesDropdown({ userId, onClose, onMarcarLidos })
                         style={{
                           fontSize: '10px',
                           fontWeight: '700',
-                          color: '#8867A1',
-                          background: '#ece2f6',
+                          color: 'var(--info-700)',
+                          background: 'var(--info-100)',
                           borderRadius: '20px',
                           padding: '1px 8px',
                           flexShrink: 0,
@@ -386,7 +393,7 @@ export default function NotificacoesDropdown({ userId, onClose, onMarcarLidos })
                   <div
                     style={{
                       fontSize: '12px',
-                      color: '#6b7280',
+                      color: 'var(--color-text-muted)',
                       marginTop: '1px',
                       whiteSpace: isNovidade ? 'normal' : 'nowrap',
                       overflow: isNovidade ? 'visible' : 'hidden',
@@ -397,7 +404,7 @@ export default function NotificacoesDropdown({ userId, onClose, onMarcarLidos })
                     {item.sub}
                   </div>
                 </div>
-              </div>
+              </Linha>
             )
           })}
       </div>

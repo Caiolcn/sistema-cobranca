@@ -29,6 +29,10 @@ import Checkbox from './design-system/components/Checkbox'
 import Switch from './design-system/components/Switch'
 import Badge from './design-system/components/Badge'
 import EmptyState from './design-system/components/EmptyState'
+import Table from './design-system/components/Table'
+import Modal from './design-system/components/Modal'
+import Textarea from './design-system/components/Textarea'
+import Tabs from './design-system/components/Tabs'
 import './components/BioEditor.css'
 import './AgendamentoOnline.css'
 
@@ -1415,508 +1419,269 @@ function Configuracao({ secao = 'config' }) {
     </div>
   )
 
-  const renderPlanos = () => (
+  const renderPlanos = () => {
+    const formatarValorPlano = (valor) =>
+      (parseFloat(valor) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+
+    const statusPlano = (plano) => (
+      <Badge variant={plano.ativo ? 'success' : 'default'} dot size="sm">
+        {plano.ativo ? 'Ativo' : 'Inativo'}
+      </Badge>
+    )
+
+    const acoesPlano = (plano, size = 'sm') => (
+      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+        <Button
+          variant="ghost"
+          size={size}
+          icon="material-symbols:edit-outline"
+          iconOnly
+          aria-label={`Editar plano ${plano.nome}`}
+          title="Editar"
+          onClick={(e) => { e.stopPropagation(); abrirModalEditarPlano(plano) }}
+        />
+        <Button
+          variant="ghost"
+          size={size}
+          icon={plano.ativo ? 'material-symbols:toggle-on' : 'material-symbols:toggle-off'}
+          iconOnly
+          aria-label={plano.ativo ? `Desativar plano ${plano.nome}` : `Ativar plano ${plano.nome}`}
+          title={plano.ativo ? 'Desativar' : 'Ativar'}
+          onClick={(e) => { e.stopPropagation(); togglePlanoAtivo(plano.id, !plano.ativo) }}
+        />
+        <Button
+          variant="danger-soft"
+          size={size}
+          icon="material-symbols:delete-outline"
+          iconOnly
+          aria-label={`Excluir plano ${plano.nome}`}
+          title="Excluir"
+          onClick={(e) => { e.stopPropagation(); excluirPlano(plano) }}
+        />
+      </div>
+    )
+
+    return (
     <div>
-      <div style={{ backgroundColor: 'white', borderRadius: '8px', padding: isSmallScreen ? '16px' : '24px', border: '1px solid #e5e7eb', boxShadow: 'none' }}>
-        <div style={{ display: 'flex', flexDirection: isSmallScreen ? 'column' : 'row', justifyContent: 'space-between', alignItems: isSmallScreen ? 'stretch' : 'center', gap: isSmallScreen ? '16px' : '0', marginBottom: '24px' }}>
-          <h3 style={{ margin: 0, fontSize: isSmallScreen ? '16px' : '18px', fontWeight: '600', color: '#333' }}>
-            Planos de Mensalidade
-          </h3>
-          <button
-            onClick={abrirModalNovoPlan}
-            style={{
-              backgroundColor: '#2196F3',
-              color: 'white',
-              padding: '10px 20px',
-              border: 'none',
-              borderRadius: '6px',
-              fontSize: '14px',
-              fontWeight: '500',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '8px'
-            }}
-          >
-            <Icon icon="material-symbols:add" width="18" />
-            Adicionar Plano
-          </button>
+      <Card padding={isSmallScreen ? 'default' : 'spacious'}>
+        {/* O nome da aba já aparece no menu de seções; aqui vai só o resumo e a ação principal */}
+        <div style={{
+          display: 'flex',
+          flexDirection: isSmallScreen ? 'column' : 'row',
+          justifyContent: 'space-between',
+          alignItems: isSmallScreen ? 'stretch' : 'center',
+          gap: '12px',
+          marginBottom: '20px'
+        }}>
+          <p className="ds-text-body" style={{ margin: 0, color: 'var(--color-text-secondary)' }}>
+            Os planos de mensalidade que você oferece. Cada aluno fica em um deles.
+          </p>
+          <Button variant="primary" icon="material-symbols:add" onClick={abrirModalNovoPlan} fullWidth={isSmallScreen}>
+            Adicionar plano
+          </Button>
         </div>
 
         {planos.length === 0 ? (
-          <div style={{ padding: '60px 20px', textAlign: 'center' }}>
-            <Icon icon="mdi:package-variant-closed" width="64" height="64" style={{ color: '#ccc' }} />
-            <p style={{ color: '#999', fontSize: '16px', margin: '12px 0 0 0' }}>
-              Nenhum plano cadastrado
-            </p>
-            <p style={{ color: '#ccc', fontSize: '14px', margin: '8px 0 0 0' }}>
-              Clique em "Adicionar Plano" para começar
-            </p>
-          </div>
+          <EmptyState
+            variant="first-use"
+            icon="mdi:package-variant-closed"
+            title="Nenhum plano cadastrado"
+            description={'Toque em "Adicionar plano" para começar.'}
+          />
         ) : isSmallScreen ? (
-          /* Cards para Mobile/Tablet */
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          /* ===== CELULAR: CARTÕES ===== */
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
             {planos.map((plano) => (
-              <div
+              <Card
                 key={plano.id}
-                style={{
-                  backgroundColor: '#f9f9f9',
-                  borderRadius: '8px',
-                  padding: '16px',
-                  borderLeft: `4px solid ${plano.ativo ? '#4CAF50' : '#ccc'}`
+                padding="tight"
+                onClick={() => abrirModalEditarPlano(plano)}
+                role="button"
+                tabIndex={0}
+                aria-label={`Editar plano ${plano.nome}`}
+                onKeyDown={(e) => {
+                  if (e.target !== e.currentTarget) return
+                  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abrirModalEditarPlano(plano) }
                 }}
+                style={{ cursor: 'pointer', borderLeft: `4px solid ${plano.ativo ? 'var(--color-brand-fill)' : 'var(--neutral-300)'}` }}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '12px' }}>
-                  <div>
-                    <p style={{ fontSize: '15px', fontWeight: '600', color: '#333', margin: '0 0 4px 0' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px', marginBottom: '8px' }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 'var(--text-md)', fontWeight: 600, color: 'var(--color-text-primary)', marginBottom: '2px' }}>
                       {plano.nome}
-                    </p>
-                    <p style={{ fontSize: '18px', fontWeight: '700', color: '#333', margin: 0 }}>
-                      R$ {parseFloat(plano.valor).toFixed(2)}
-                    </p>
+                    </div>
+                    <div style={{ fontSize: 'var(--text-lg)', fontWeight: 700, color: 'var(--color-text-primary)' }}>
+                      {formatarValorPlano(plano.valor)}
+                    </div>
                   </div>
-                  <span style={{
-                    backgroundColor: plano.ativo ? '#e8f5e9' : '#ffebee',
-                    color: plano.ativo ? '#2e7d32' : '#c62828',
-                    padding: '4px 10px',
-                    borderRadius: '12px',
-                    fontSize: '11px',
-                    fontWeight: '600'
-                  }}>
-                    {plano.ativo ? 'Ativo' : 'Inativo'}
-                  </span>
+                  <div style={{ flexShrink: 0 }}>{statusPlano(plano)}</div>
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <p style={{ fontSize: '13px', color: '#666', margin: 0, textTransform: 'capitalize' }}>
-                    Ciclo: {descreverCicloPlano(plano)}
-                  </p>
-                  <div style={{ display: 'flex', gap: '8px' }}>
-                    <button
-                      onClick={() => abrirModalEditarPlano(plano)}
-                      style={{
-                        backgroundColor: 'white',
-                        border: '1px solid #ddd',
-                        color: '#2196F3',
-                        cursor: 'pointer',
-                        padding: '8px',
-                        borderRadius: '6px'
-                      }}
-                    >
-                      <Icon icon="material-symbols:edit-outline" width="18" />
-                    </button>
-                    <button
-                      onClick={() => togglePlanoAtivo(plano.id, !plano.ativo)}
-                      style={{
-                        backgroundColor: 'white',
-                        border: '1px solid #ddd',
-                        color: plano.ativo ? '#ff9800' : '#4CAF50',
-                        cursor: 'pointer',
-                        padding: '8px',
-                        borderRadius: '6px'
-                      }}
-                    >
-                      <Icon icon={plano.ativo ? 'material-symbols:toggle-on' : 'material-symbols:toggle-off'} width="18" />
-                    </button>
-                    <button
-                      onClick={() => excluirPlano(plano)}
-                      style={{
-                        backgroundColor: 'white',
-                        border: '1px solid #ddd',
-                        color: '#f44336',
-                        cursor: 'pointer',
-                        padding: '8px',
-                        borderRadius: '6px'
-                      }}
-                    >
-                      <Icon icon="material-symbols:delete-outline" width="18" />
-                    </button>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', borderTop: '1px solid var(--color-border-subtle)', paddingTop: '8px' }}>
+                  <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)', textTransform: 'capitalize' }}>
+                    {descreverCicloPlano(plano)}
                   </div>
+                  {acoesPlano(plano)}
                 </div>
-              </div>
+              </Card>
             ))}
           </div>
         ) : (
-          /* Tabela para Desktop */
-          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-            <thead>
-              <tr style={{ backgroundColor: '#f9f9f9', borderBottom: '2px solid #e0e0e0' }}>
-                <th style={{ padding: '12px 16px', textAlign: 'left', fontSize: '12px', fontWeight: '600', color: '#666', textTransform: 'uppercase' }}>
-                  Nome
-                </th>
-                <th style={{ padding: '12px 16px', textAlign: 'left', fontSize: '12px', fontWeight: '600', color: '#666', textTransform: 'uppercase' }}>
-                  Valor
-                </th>
-                <th style={{ padding: '12px 16px', textAlign: 'left', fontSize: '12px', fontWeight: '600', color: '#666', textTransform: 'uppercase' }}>
-                  Ciclo
-                </th>
-                <th style={{ padding: '12px 16px', textAlign: 'center', fontSize: '12px', fontWeight: '600', color: '#666', textTransform: 'uppercase' }}>
-                  Status
-                </th>
-                <th style={{ padding: '12px 16px', textAlign: 'right', fontSize: '12px', fontWeight: '600', color: '#666', textTransform: 'uppercase' }}>
-                  Ações
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {planos.map((plano) => (
-                <tr
-                  key={plano.id}
-                  style={{ borderBottom: '1px solid #e5e7eb' }}
-                  onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#f9f9f9'}
-                  onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'white'}
-                >
-                  <td style={{ padding: '12px 16px', fontSize: '14px', color: '#333', fontWeight: '500' }}>
-                    {plano.nome}
-                  </td>
-                  <td style={{ padding: '12px 16px', fontSize: '14px', color: '#333' }}>
-                    R$ {parseFloat(plano.valor).toFixed(2)}
-                  </td>
-                  <td style={{ padding: '12px 16px', fontSize: '14px', color: '#666', textTransform: 'capitalize' }}>
+          /* ===== COMPUTADOR: TABELA ===== */
+          <Table
+            data={planos}
+            rowKey="id"
+            onRowClick={(plano) => abrirModalEditarPlano(plano)}
+            columns={[
+              {
+                key: 'nome',
+                label: 'Nome',
+                render: (plano) => (
+                  <span style={{ fontWeight: 600, color: 'var(--color-text-primary)' }}>{plano.nome}</span>
+                )
+              },
+              {
+                key: 'valor',
+                label: 'Valor',
+                render: (plano) => formatarValorPlano(plano.valor)
+              },
+              {
+                key: 'ciclo',
+                label: 'Ciclo',
+                render: (plano) => (
+                  <span style={{ color: 'var(--color-text-secondary)', textTransform: 'capitalize' }}>
                     {descreverCicloPlano(plano)}
-                  </td>
-                  <td style={{ padding: '12px 16px', textAlign: 'center' }}>
-                    <span style={{
-                      backgroundColor: plano.ativo ? '#e8f5e9' : '#ffebee',
-                      color: plano.ativo ? '#2e7d32' : '#c62828',
-                      padding: '4px 12px',
-                      borderRadius: '12px',
-                      fontSize: '12px',
-                      fontWeight: '600'
-                    }}>
-                      {plano.ativo ? 'Ativo' : 'Inativo'}
-                    </span>
-                  </td>
-                  <td style={{ padding: '12px 16px', textAlign: 'right' }}>
-                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
-                      <button
-                        onClick={() => abrirModalEditarPlano(plano)}
-                        style={{
-                          backgroundColor: 'transparent',
-                          border: 'none',
-                          color: '#2196F3',
-                          cursor: 'pointer',
-                          padding: '6px',
-                          borderRadius: '4px'
-                        }}
-                        title="Editar"
-                      >
-                        <Icon icon="material-symbols:edit-outline" width="20" />
-                      </button>
-                      <button
-                        onClick={() => togglePlanoAtivo(plano.id, !plano.ativo)}
-                        style={{
-                          backgroundColor: 'transparent',
-                          border: 'none',
-                          color: plano.ativo ? '#ff9800' : '#4CAF50',
-                          cursor: 'pointer',
-                          padding: '6px',
-                          borderRadius: '4px'
-                        }}
-                        title={plano.ativo ? 'Desativar' : 'Ativar'}
-                      >
-                        <Icon icon={plano.ativo ? 'material-symbols:toggle-on' : 'material-symbols:toggle-off'} width="20" />
-                      </button>
-                      <button
-                        onClick={() => excluirPlano(plano)}
-                        style={{
-                          backgroundColor: 'transparent',
-                          border: 'none',
-                          color: '#f44336',
-                          cursor: 'pointer',
-                          padding: '6px',
-                          borderRadius: '4px'
-                        }}
-                        title="Excluir"
-                      >
-                        <Icon icon="material-symbols:delete-outline" width="20" />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                  </span>
+                )
+              },
+              {
+                key: 'status',
+                label: 'Status',
+                align: 'center',
+                render: (plano) => statusPlano(plano)
+              },
+              {
+                key: 'acoes',
+                label: 'Ações',
+                align: 'right',
+                render: (plano) => acoesPlano(plano)
+              }
+            ]}
+          />
         )}
-      </div>
+      </Card>
 
       {/* Modal de Plano */}
-      {mostrarModalPlano && (
-        <div
-          style={{
-            position: 'fixed',
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            backgroundColor: isSmallScreen ? 'white' : 'rgba(0, 0, 0, 0.5)',
-            display: 'flex',
-            alignItems: isSmallScreen ? 'stretch' : 'center',
-            justifyContent: 'center',
-            zIndex: 1000
-          }}
-          onClick={() => setMostrarModalPlano(false)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              backgroundColor: 'white',
-              borderRadius: isSmallScreen ? 0 : '12px',
-              width: isSmallScreen ? '100%' : '90%',
-              maxWidth: isSmallScreen ? '100%' : '450px',
-              height: isSmallScreen ? '100%' : 'auto',
-              maxHeight: isSmallScreen ? '100%' : 'calc(100vh - 40px)',
-              overflow: 'auto',
-              boxShadow: isSmallScreen ? 'none' : '0 4px 20px rgba(0,0,0,0.15)',
-              display: 'flex',
-              flexDirection: 'column'
-            }}
-          >
-            {/* Header */}
-            <div style={{
-              padding: '20px 24px',
-              borderBottom: '1px solid #e5e7eb',
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center'
-            }}>
-              <h3 style={{ margin: 0, fontSize: '18px', fontWeight: '600' }}>
-                {planoEditando ? 'Editar Plano' : 'Novo Plano'}
-              </h3>
-              <button
-                onClick={() => setMostrarModalPlano(false)}
-                style={{
-                  backgroundColor: 'transparent',
-                  border: 'none',
-                  color: '#666',
-                  cursor: 'pointer',
-                  padding: '4px',
-                  display: 'flex',
-                  alignItems: 'center'
-                }}
-              >
-                <Icon icon="material-symbols:close" width="24" />
-              </button>
+      <Modal
+        isOpen={mostrarModalPlano}
+        onClose={() => setMostrarModalPlano(false)}
+        title={planoEditando ? 'Editar plano' : 'Novo plano'}
+        size="sm"
+      >
+        <Modal.Body>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+            <Input
+              label="Nome do plano"
+              required
+              value={formPlano.nome}
+              onChange={(e) => setFormPlano({ ...formPlano, nome: e.target.value })}
+              placeholder="Ex: Plano Básico"
+            />
+
+            <Input
+              label="Valor"
+              required
+              type="number"
+              prefix="R$"
+              value={formPlano.valor}
+              onChange={(e) => setFormPlano({ ...formPlano, valor: e.target.value })}
+              placeholder="0,00"
+              step="0.01"
+              min="0"
+              inputMode="decimal"
+            />
+
+            {/* Tipo do plano */}
+            <div>
+              <div className="ds-input-label">
+                Tipo do plano <span className="ds-input-label__required" aria-hidden="true">*</span>
+              </div>
+              <Tabs
+                variant="segmented"
+                fullWidth
+                aria-label="Tipo do plano"
+                value={formPlano.tipo}
+                onChange={(tipo) => setFormPlano({ ...formPlano, tipo })}
+                items={[
+                  { value: 'recorrente', label: 'Recorrente', icon: 'mdi:refresh' },
+                  { value: 'pacote', label: 'Pacote de aulas', icon: 'mdi:package-variant' }
+                ]}
+              />
+              <p className="ds-text-caption" style={{ margin: '6px 0 0', color: 'var(--color-text-muted)' }}>
+                {formPlano.tipo === 'pacote'
+                  ? 'O aluno compra um número fechado de aulas.'
+                  : 'Cobrança que se repete todo ciclo, como a mensalidade.'}
+              </p>
             </div>
 
-            {/* Body */}
-            <div style={{ padding: '24px' }}>
-              <div style={{ marginBottom: '16px' }}>
-                <label style={{ display: 'block', marginBottom: '6px', fontSize: '14px', fontWeight: '500', color: '#555' }}>
-                  Nome do Plano *
-                </label>
-                <input
-                  type="text"
-                  value={formPlano.nome}
-                  onChange={(e) => setFormPlano({ ...formPlano, nome: e.target.value })}
-                  placeholder="Ex: Plano Básico"
-                  style={{
-                    width: '100%',
-                    padding: '10px',
-                    border: '1px solid #ddd',
-                    borderRadius: '6px',
-                    fontSize: '16px',
-                    boxSizing: 'border-box'
-                  }}
+            {/* Número de aulas (só para pacote) */}
+            {formPlano.tipo === 'pacote' && (
+              <Input
+                label="Número de aulas"
+                required
+                type="number"
+                value={formPlano.numero_aulas}
+                onChange={(e) => setFormPlano({ ...formPlano, numero_aulas: e.target.value })}
+                placeholder="Ex: 8"
+                min="1"
+                inputMode="numeric"
+                helper="Quantidade de aulas que o aluno pode fazer com este pacote"
+              />
+            )}
+
+            {/* Ciclo de cobrança (só para recorrente) */}
+            {formPlano.tipo === 'recorrente' && (
+              <Select
+                label="Ciclo de cobrança"
+                required
+                value={formPlano.ciclo}
+                onChange={(v) => v && setFormPlano({ ...formPlano, ciclo: v })}
+                options={[
+                  { value: 'mensal', label: 'Mensal' },
+                  { value: 'trimestral', label: 'Trimestral' },
+                  { value: 'semestral', label: 'Semestral' },
+                  { value: 'anual', label: 'Anual' }
+                ]}
+              />
+            )}
+
+            <Textarea
+              label="Descrição (opcional)"
+              value={formPlano.descricao}
+              onChange={(e) => setFormPlano({ ...formPlano, descricao: e.target.value })}
+              placeholder="Descreva os benefícios do plano..."
+              rows={3}
+            />
+
+            {planoEditando?.id && planoEditando.mensalidadesFuturas > 0 && (
+              <Alert variant="warning">
+                <Checkbox
+                  checked={atualizarMensalidadesFuturas}
+                  onChange={(e) => setAtualizarMensalidadesFuturas(e.target.checked)}
+                  label={`Atualizar ${planoEditando.mensalidadesFuturas} mensalidade(s) futura(s) com o novo valor`}
                 />
-              </div>
-
-              <div style={{ marginBottom: '16px' }}>
-                <label style={{ display: 'block', marginBottom: '6px', fontSize: '14px', fontWeight: '500', color: '#555' }}>
-                  Valor (R$) *
-                </label>
-                <input
-                  type="number"
-                  value={formPlano.valor}
-                  onChange={(e) => setFormPlano({ ...formPlano, valor: e.target.value })}
-                  placeholder="0.00"
-                  step="0.01"
-                  min="0"
-                  style={{
-                    width: '100%',
-                    padding: '10px',
-                    border: '1px solid #ddd',
-                    borderRadius: '6px',
-                    fontSize: '16px',
-                    boxSizing: 'border-box'
-                  }}
-                />
-              </div>
-
-              {/* Tipo do Plano */}
-              <div style={{ marginBottom: '16px' }}>
-                <label style={{ display: 'block', marginBottom: '6px', fontSize: '14px', fontWeight: '500', color: '#555' }}>
-                  Tipo do Plano *
-                </label>
-                <div style={{ display: 'flex', gap: '8px' }}>
-                  {[
-                    { value: 'recorrente', label: 'Recorrente', icon: 'mdi:refresh' },
-                    { value: 'pacote', label: 'Pacote de Aulas', icon: 'mdi:package-variant' }
-                  ].map(opt => (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      onClick={() => setFormPlano({ ...formPlano, tipo: opt.value })}
-                      style={{
-                        flex: 1,
-                        padding: '10px 12px',
-                        borderRadius: '8px',
-                        border: `2px solid ${formPlano.tipo === opt.value ? '#2196F3' : '#e0e0e0'}`,
-                        backgroundColor: formPlano.tipo === opt.value ? '#e3f2fd' : 'white',
-                        color: formPlano.tipo === opt.value ? '#1565C0' : '#666',
-                        fontSize: '13px',
-                        fontWeight: '600',
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: '6px',
-                        transition: 'all 0.2s'
-                      }}
-                    >
-                      <Icon icon={opt.icon} width={18} />
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Número de Aulas (só para pacote) */}
-              {formPlano.tipo === 'pacote' && (
-                <div style={{ marginBottom: '16px' }}>
-                  <label style={{ display: 'block', marginBottom: '6px', fontSize: '14px', fontWeight: '500', color: '#555' }}>
-                    Número de Aulas *
-                  </label>
-                  <input
-                    type="number"
-                    value={formPlano.numero_aulas}
-                    onChange={(e) => setFormPlano({ ...formPlano, numero_aulas: e.target.value })}
-                    placeholder="Ex: 8"
-                    min="1"
-                    style={{
-                      width: '100%',
-                      padding: '10px',
-                      border: '1px solid #ddd',
-                      borderRadius: '6px',
-                      fontSize: '16px',
-                      boxSizing: 'border-box'
-                    }}
-                  />
-                  <span style={{ fontSize: '12px', color: '#888', marginTop: '4px', display: 'block' }}>
-                    Quantidade de aulas que o aluno pode fazer com este pacote
-                  </span>
-                </div>
-              )}
-
-              {/* Ciclo de Cobrança (só para recorrente) */}
-              {formPlano.tipo === 'recorrente' && (
-                <div style={{ marginBottom: '16px' }}>
-                  <label style={{ display: 'block', marginBottom: '6px', fontSize: '14px', fontWeight: '500', color: '#555' }}>
-                    Ciclo de Cobrança *
-                  </label>
-                  <select
-                    value={formPlano.ciclo}
-                    onChange={(e) => setFormPlano({ ...formPlano, ciclo: e.target.value })}
-                    style={{
-                      width: '100%',
-                      padding: '10px',
-                      border: '1px solid #ddd',
-                      borderRadius: '6px',
-                      fontSize: '16px',
-                      cursor: 'pointer',
-                      boxSizing: 'border-box',
-                      backgroundColor: 'white'
-                    }}
-                  >
-                    <option value="mensal">Mensal</option>
-                    <option value="trimestral">Trimestral</option>
-                    <option value="semestral">Semestral</option>
-                    <option value="anual">Anual</option>
-                  </select>
-                </div>
-              )}
-
-              <div style={{ marginBottom: '16px' }}>
-                <label style={{ display: 'block', marginBottom: '6px', fontSize: '14px', fontWeight: '500', color: '#555' }}>
-                  Descrição (opcional)
-                </label>
-                <textarea
-                  value={formPlano.descricao}
-                  onChange={(e) => setFormPlano({ ...formPlano, descricao: e.target.value })}
-                  placeholder="Descreva os benefícios do plano..."
-                  rows="3"
-                  style={{
-                    width: '100%',
-                    padding: '10px',
-                    border: '1px solid #ddd',
-                    borderRadius: '6px',
-                    fontSize: '16px',
-                    fontFamily: 'inherit',
-                    resize: 'vertical',
-                    boxSizing: 'border-box'
-                  }}
-                />
-              </div>
-
-              {planoEditando?.id && planoEditando.mensalidadesFuturas > 0 && (
-                <div style={{ padding: '12px', backgroundColor: '#fff3e0', borderRadius: '6px', marginBottom: '16px' }}>
-                  <label style={{ display: 'flex', alignItems: 'center', cursor: 'pointer', gap: '8px' }}>
-                    <input
-                      type="checkbox"
-                      checked={atualizarMensalidadesFuturas}
-                      onChange={(e) => setAtualizarMensalidadesFuturas(e.target.checked)}
-                      style={{ cursor: 'pointer' }}
-                    />
-                    <span style={{ fontSize: '14px', color: '#e65100' }}>
-                      Atualizar {planoEditando.mensalidadesFuturas} mensalidade(s) futura(s) com o novo valor
-                    </span>
-                  </label>
-                </div>
-              )}
-            </div>
-
-            {/* Footer */}
-            <div style={{
-              padding: '16px 24px',
-              borderTop: '1px solid #e0e0e0',
-              display: 'flex',
-              justifyContent: 'flex-end',
-              gap: '12px'
-            }}>
-              <button
-                onClick={() => setMostrarModalPlano(false)}
-                style={{
-                  backgroundColor: 'transparent',
-                  color: '#666',
-                  padding: '10px 20px',
-                  border: '1px solid #ddd',
-                  borderRadius: '6px',
-                  fontSize: '14px',
-                  fontWeight: '500',
-                  cursor: 'pointer'
-                }}
-              >
-                Cancelar
-              </button>
-              <button
-                onClick={planoEditando ? atualizarPlano : criarPlano}
-                style={{
-                  backgroundColor: '#2196F3',
-                  color: 'white',
-                  padding: '10px 20px',
-                  border: 'none',
-                  borderRadius: '6px',
-                  fontSize: '14px',
-                  fontWeight: '500',
-                  cursor: 'pointer'
-                }}
-              >
-                {planoEditando ? 'Salvar Alterações' : 'Criar Plano'}
-              </button>
-            </div>
+              </Alert>
+            )}
           </div>
-        </div>
-      )}
+        </Modal.Body>
+        <Modal.Footer>
+          <Button variant="outline" onClick={() => setMostrarModalPlano(false)} style={isSmallScreen ? { flex: 1 } : undefined}>
+            Cancelar
+          </Button>
+          <Button variant="primary" onClick={planoEditando ? atualizarPlano : criarPlano} style={isSmallScreen ? { flex: 2 } : undefined}>
+            {planoEditando ? 'Salvar alterações' : 'Criar plano'}
+          </Button>
+        </Modal.Footer>
+      </Modal>
 
       {/* Confirm Delete Modal */}
       <ConfirmModal
@@ -1926,11 +1691,12 @@ function Configuracao({ secao = 'config' }) {
         title="Excluir Plano"
         message={`Tem certeza que deseja excluir o plano "${confirmDelete.plano?.nome}"?`}
         confirmText="Excluir"
-        cancelText="Cancelar"
+        cancelText="Voltar"
         type="danger"
       />
     </div>
-  )
+    )
+  }
 
 
 
@@ -2371,7 +2137,7 @@ function Configuracao({ secao = 'config' }) {
               : 'O Asaas ainda não está conectado. As mensagens continuam mandando a sua chave Pix até você colar e salvar a chave do Asaas.')
           : 'A partir do próximo envio, as mensagens de cobrança de TODOS os seus alunos vão mandar a sua chave Pix no lugar do link do Asaas. A baixa volta a ser manual.'}
         confirmText="Confirmar"
-        cancelText="Cancelar"
+        cancelText="Voltar"
         type="warning"
       />
 
@@ -3178,7 +2944,7 @@ function Configuracao({ secao = 'config' }) {
           title={`Aplicar modelo "${templateConfirm.tpl?.nome || ''}"?`}
           message={'Isso vai substituir os textos do destaque, Sobre nós, CTA, depoimentos, FAQ, a cor e as fotos de exemplo pelos do modelo.\n\nSuas alterações ainda não salvas serão sobrescritas. Você pode revisar tudo antes de salvar.'}
           confirmText="Aplicar modelo"
-          cancelText="Cancelar"
+          cancelText="Voltar"
           type="warning"
         />
 
@@ -4462,170 +4228,179 @@ function Configuracao({ secao = 'config' }) {
   const renderAnamnese = () => {
     if (isLocked('pro')) {
       return (
-        <div style={{ backgroundColor: 'white', borderRadius: '12px', padding: '60px 40px', textAlign: 'center', border: '1px solid #e5e7eb', maxWidth: '500px', margin: '40px auto' }}>
-          <div style={{ width: '64px', height: '64px', borderRadius: '50%', backgroundColor: '#fff3e0', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 20px auto' }}>
-            <Icon icon="mdi:lock" width="32" style={{ color: '#ff9800' }} />
-          </div>
-          <h2 style={{ margin: '0 0 12px', fontSize: '22px', fontWeight: '600', color: '#1a1a1a' }}>Anamnese</h2>
-          <p style={{ margin: '0 0 24px', fontSize: '15px', color: '#666', lineHeight: '1.6' }}>
-            Cadastre fichas de avaliação física dos seus alunos com histórico de evolução.
-            Disponível no plano <strong>Pro</strong> ou superior.
-          </p>
-          <button onClick={() => navigate('/app/configuracao?aba=assinatura')}
-            style={{ padding: '12px 32px', backgroundColor: '#ff9800', color: 'white', border: 'none', borderRadius: '8px', fontSize: '15px', fontWeight: '600', cursor: 'pointer' }}>
-            Fazer Upgrade
-          </button>
-        </div>
+        <Card padding={isSmallScreen ? 'default' : 'spacious'} style={{ maxWidth: '560px', margin: '0 auto' }}>
+          <EmptyState
+            variant="forbidden"
+            icon="mdi:lock-outline"
+            title="Anamnese"
+            description="Cadastre fichas de avaliação física dos seus alunos com histórico de evolução. Disponível a partir do plano Pro."
+            action={<Button variant="primary" onClick={() => navigate('/app/configuracao?aba=assinatura')}>Ver planos</Button>}
+          />
+        </Card>
       )
     }
 
+    const limite = anamneseCamposExtras.length >= 10
+
+    const setasOrdem = (campo, idx, size) => (
+      <>
+        <Button
+          variant="outline"
+          size={size}
+          icon="mdi:chevron-up"
+          iconOnly
+          aria-label={`Subir a pergunta ${idx + 1}`}
+          title="Subir"
+          disabled={idx === 0}
+          onClick={() => moverCampoExtra(campo.id, -1)}
+        />
+        <Button
+          variant="outline"
+          size={size}
+          icon="mdi:chevron-down"
+          iconOnly
+          aria-label={`Descer a pergunta ${idx + 1}`}
+          title="Descer"
+          disabled={idx === anamneseCamposExtras.length - 1}
+          onClick={() => moverCampoExtra(campo.id, 1)}
+        />
+      </>
+    )
+
     return (
-      <div style={{ maxWidth: '800px' }}>
-        {/* Cabeçalho */}
-        <div style={{ marginBottom: '24px' }}>
-          <h2 style={{ margin: '0 0 8px', fontSize: '20px', fontWeight: '600', color: '#1a1a1a' }}>Anamnese</h2>
-          <p style={{ margin: 0, fontSize: '14px', color: '#666', lineHeight: '1.5' }}>
+      <div style={{ maxWidth: '800px', display: 'flex', flexDirection: 'column', gap: isSmallScreen ? '16px' : '20px' }}>
+        {/* O nome da aba já aparece no menu de seções; aqui vai só o resumo */}
+        <Card padding={isSmallScreen ? 'default' : 'spacious'}>
+          <p className="ds-text-body" style={{ margin: '0 0 12px', color: 'var(--color-text-secondary)' }}>
             A ficha de anamnese já vem com perguntas padrão (saúde, histórico, objetivo, medidas).
-            Aqui você adiciona perguntas extras específicas da sua academia.
+            Aqui você adiciona perguntas extras específicas do seu negócio.
           </p>
-        </div>
+          <Alert variant="info">
+            Os campos padrão (peso, altura, dores, objetivo etc.) já aparecem na ficha do aluno automaticamente.
+            Use as perguntas extras para coisas específicas, como <em>"Faz uso de proteína?"</em> ou <em>"Já fez Pilates antes?"</em>
+          </Alert>
+        </Card>
 
-        {/* Box de info */}
-        <div style={{ backgroundColor: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: '10px', padding: '14px 16px', display: 'flex', gap: '12px', marginBottom: '20px' }}>
-          <Icon icon="mdi:information-outline" width="22" style={{ color: '#2563eb', flexShrink: 0 }} />
-          <div style={{ fontSize: '13px', color: '#1e40af', lineHeight: '1.5' }}>
-            Os campos padrão (peso, altura, dores, objetivo, etc) já aparecem na ficha do aluno automaticamente.
-            Use os campos extras pra coisas específicas como <em>"Faz uso de proteína?"</em> ou <em>"Já fez Pilates antes?"</em>
-          </div>
-        </div>
-
-        {/* Lista de campos extras */}
-        <div style={{ backgroundColor: 'white', borderRadius: '12px', padding: '24px', border: '1px solid #e5e7eb' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-            <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '600', color: '#1a1a1a' }}>
+        {/* Perguntas extras */}
+        <Card padding={isSmallScreen ? 'default' : 'spacious'}>
+          <div style={{
+            display: 'flex',
+            flexDirection: isSmallScreen ? 'column' : 'row',
+            justifyContent: 'space-between',
+            alignItems: isSmallScreen ? 'stretch' : 'center',
+            gap: '12px',
+            marginBottom: '16px'
+          }}>
+            <h3 className="ds-text-h4" style={{ margin: 0, color: 'var(--color-text-primary)' }}>
               Perguntas extras ({anamneseCamposExtras.length}/10)
             </h3>
-            <button
+            <Button
+              variant="primary"
+              icon="mdi:plus"
               onClick={adicionarCampoExtra}
-              disabled={anamneseCamposExtras.length >= 10}
-              style={{
-                padding: '8px 16px',
-                backgroundColor: '#7c3aed',
-                color: 'white',
-                border: 'none',
-                borderRadius: '8px',
-                fontSize: '14px',
-                fontWeight: '600',
-                cursor: anamneseCamposExtras.length >= 10 ? 'not-allowed' : 'pointer',
-                opacity: anamneseCamposExtras.length >= 10 ? 0.5 : 1,
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px'
-              }}
+              disabled={limite}
+              title={limite ? 'Limite de 10 perguntas extras' : undefined}
+              fullWidth={isSmallScreen}
             >
-              <Icon icon="mdi:plus" width="18" /> Adicionar pergunta
-            </button>
+              Adicionar pergunta
+            </Button>
           </div>
 
           {anamneseCamposExtras.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: '32px 16px', color: '#9ca3af' }}>
-              <Icon icon="mdi:clipboard-text-outline" width="40" style={{ opacity: 0.5 }} />
-              <p style={{ margin: '8px 0 0', fontSize: '14px' }}>Nenhuma pergunta extra cadastrada.</p>
-              <p style={{ margin: '4px 0 0', fontSize: '13px' }}>Os campos padrão já são suficientes pra maioria dos casos.</p>
-            </div>
+            <EmptyState
+              variant="first-use"
+              size="compact"
+              icon="mdi:clipboard-text-outline"
+              title="Nenhuma pergunta extra cadastrada"
+              description="Os campos padrão já são suficientes pra maioria dos casos."
+            />
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               {anamneseCamposExtras.map((campo, idx) => (
-                <div key={campo.id} style={{ border: '1px solid #e5e7eb', borderRadius: '10px', padding: '14px', backgroundColor: '#fafafa' }}>
+                <Card key={campo.id} padding="tight" style={{ backgroundColor: 'var(--neutral-50)' }}>
                   <div style={{ display: 'flex', gap: '10px', alignItems: 'flex-start' }}>
-                    {/* Botões de reorder */}
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', flexShrink: 0 }}>
-                      <button onClick={() => moverCampoExtra(campo.id, -1)} disabled={idx === 0}
-                        style={{ padding: '2px 6px', background: 'white', border: '1px solid #d1d5db', borderRadius: '4px', cursor: idx === 0 ? 'not-allowed' : 'pointer', opacity: idx === 0 ? 0.4 : 1 }}>
-                        <Icon icon="mdi:chevron-up" width="14" />
-                      </button>
-                      <button onClick={() => moverCampoExtra(campo.id, 1)} disabled={idx === anamneseCamposExtras.length - 1}
-                        style={{ padding: '2px 6px', background: 'white', border: '1px solid #d1d5db', borderRadius: '4px', cursor: idx === anamneseCamposExtras.length - 1 ? 'not-allowed' : 'pointer', opacity: idx === anamneseCamposExtras.length - 1 ? 0.4 : 1 }}>
-                        <Icon icon="mdi:chevron-down" width="14" />
-                      </button>
-                    </div>
+                    {/* Mudar a ordem (no celular vai para a linha de baixo) */}
+                    {!isSmallScreen && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', flexShrink: 0, paddingTop: '26px' }}>
+                        {setasOrdem(campo, idx, 'xs')}
+                      </div>
+                    )}
 
-                    {/* Conteúdo do campo */}
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ display: 'flex', gap: '10px', marginBottom: '8px', flexWrap: 'wrap' }}>
-                        <input
-                          type="text"
+                    {/* Conteúdo da pergunta */}
+                    <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                      <div style={{
+                        display: 'grid',
+                        gridTemplateColumns: isSmallScreen ? 'minmax(0, 1fr)' : 'minmax(0, 2fr) minmax(0, 1fr)',
+                        gap: '12px'
+                      }}>
+                        <Input
+                          label="Pergunta"
                           value={campo.label}
                           onChange={(e) => atualizarCampoExtra(campo.id, { label: e.target.value })}
                           placeholder="Pergunta..."
-                          style={{ flex: '2 1 200px', padding: '8px 12px', borderRadius: '6px', border: '1px solid #d1d5db', fontSize: '14px' }}
                         />
-                        <select
+                        <Select
+                          label="Tipo de resposta"
                           value={campo.tipo}
-                          onChange={(e) => atualizarCampoExtra(campo.id, { tipo: e.target.value, opcoes: e.target.value === 'select' ? campo.opcoes || [] : [] })}
-                          style={{ flex: '1 1 140px', padding: '8px 12px', borderRadius: '6px', border: '1px solid #d1d5db', fontSize: '14px', backgroundColor: 'white' }}
-                        >
-                          {TIPOS_CAMPO_EXTRA.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
-                        </select>
+                          onChange={(v) => v && atualizarCampoExtra(campo.id, { tipo: v, opcoes: v === 'select' ? campo.opcoes || [] : [] })}
+                          options={TIPOS_CAMPO_EXTRA}
+                        />
                       </div>
 
                       {campo.tipo === 'select' && (
-                        <div style={{ marginTop: '8px' }}>
-                          <div style={{ fontSize: '12px', color: '#666', marginBottom: '4px' }}>Opções (uma por linha):</div>
-                          <textarea
-                            value={(campo.opcoes || []).join('\n')}
-                            onChange={(e) => atualizarCampoExtra(campo.id, { opcoes: e.target.value.split('\n').filter(x => x.trim()) })}
-                            rows={3}
-                            placeholder="Opção 1&#10;Opção 2&#10;Opção 3"
-                            style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #d1d5db', fontSize: '13px', fontFamily: 'inherit', boxSizing: 'border-box', resize: 'vertical' }}
-                          />
-                        </div>
+                        <Textarea
+                          label="Opções (uma por linha)"
+                          value={(campo.opcoes || []).join('\n')}
+                          onChange={(e) => atualizarCampoExtra(campo.id, { opcoes: e.target.value.split('\n').filter(x => x.trim()) })}
+                          rows={3}
+                          placeholder={'Opção 1\nOpção 2\nOpção 3'}
+                        />
                       )}
 
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '14px', marginTop: '10px' }}>
-                        <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', color: '#666', cursor: 'pointer' }}>
-                          <input
-                            type="checkbox"
-                            checked={!!campo.obrigatorio}
-                            onChange={(e) => atualizarCampoExtra(campo.id, { obrigatorio: e.target.checked })}
-                          />
-                          Obrigatório
-                        </label>
-                        <button onClick={() => removerCampoExtra(campo.id)}
-                          style={{ marginLeft: 'auto', padding: '4px 10px', backgroundColor: '#fef2f2', color: '#dc2626', border: '1px solid #fecaca', borderRadius: '6px', fontSize: '12px', fontWeight: '500', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                          <Icon icon="mdi:delete-outline" width="14" /> Remover
-                        </button>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+                        {isSmallScreen && (
+                          <div style={{ display: 'flex', gap: '6px' }}>{setasOrdem(campo, idx, 'sm')}</div>
+                        )}
+                        <Checkbox
+                          checked={!!campo.obrigatorio}
+                          onChange={(e) => atualizarCampoExtra(campo.id, { obrigatorio: e.target.checked })}
+                          label="Obrigatório"
+                        />
+                        <Button
+                          variant="danger-soft"
+                          size="sm"
+                          icon="mdi:delete-outline"
+                          iconOnly={isSmallScreen}
+                          aria-label={`Remover a pergunta ${idx + 1}`}
+                          title="Remover"
+                          onClick={() => removerCampoExtra(campo.id)}
+                          style={{ marginLeft: 'auto' }}
+                        >
+                          {isSmallScreen ? null : 'Remover'}
+                        </Button>
                       </div>
                     </div>
                   </div>
-                </div>
+                </Card>
               ))}
             </div>
           )}
 
-          {/* Botão salvar */}
+          {/* Salvar */}
           {anamneseCamposExtras.length > 0 && (
-            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '20px', borderTop: '1px solid #e5e7eb', paddingTop: '16px' }}>
-              <button
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '20px', borderTop: '1px solid var(--color-border-subtle)', paddingTop: '16px' }}>
+              <Button
+                variant="primary"
                 onClick={salvarAnamneseCamposExtras}
+                loading={anamneseSalvando}
                 disabled={anamneseSalvando}
-                style={{
-                  padding: '10px 24px',
-                  backgroundColor: '#7c3aed',
-                  color: 'white',
-                  border: 'none',
-                  borderRadius: '8px',
-                  fontSize: '14px',
-                  fontWeight: '600',
-                  cursor: anamneseSalvando ? 'not-allowed' : 'pointer',
-                  opacity: anamneseSalvando ? 0.6 : 1
-                }}
+                fullWidth={isSmallScreen}
               >
-                {anamneseSalvando ? 'Salvando...' : 'Salvar campos'}
-              </button>
+                Salvar perguntas
+              </Button>
             </div>
           )}
-        </div>
+        </Card>
       </div>
     )
   }
@@ -4656,56 +4431,16 @@ function Configuracao({ secao = 'config' }) {
           />
         </div>
       ) : (
-        <div style={{
-          display: 'inline-flex',
-          gap: '4px',
-          backgroundColor: '#f3f4f6',
-          borderRadius: '10px',
-          padding: '4px',
-          marginBottom: '25px'
-        }}>
-          {groupedConfigTabs(secao).map((group, gi) => (
-            <div key={group.id} style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-              {gi > 0 && (
-                <div style={{
-                  width: '1px',
-                  alignSelf: 'stretch',
-                  margin: '4px 4px',
-                  backgroundColor: '#e0e0e0',
-                  flexShrink: 0
-                }} />
-              )}
-              {group.items.map((tab) => (
-                <button
-                  key={tab.id}
-                  onClick={() => setAbaAtiva(tab.id)}
-                  title={group.label}
-                  style={{
-                    padding: '8px 20px',
-                    backgroundColor: abaAtiva === tab.id ? 'white' : 'transparent',
-                    color: abaAtiva === tab.id ? '#1a1a1a' : '#555',
-                    border: 'none',
-                    borderRadius: '8px',
-                    cursor: 'pointer',
-                    fontSize: '14px',
-                    fontWeight: abaAtiva === tab.id ? '600' : '400',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    whiteSpace: 'nowrap',
-                    transition: 'all 0.2s',
-                    boxShadow: abaAtiva === tab.id ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
-                    opacity: abaAtiva === tab.id ? 1 : 0.75,
-                    flexShrink: 0
-                  }}
-                >
-                  <Icon icon={tab.icon} width={18} />
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-          ))}
-        </div>
+        <Tabs
+          variant="segmented"
+          aria-label="Seção de configurações"
+          value={abaAtiva}
+          onChange={setAbaAtiva}
+          items={groupedConfigTabs(secao).flatMap(group =>
+            group.items.map(tab => ({ value: tab.id, label: tab.label, icon: tab.icon }))
+          )}
+          style={{ marginBottom: '24px', flexWrap: 'wrap' }}
+        />
       )}
 
       {/* Content Area */}

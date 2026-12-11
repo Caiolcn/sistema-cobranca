@@ -2,6 +2,10 @@ import { useState, useRef, useMemo } from 'react'
 import { Icon } from '@iconify/react'
 import { supabase } from '../supabaseClient'
 import { showToast } from '../Toast'
+import Modal from '../design-system/components/Modal'
+import Button from '../design-system/components/Button'
+import Badge from '../design-system/components/Badge'
+import NativeSelect from '../design-system/components/NativeSelect'
 import { parseCSV, detectColumnMapping, validateRow } from '../utils/csvParser'
 
 const FIELD_OPTIONS = [
@@ -264,430 +268,324 @@ export default function CsvImportModal({
   const availableSlots = limiteClientes == null ? Infinity : limiteClientes - clientesAtivos
   const wouldExceedLimit = validationResults.valid.length > availableSlots
 
-  return (
-    <div
-      style={{
-        position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-        backgroundColor: 'rgba(15, 23, 42, 0.6)',
-        backdropFilter: 'blur(4px)',
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-        zIndex: 1000, padding: '20px'
-      }}
-      onClick={handleClose}
-    >
-      <div
-        onClick={e => e.stopPropagation()}
-        style={{
-          background: 'white', borderRadius: '16px', padding: '28px',
-          maxWidth: '600px', width: '95%', maxHeight: '85vh',
-          display: 'flex', flexDirection: 'column',
-          boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
-          animation: 'modalSlideIn 0.25s ease-out'
-        }}
-      >
-        {/* Header */}
-        <div style={{
-          display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-          paddingBottom: '16px', borderBottom: '1px solid #e5e7eb', marginBottom: '20px'
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-            <div style={{
-              width: '40px', height: '40px', borderRadius: '10px',
-              background: 'linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)',
-              display: 'flex', alignItems: 'center', justifyContent: 'center'
-            }}>
-              <Icon icon="ph:upload-simple-bold" width="20" style={{ color: 'white' }} />
-            </div>
-            <div>
-              <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '600', color: '#1f2937' }}>
-                Importar Alunos
-              </h3>
-              <span style={{ fontSize: '12px', color: '#6b7280' }}>
-                {step === 1 && 'Upload do arquivo'}
-                {step === 2 && 'Mapear colunas'}
-                {step === 3 && 'Validar dados'}
-                {step === 4 && 'Resultado'}
-              </span>
-            </div>
-          </div>
-          <button
-            onClick={handleClose}
-            style={{
-              background: '#f3f4f6', border: 'none', cursor: 'pointer', padding: '8px',
-              borderRadius: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center'
-            }}
-          >
-            <Icon icon="mdi:close" width="20" style={{ color: '#6b7280' }} />
-          </button>
-        </div>
+  const ETAPAS = ['Enviar arquivo', 'Conferir colunas', 'Validar dados', 'Resultado']
+  const caixaAviso = (fundo, borda) => ({
+    padding: '14px', backgroundColor: fundo, borderRadius: 'var(--radius-lg)', border: `1px solid ${borda}`
+  })
+  const celula = { padding: '8px 12px', textAlign: 'left', borderBottom: '1px solid var(--neutral-100)' }
 
-        {/* Progress Steps */}
-        <div style={{ display: 'flex', gap: '4px', marginBottom: '20px' }}>
+  return (
+    <Modal
+      isOpen={isOpen}
+      onClose={() => { if (!importing) handleClose() }}
+      title="Importar alunos"
+      subtitle={`Passo ${step} de 4 · ${ETAPAS[step - 1]}`}
+      size="md"
+      closeOnBackdrop={!importing}
+      closeOnEsc={!importing}
+    >
+      <Modal.Body>
+        {/* Progresso das etapas */}
+        <div role="progressbar" aria-valuemin={1} aria-valuemax={4} aria-valuenow={step} aria-label="Etapas da importação"
+          style={{ display: 'flex', gap: '4px', marginBottom: '20px' }}>
           {[1, 2, 3, 4].map(s => (
             <div key={s} style={{
               flex: 1, height: '4px', borderRadius: '2px',
-              backgroundColor: s <= step ? '#3b82f6' : '#e5e7eb',
+              backgroundColor: s <= step ? 'var(--color-brand-fill)' : 'var(--neutral-200)',
               transition: 'background-color 0.3s'
             }} />
           ))}
         </div>
 
-        {/* Content */}
-        <div style={{ flex: 1, overflowY: 'auto', minHeight: 0 }}>
+        {/* PASSO 1: Enviar arquivo */}
+        {step === 1 && (
+          <div>
+            <div
+              role="button"
+              tabIndex={0}
+              aria-label="Escolher arquivo CSV"
+              onDragOver={(e) => { e.preventDefault(); setDragActive(true) }}
+              onDragLeave={() => setDragActive(false)}
+              onDrop={handleDrop}
+              onClick={() => fileInputRef.current?.click()}
+              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInputRef.current?.click() } }}
+              style={{
+                border: `2px dashed ${dragActive ? 'var(--color-brand-fill)' : 'var(--neutral-300)'}`,
+                borderRadius: 'var(--radius-xl)',
+                padding: '40px 20px',
+                textAlign: 'center',
+                cursor: 'pointer',
+                backgroundColor: dragActive ? 'var(--mensalli-green-50)' : 'var(--neutral-50)',
+                transition: 'all 0.2s'
+              }}
+            >
+              <Icon icon="ph:file-csv" width="48" style={{ color: 'var(--color-text-muted)', marginBottom: '12px' }} />
+              <p style={{ margin: '0 0 8px', fontSize: '15px', fontWeight: '600', color: 'var(--color-text-primary)' }}>
+                Arraste seu arquivo CSV aqui
+              </p>
+              <p style={{ margin: 0, fontSize: '13px', color: 'var(--color-text-muted)' }}>
+                ou toque para escolher (.csv, .txt)
+              </p>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".csv,.txt"
+                onChange={handleFileInput}
+                style={{ display: 'none' }}
+              />
+            </div>
 
-          {/* STEP 1: Upload */}
-          {step === 1 && (
-            <div>
-              <div
-                onDragOver={(e) => { e.preventDefault(); setDragActive(true) }}
-                onDragLeave={() => setDragActive(false)}
-                onDrop={handleDrop}
-                onClick={() => fileInputRef.current?.click()}
-                style={{
-                  border: `2px dashed ${dragActive ? '#3b82f6' : '#d1d5db'}`,
-                  borderRadius: '12px',
-                  padding: '48px 24px',
-                  textAlign: 'center',
-                  cursor: 'pointer',
-                  backgroundColor: dragActive ? '#eff6ff' : '#f9fafb',
-                  transition: 'all 0.2s'
-                }}
-              >
-                <Icon icon="ph:file-csv" width="48" style={{ color: '#6b7280', marginBottom: '12px' }} />
-                <p style={{ margin: '0 0 8px', fontSize: '15px', fontWeight: '500', color: '#374151' }}>
-                  Arraste seu arquivo CSV aqui
+            <div style={{ ...caixaAviso('var(--neutral-50)', 'var(--neutral-200)'), marginTop: '16px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '8px', flexWrap: 'wrap' }}>
+                <p style={{ margin: 0, fontSize: '13px', fontWeight: '600', color: 'var(--color-text-primary)' }}>
+                  Formato esperado do CSV:
                 </p>
-                <p style={{ margin: 0, fontSize: '13px', color: '#9ca3af' }}>
-                  ou clique para selecionar (.csv, .txt)
-                </p>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".csv,.txt"
-                  onChange={handleFileInput}
-                  style={{ display: 'none' }}
-                />
+                <Button variant="outline" size="sm" icon="iconoir:import"
+                  onClick={(e) => { e.stopPropagation(); baixarPlanilhaExemplo() }}>
+                  Baixar modelo
+                </Button>
               </div>
+              <code style={{ display: 'block', fontSize: '12px', color: 'var(--color-text-secondary)', lineHeight: '1.6', overflowWrap: 'anywhere' }}>
+                Nome;Telefone;CPF;Plano;Data_Inicio;Data_Vencimento<br />
+                João Silva;(62) 99999-9999;123.456.789-00;Mensal;01/01/2025;05/02/2025
+              </code>
+            </div>
 
-              <div style={{
-                marginTop: '20px', padding: '14px', backgroundColor: '#f0fdf4',
-                borderRadius: '10px', border: '1px solid #bbf7d0'
-              }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                  <p style={{ margin: 0, fontSize: '13px', fontWeight: '600', color: '#166534' }}>
-                    Formato esperado do CSV:
+            {/* Ativação automática de assinatura */}
+            <div style={{ ...caixaAviso('var(--info-50)', 'var(--info-100)'), marginTop: '12px' }}>
+              <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px' }}>
+                <Icon icon="mdi:information-outline" width="18" style={{ color: 'var(--info-700)', flexShrink: 0, marginTop: '2px' }} />
+                <div>
+                  <p style={{ margin: '0 0 6px', fontSize: '13px', fontWeight: '600', color: 'var(--info-700)' }}>
+                    Ativação automática de assinatura
                   </p>
-                  <button
-                    onClick={(e) => { e.stopPropagation(); baixarPlanilhaExemplo() }}
-                    style={{
-                      display: 'flex', alignItems: 'center', gap: '6px',
-                      padding: '6px 12px', fontSize: '12px', fontWeight: '600',
-                      color: '#166534', backgroundColor: '#dcfce7',
-                      border: '1px solid #86efac', borderRadius: '6px',
-                      cursor: 'pointer', transition: 'all 0.2s'
-                    }}
-                    onMouseEnter={e => { e.target.style.backgroundColor = '#bbf7d0' }}
-                    onMouseLeave={e => { e.target.style.backgroundColor = '#dcfce7' }}
-                  >
-                    <Icon icon="iconoir:import" width="14" />
-                    Baixar modelo
-                  </button>
-                </div>
-                <code style={{ fontSize: '12px', color: '#15803d', lineHeight: '1.6' }}>
-                  Nome;Telefone;CPF;Plano;Data_Inicio;Data_Vencimento<br />
-                  João Silva;(62) 99999-9999;123.456.789-00;Mensal;01/01/2025;05/02/2025
-                </code>
-              </div>
-
-              {/* Info sobre ativação automática de assinatura */}
-              <div style={{
-                marginTop: '12px', padding: '14px', backgroundColor: '#eff6ff',
-                borderRadius: '10px', border: '1px solid #bfdbfe'
-              }}>
-                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px' }}>
-                  <Icon icon="mdi:information-outline" width="18" style={{ color: '#1d4ed8', flexShrink: 0, marginTop: '2px' }} />
-                  <div>
-                    <p style={{ margin: '0 0 6px', fontSize: '13px', fontWeight: '600', color: '#1e40af' }}>
-                      Ativação automática de assinatura
-                    </p>
-                    <p style={{ margin: 0, fontSize: '12px', color: '#3b82f6', lineHeight: '1.5' }}>
-                      Se o aluno tiver <strong>Plano</strong> e <strong>Data de Vencimento</strong> preenchidos,
-                      a assinatura será ativada automaticamente e a primeira mensalidade será criada.
-                      Alunos sem esses dados serão importados com assinatura inativa.
-                    </p>
-                  </div>
+                  <p style={{ margin: 0, fontSize: '13px', color: 'var(--color-text-secondary)', lineHeight: '1.5' }}>
+                    Se o aluno tiver <strong>Plano</strong> e <strong>Data de Vencimento</strong> preenchidos,
+                    a assinatura será ativada automaticamente e a primeira mensalidade será criada.
+                    Alunos sem esses dados serão importados com assinatura inativa.
+                  </p>
                 </div>
               </div>
             </div>
-          )}
+          </div>
+        )}
 
-          {/* STEP 2: Preview + Column Mapping */}
-          {step === 2 && (
-            <div>
-              <p style={{ margin: '0 0 12px', fontSize: '13px', color: '#6b7280' }}>
-                <strong>{rows.length}</strong> linhas encontradas em <strong>{fileName}</strong>. Mapeie as colunas:
-              </p>
+        {/* PASSO 2: Conferir colunas */}
+        {step === 2 && (
+          <div>
+            <p style={{ margin: '0 0 12px', fontSize: '13px', color: 'var(--color-text-secondary)' }}>
+              <strong>{rows.length}</strong> linhas encontradas em <strong>{fileName}</strong>. Diga o que é cada coluna:
+            </p>
 
-              {/* Mapping Dropdowns */}
-              <div style={{
-                display: 'grid', gridTemplateColumns: `repeat(${headers.length}, 1fr)`, gap: '8px',
-                marginBottom: '16px'
-              }}>
-                {headers.map((header, colIdx) => (
-                  <div key={colIdx}>
-                    <div style={{
-                      fontSize: '12px', fontWeight: '600', color: '#374151',
-                      marginBottom: '4px', padding: '0 4px'
-                    }}>
-                      {header}
-                    </div>
-                    <select
-                      value={mappingReverse[colIdx] || ''}
-                      onChange={(e) => handleMappingChange(e.target.value, colIdx)}
-                      style={{
-                        width: '100%', padding: '8px 6px', border: '1px solid #d1d5db',
-                        borderRadius: '6px', fontSize: '12px', backgroundColor: 'white',
-                        color: mappingReverse[colIdx] ? '#1d4ed8' : '#6b7280',
-                        fontWeight: mappingReverse[colIdx] ? '600' : '400'
-                      }}
-                    >
-                      {FIELD_OPTIONS.map(opt => (
-                        <option key={opt.value} value={opt.value}>{opt.label}</option>
-                      ))}
-                    </select>
-                  </div>
-                ))}
-              </div>
+            {/* Uma linha por coluna da planilha: cabe no celular mesmo com muitas colunas */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '16px' }}>
+              {headers.map((header, colIdx) => (
+                <div key={colIdx} style={{
+                  display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: '10px', alignItems: 'center'
+                }}>
+                  <span style={{
+                    fontSize: '13px', fontWeight: '600', color: 'var(--color-text-primary)',
+                    overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap'
+                  }} title={header}>
+                    {header}
+                  </span>
+                  <NativeSelect
+                    size="sm"
+                    aria-label={`O que é a coluna ${header}`}
+                    value={mappingReverse[colIdx] || ''}
+                    onChange={(e) => handleMappingChange(e.target.value, colIdx)}
+                    options={FIELD_OPTIONS}
+                  />
+                </div>
+              ))}
+            </div>
 
-              {/* Preview Table */}
-              <div style={{ overflowX: 'auto', borderRadius: '8px', border: '1px solid #e5e7eb' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px' }}>
-                  <thead>
-                    <tr>
-                      <th style={{ padding: '8px 12px', backgroundColor: '#f9fafb', textAlign: 'left', color: '#6b7280', fontWeight: '500', borderBottom: '1px solid #e5e7eb' }}>#</th>
-                      {headers.map((h, i) => (
-                        <th key={i} style={{
-                          padding: '8px 12px', backgroundColor: '#f9fafb', textAlign: 'left',
-                          borderBottom: '1px solid #e5e7eb', fontWeight: '500',
-                          color: mappingReverse[i] ? '#1d4ed8' : '#6b7280'
-                        }}>
-                          {mappingReverse[i] ? `${h} → ${FIELD_OPTIONS.find(o => o.value === mappingReverse[i])?.label}` : h}
-                        </th>
+            {/* Prévia das 5 primeiras linhas */}
+            <div style={{ overflowX: 'auto', borderRadius: 'var(--radius-lg)', border: '1px solid var(--neutral-200)' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px' }}>
+                <thead>
+                  <tr>
+                    <th style={{ ...celula, backgroundColor: 'var(--neutral-50)', color: 'var(--color-text-muted)', fontWeight: '600', borderBottom: '1px solid var(--neutral-200)' }}>#</th>
+                    {headers.map((h, i) => (
+                      <th key={i} style={{
+                        ...celula, backgroundColor: 'var(--neutral-50)', fontWeight: '600', whiteSpace: 'nowrap',
+                        borderBottom: '1px solid var(--neutral-200)',
+                        color: mappingReverse[i] ? 'var(--color-brand-dark)' : 'var(--color-text-muted)'
+                      }}>
+                        {mappingReverse[i] ? `${h} → ${FIELD_OPTIONS.find(o => o.value === mappingReverse[i])?.label}` : h}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.slice(0, 5).map((row, rIdx) => (
+                    <tr key={rIdx}>
+                      <td style={{ ...celula, color: 'var(--color-text-muted)' }}>{rIdx + 2}</td>
+                      {row.map((cell, cIdx) => (
+                        <td key={cIdx} style={{ ...celula, color: 'var(--color-text-primary)', whiteSpace: 'nowrap' }}>
+                          {cell || <span style={{ color: 'var(--neutral-300)' }}>-</span>}
+                        </td>
                       ))}
                     </tr>
-                  </thead>
-                  <tbody>
-                    {rows.slice(0, 5).map((row, rIdx) => (
-                      <tr key={rIdx}>
-                        <td style={{ padding: '8px 12px', borderBottom: '1px solid #f3f4f6', color: '#9ca3af' }}>{rIdx + 2}</td>
-                        {row.map((cell, cIdx) => (
-                          <td key={cIdx} style={{ padding: '8px 12px', borderBottom: '1px solid #f3f4f6', color: '#374151' }}>
-                            {cell || <span style={{ color: '#d1d5db' }}>-</span>}
-                          </td>
-                        ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {rows.length > 5 && (
+              <p style={{ margin: '8px 0 0', fontSize: '12px', color: 'var(--color-text-muted)', textAlign: 'center' }}>
+                ...e mais {rows.length - 5} linhas
+              </p>
+            )}
+            {!hasRequiredMapping && (
+              <p style={{ margin: '12px 0 0', fontSize: '12px', color: 'var(--color-text-muted)' }}>
+                Escolha pelo menos as colunas de <strong>Nome</strong> e <strong>Telefone</strong> para continuar.
+              </p>
+            )}
+          </div>
+        )}
+
+        {/* PASSO 3: Validar dados */}
+        {step === 3 && (
+          <div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '12px', marginBottom: '20px' }}>
+              <div style={{ ...caixaAviso('var(--mensalli-green-50)', 'var(--mensalli-green-100)'), textAlign: 'center' }}>
+                <div style={{ fontSize: '28px', fontWeight: '700', color: 'var(--color-brand-fill)' }}>
+                  {validationResults.valid.length}
+                </div>
+                <div style={{ fontSize: '13px', color: 'var(--color-brand-dark)' }}>Prontos</div>
               </div>
-              {rows.length > 5 && (
-                <p style={{ margin: '8px 0 0', fontSize: '12px', color: '#9ca3af', textAlign: 'center' }}>
-                  ...e mais {rows.length - 5} linhas
+              <div style={{
+                ...caixaAviso(
+                  validationResults.invalid.length > 0 ? 'var(--danger-50)' : 'var(--neutral-50)',
+                  validationResults.invalid.length > 0 ? 'var(--danger-100)' : 'var(--neutral-200)'
+                ),
+                textAlign: 'center'
+              }}>
+                <div style={{ fontSize: '28px', fontWeight: '700', color: validationResults.invalid.length > 0 ? 'var(--danger-700)' : 'var(--color-text-muted)' }}>
+                  {validationResults.invalid.length}
+                </div>
+                <div style={{ fontSize: '13px', color: validationResults.invalid.length > 0 ? 'var(--danger-700)' : 'var(--color-text-muted)' }}>Com erros</div>
+              </div>
+            </div>
+
+            {/* Limite do plano */}
+            {wouldExceedLimit && (
+              <div role="alert" style={{
+                ...caixaAviso('var(--warning-50)', 'var(--warning-100)'),
+                marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px'
+              }}>
+                <Icon icon="mdi:alert-outline" width="20" style={{ color: 'var(--warning-700)', flexShrink: 0 }} />
+                <span style={{ fontSize: '13px', color: 'var(--warning-700)' }}>
+                  Seu plano permite {limiteClientes} alunos. Você tem {clientesAtivos} ativos.
+                  Apenas <strong>{availableSlots}</strong> de {validationResults.valid.length} serão importados.
+                </span>
+              </div>
+            )}
+
+            {/* Erros por linha */}
+            {validationResults.invalid.length > 0 && (
+              <div>
+                <p style={{ margin: '0 0 8px', fontSize: '13px', fontWeight: '600', color: 'var(--color-text-primary)' }}>
+                  Erros encontrados:
                 </p>
-              )}
-
-              {/* Buttons */}
-              <div style={{ display: 'flex', gap: '12px', justifyContent: 'flex-end', marginTop: '20px' }}>
-                <button onClick={() => { setStep(1); setRows([]); setHeaders([]) }} style={btnSecondary}>
-                  Voltar
-                </button>
-                <button
-                  onClick={runValidation}
-                  disabled={!hasRequiredMapping}
-                  style={{
-                    ...btnPrimary,
-                    opacity: hasRequiredMapping ? 1 : 0.5,
-                    cursor: hasRequiredMapping ? 'pointer' : 'not-allowed'
-                  }}
-                >
-                  Validar Dados
-                </button>
+                <div style={{
+                  maxHeight: '200px', overflowY: 'auto', borderRadius: 'var(--radius-lg)',
+                  border: '1px solid var(--neutral-200)'
+                }}>
+                  {validationResults.invalid.map((item, i) => (
+                    <div key={i} style={{
+                      padding: '10px 14px', borderBottom: '1px solid var(--neutral-100)',
+                      display: 'flex', gap: '10px', alignItems: 'flex-start', fontSize: '12px'
+                    }}>
+                      <Badge variant="danger" size="sm">Linha {item.rowIndex}</Badge>
+                      <span style={{ color: 'var(--color-text-secondary)' }}>
+                        {item.data.nome || '(sem nome)'} — {item.errors.join(', ')}
+                      </span>
+                    </div>
+                  ))}
+                </div>
               </div>
+            )}
+          </div>
+        )}
+
+        {/* PASSO 4: Resultado */}
+        {step === 4 && !importing && (
+          <div role="status" style={{ textAlign: 'center', padding: '12px 0' }}>
+            <div style={{
+              width: '64px', height: '64px', borderRadius: '50%',
+              backgroundColor: 'var(--mensalli-green-50)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              margin: '0 auto 16px'
+            }}>
+              <Icon icon="mdi:check-bold" width="32" style={{ color: 'var(--color-brand-fill)' }} />
             </div>
-          )}
-
-          {/* STEP 3: Validation Results */}
-          {step === 3 && (
-            <div>
-              {/* Summary Cards */}
-              <div style={{ display: 'flex', gap: '12px', marginBottom: '20px' }}>
-                <div style={{
-                  flex: 1, padding: '16px', borderRadius: '10px',
-                  backgroundColor: '#f0fdf4', border: '1px solid #bbf7d0', textAlign: 'center'
-                }}>
-                  <div style={{ fontSize: '28px', fontWeight: '700', color: '#16a34a' }}>
-                    {validationResults.valid.length}
-                  </div>
-                  <div style={{ fontSize: '13px', color: '#166534' }}>Prontos</div>
-                </div>
-                <div style={{
-                  flex: 1, padding: '16px', borderRadius: '10px',
-                  backgroundColor: validationResults.invalid.length > 0 ? '#fef2f2' : '#f9fafb',
-                  border: `1px solid ${validationResults.invalid.length > 0 ? '#fecaca' : '#e5e7eb'}`,
-                  textAlign: 'center'
-                }}>
-                  <div style={{ fontSize: '28px', fontWeight: '700', color: validationResults.invalid.length > 0 ? '#dc2626' : '#6b7280' }}>
-                    {validationResults.invalid.length}
-                  </div>
-                  <div style={{ fontSize: '13px', color: validationResults.invalid.length > 0 ? '#991b1b' : '#6b7280' }}>Com erros</div>
-                </div>
-              </div>
-
-              {/* Limit Warning */}
-              {wouldExceedLimit && (
-                <div style={{
-                  padding: '12px 16px', marginBottom: '16px', borderRadius: '8px',
-                  backgroundColor: '#fffbeb', border: '1px solid #fde68a',
-                  display: 'flex', alignItems: 'center', gap: '8px'
-                }}>
-                  <Icon icon="mdi:alert-outline" width="20" style={{ color: '#d97706', flexShrink: 0 }} />
-                  <span style={{ fontSize: '13px', color: '#92400e' }}>
-                    Seu plano permite {limiteClientes} alunos. Você tem {clientesAtivos} ativos.
-                    Apenas <strong>{availableSlots}</strong> de {validationResults.valid.length} serão importados.
-                  </span>
-                </div>
+            <h3 style={{ margin: '0 0 8px', fontSize: '20px', fontWeight: '700', color: 'var(--color-text-primary)' }}>
+              Importação concluída
+            </h3>
+            <p style={{ margin: 0, fontSize: '14px', color: 'var(--color-text-secondary)' }}>
+              <strong style={{ color: 'var(--color-brand-fill)' }}>{importResults.imported}</strong> alunos importados
+              {importResults.skipped > 0 && (
+                <span> · <strong style={{ color: 'var(--warning-700)' }}>{importResults.skipped}</strong> não importados</span>
               )}
+            </p>
+          </div>
+        )}
 
-              {/* Error Details */}
-              {validationResults.invalid.length > 0 && (
-                <div style={{ marginBottom: '16px' }}>
-                  <p style={{ margin: '0 0 8px', fontSize: '13px', fontWeight: '600', color: '#374151' }}>
-                    Erros encontrados:
-                  </p>
-                  <div style={{
-                    maxHeight: '200px', overflowY: 'auto', borderRadius: '8px',
-                    border: '1px solid #e5e7eb'
-                  }}>
-                    {validationResults.invalid.map((item, i) => (
-                      <div key={i} style={{
-                        padding: '10px 14px', borderBottom: '1px solid #f3f4f6',
-                        display: 'flex', gap: '10px', alignItems: 'flex-start', fontSize: '12px'
-                      }}>
-                        <span style={{
-                          background: '#fee2e2', color: '#dc2626', padding: '2px 6px',
-                          borderRadius: '4px', fontWeight: '600', fontSize: '11px', flexShrink: 0
-                        }}>
-                          Linha {item.rowIndex}
-                        </span>
-                        <span style={{ color: '#6b7280' }}>
-                          {item.data.nome || '(sem nome)'} — {item.errors.join(', ')}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Buttons */}
-              <div style={{ display: 'flex', gap: '12px', justifyContent: 'flex-end', marginTop: '20px' }}>
-                <button onClick={() => setStep(2)} style={btnSecondary}>Voltar</button>
-                <button
-                  onClick={runImport}
-                  disabled={validationResults.valid.length === 0}
-                  style={{
-                    ...btnPrimary,
-                    opacity: validationResults.valid.length > 0 ? 1 : 0.5,
-                    cursor: validationResults.valid.length > 0 ? 'pointer' : 'not-allowed'
-                  }}
-                >
-                  <Icon icon="iconoir:import" width="16" />
-                  Importar {Math.min(validationResults.valid.length, availableSlots)} alunos
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* STEP 4: Results */}
-          {step === 4 && !importing && (
-            <div style={{ textAlign: 'center', padding: '20px 0' }}>
+        {/* Importando */}
+        {importing && (
+          <div role="status" style={{ textAlign: 'center', padding: '32px 0' }}>
+            <p style={{ margin: '0 0 16px', fontSize: '15px', fontWeight: '600', color: 'var(--color-text-primary)' }}>
+              Importando alunos...
+            </p>
+            <div style={{
+              width: '100%', height: '8px', backgroundColor: 'var(--neutral-200)',
+              borderRadius: '4px', overflow: 'hidden'
+            }}>
               <div style={{
-                width: '64px', height: '64px', borderRadius: '50%',
-                background: 'linear-gradient(135deg, #22c55e 0%, #16a34a 100%)',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                margin: '0 auto 20px'
-              }}>
-                <Icon icon="mdi:check-bold" width="32" style={{ color: 'white' }} />
-              </div>
-              <h3 style={{ margin: '0 0 8px', fontSize: '20px', fontWeight: '700', color: '#1f2937' }}>
-                Importação Concluída
-              </h3>
-              <p style={{ margin: '0 0 24px', fontSize: '14px', color: '#6b7280' }}>
-                <strong style={{ color: '#16a34a' }}>{importResults.imported}</strong> alunos importados
-                {importResults.skipped > 0 && (
-                  <span> · <strong style={{ color: '#d97706' }}>{importResults.skipped}</strong> não importados</span>
-                )}
-              </p>
-              <button
-                onClick={() => {
-                  onImportComplete(importResults.imported)
-                  handleClose()
-                }}
-                style={{ ...btnPrimary, margin: '0 auto' }}
-              >
-                Concluir
-              </button>
+                width: `${importProgress}%`, height: '100%',
+                backgroundColor: 'var(--color-brand-fill)',
+                borderRadius: '4px', transition: 'width 0.3s'
+              }} />
             </div>
-          )}
+            <p style={{ margin: '8px 0 0', fontSize: '12px', color: 'var(--color-text-muted)' }}>
+              {importProgress}%
+            </p>
+          </div>
+        )}
+      </Modal.Body>
 
-          {/* Importing Progress */}
-          {importing && (
-            <div style={{ textAlign: 'center', padding: '40px 0' }}>
-              <Icon icon="mdi:loading" width="40" style={{ color: '#3b82f6', animation: 'spin 1s linear infinite', marginBottom: '16px' }} />
-              <p style={{ margin: '0 0 16px', fontSize: '15px', fontWeight: '500', color: '#374151' }}>
-                Importando alunos...
-              </p>
-              <div style={{
-                width: '100%', height: '8px', backgroundColor: '#e5e7eb',
-                borderRadius: '4px', overflow: 'hidden'
-              }}>
-                <div style={{
-                  width: `${importProgress}%`, height: '100%',
-                  background: 'linear-gradient(90deg, #3b82f6, #1d4ed8)',
-                  borderRadius: '4px', transition: 'width 0.3s'
-                }} />
-              </div>
-              <p style={{ margin: '8px 0 0', fontSize: '12px', color: '#9ca3af' }}>
-                {importProgress}%
-              </p>
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
+      {step === 2 && (
+        <Modal.Footer align="end">
+          <Button variant="outline" onClick={() => { setStep(1); setRows([]); setHeaders([]) }}>
+            Voltar
+          </Button>
+          <Button variant="primary" onClick={runValidation} disabled={!hasRequiredMapping}>
+            Validar dados
+          </Button>
+        </Modal.Footer>
+      )}
+      {step === 3 && (
+        <Modal.Footer align="end">
+          <Button variant="outline" onClick={() => setStep(2)}>Voltar</Button>
+          <Button variant="primary" icon="iconoir:import" onClick={runImport} disabled={validationResults.valid.length === 0}>
+            Importar {Math.min(validationResults.valid.length, availableSlots)} alunos
+          </Button>
+        </Modal.Footer>
+      )}
+      {step === 4 && !importing && (
+        <Modal.Footer align="end">
+          <Button
+            variant="primary"
+            onClick={() => {
+              onImportComplete(importResults.imported)
+              handleClose()
+            }}
+          >
+            Concluir
+          </Button>
+        </Modal.Footer>
+      )}
+    </Modal>
   )
-}
-
-const btnPrimary = {
-  padding: '10px 24px',
-  border: 'none',
-  borderRadius: '8px',
-  background: 'linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)',
-  color: '#fff',
-  cursor: 'pointer',
-  fontSize: '14px',
-  fontWeight: '600',
-  display: 'flex',
-  alignItems: 'center',
-  gap: '8px'
-}
-
-const btnSecondary = {
-  padding: '10px 24px',
-  border: '1px solid #d1d5db',
-  borderRadius: '8px',
-  backgroundColor: '#fff',
-  cursor: 'pointer',
-  fontSize: '14px',
-  fontWeight: '500',
-  color: '#374151'
 }

@@ -1,5 +1,9 @@
 import React, { useState, useEffect } from 'react'
+import { Icon } from '@iconify/react'
 import { supabase } from './supabaseClient'
+import Card from './design-system/components/Card'
+import Input from './design-system/components/Input'
+import Button from './design-system/components/Button'
 import { useNavigate } from 'react-router-dom'
 
 function ResetPassword() {
@@ -73,171 +77,91 @@ function ResetPassword() {
   }
 
   return (
-    <div style={styles.container}>
+    <div style={{
+      minHeight: '100dvh',
+      display: 'flex',
+      flexDirection: 'column',
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: 'var(--neutral-50)',
+      padding: '20px'
+    }}>
       {/* Logo acima do card */}
       <img
         src="/Logo-Full.png"
         alt="Mensalli"
         style={{ height: '48px', width: 'auto', marginBottom: '24px' }}
       />
-      <div style={styles.card}>
-        <h1 style={styles.title}>Redefinir Senha</h1>
-        <p style={styles.subtitle}>Digite sua nova senha abaixo</p>
+      <Card padding="none" style={{ padding: 'clamp(24px, 7vw, 40px)', maxWidth: '400px', width: '100%', boxSizing: 'border-box' }}>
+        <h1 style={{ fontSize: '24px', fontWeight: 700, color: 'var(--color-text-primary)', margin: '0 0 6px', textAlign: 'center' }}>
+          Redefinir senha
+        </h1>
+        <p style={{ color: 'var(--color-text-secondary)', fontSize: '14px', margin: '0 0 24px', textAlign: 'center' }}>
+          Digite sua nova senha abaixo
+        </p>
 
         {!sessionReady ? (
-          <div style={styles.loadingContainer}>
-            <p>Processando link de recuperação...</p>
-            <p style={styles.hint}>Se demorar muito, solicite um novo link de recuperação.</p>
+          <div role="status" style={{ textAlign: 'center', padding: '12px 0', color: 'var(--color-text-secondary)', fontSize: '14px' }}>
+            <p style={{ margin: 0 }}>Processando link de recuperação...</p>
+            <p style={{ fontSize: '12px', color: 'var(--color-text-muted)', margin: '10px 0 0' }}>
+              Se demorar muito, solicite um novo link de recuperação.
+            </p>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} style={styles.form}>
-            <div style={styles.inputGroup}>
-              <label style={styles.label}>Nova Senha</label>
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                style={styles.input}
-                placeholder="Digite sua nova senha"
-                required
-                minLength={6}
-              />
-            </div>
+          <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+            <Input
+              label="Nova senha"
+              type="password"
+              autoComplete="new-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Mínimo de 6 caracteres"
+              required
+              minLength={6}
+              size="lg"
+              fullWidth
+            />
+            <Input
+              label="Confirmar senha"
+              type="password"
+              autoComplete="new-password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              placeholder="Repita a nova senha"
+              required
+              minLength={6}
+              size="lg"
+              fullWidth
+            />
 
-            <div style={styles.inputGroup}>
-              <label style={styles.label}>Confirmar Senha</label>
-              <input
-                type="password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                style={styles.input}
-                placeholder="Confirme sua nova senha"
-                required
-                minLength={6}
-              />
-            </div>
+            {(error || message) && (
+              <div role={error ? 'alert' : 'status'} style={{
+                padding: '12px 14px',
+                borderRadius: 'var(--radius-lg)',
+                backgroundColor: error ? 'var(--danger-50)' : 'var(--mensalli-green-50)',
+                border: `1px solid ${error ? 'var(--danger-100)' : 'var(--mensalli-green-100)'}`,
+                color: error ? 'var(--danger-700)' : 'var(--color-brand-dark)',
+                fontSize: '14px', display: 'flex', alignItems: 'center', gap: '8px'
+              }}>
+                <Icon icon={error ? 'mdi:close-circle' : 'mdi:check-circle'} width="18" style={{ flexShrink: 0 }} />
+                {error || message}
+              </div>
+            )}
 
-            {error && <p style={styles.error}>{error}</p>}
-            {message && <p style={styles.success}>{message}</p>}
-
-            <button
-              type="submit"
-              style={styles.button}
-              disabled={loading}
-              onMouseOver={(e) => e.target.style.backgroundColor = '#22a559'}
-              onMouseOut={(e) => e.target.style.backgroundColor = '#29BF68'}
-            >
-              {loading ? 'Alterando...' : 'Alterar Senha'}
-            </button>
+            <Button type="submit" variant="primary" size="lg" fullWidth loading={loading} style={{ marginTop: '4px' }}>
+              Alterar senha
+            </Button>
           </form>
         )}
 
-        <p style={{ textAlign: 'center', marginTop: '20px', fontSize: '14px', color: '#666' }}>
-          <a
-            href="/login"
-            style={{
-              color: '#1A1A1A',
-              textDecoration: 'none',
-              fontWeight: '500'
-            }}
-          >
-            Voltar para o Login
+        <p style={{ textAlign: 'center', margin: '20px 0 0', fontSize: '14px' }}>
+          <a href="/login" style={{ color: 'var(--color-brand-fill)', textDecoration: 'none', fontWeight: 600 }}>
+            Voltar para o login
           </a>
         </p>
-      </div>
+      </Card>
     </div>
   )
-}
-
-const styles = {
-  container: {
-    minHeight: '100vh',
-    display: 'flex',
-    flexDirection: 'column',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#F2F6FF',
-    padding: '20px',
-  },
-  card: {
-    background: 'white',
-    borderRadius: '12px',
-    padding: '40px',
-    maxWidth: '400px',
-    width: '100%',
-    boxShadow: '0 4px 20px rgba(0,0,0,0.1)',
-  },
-  title: {
-    fontSize: '28px',
-    fontWeight: 'bold',
-    color: '#1a1a2e',
-    marginBottom: '8px',
-    textAlign: 'center',
-  },
-  subtitle: {
-    color: '#666',
-    marginBottom: '30px',
-    textAlign: 'center',
-  },
-  form: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: '20px',
-  },
-  inputGroup: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: '8px',
-  },
-  label: {
-    fontSize: '12px',
-    color: '#999',
-    marginBottom: '6px',
-  },
-  input: {
-    padding: '12px 14px',
-    borderRadius: '6px',
-    border: '1px solid #e0e0e0',
-    fontSize: '14px',
-    transition: 'border-color 0.2s',
-    outline: 'none',
-    backgroundColor: '#f8f8f8',
-    boxSizing: 'border-box',
-    width: '100%',
-  },
-  button: {
-    padding: '14px',
-    borderRadius: '6px',
-    border: 'none',
-    backgroundColor: '#29BF68',
-    color: 'white',
-    fontSize: '16px',
-    fontWeight: '600',
-    cursor: 'pointer',
-    marginTop: '10px',
-    transition: 'background-color 0.2s',
-  },
-  error: {
-    color: '#e74c3c',
-    fontSize: '14px',
-    textAlign: 'center',
-    margin: 0,
-  },
-  success: {
-    color: '#27ae60',
-    fontSize: '14px',
-    textAlign: 'center',
-    margin: 0,
-  },
-  loadingContainer: {
-    textAlign: 'center',
-    padding: '20px',
-  },
-  hint: {
-    fontSize: '12px',
-    color: '#999',
-    marginTop: '10px',
-  },
 }
 
 export default ResetPassword

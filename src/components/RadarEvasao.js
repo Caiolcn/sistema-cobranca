@@ -9,12 +9,18 @@ import { showToast } from '../Toast'
 import SearchInput from '../design-system/components/SearchInput'
 import Select from '../design-system/components/Select'
 import Button from '../design-system/components/Button'
+import Card from '../design-system/components/Card'
+import Badge from '../design-system/components/Badge'
+import Chips from '../design-system/components/Chips'
+import Modal from '../design-system/components/Modal'
+import Textarea from '../design-system/components/Textarea'
+import EmptyState from '../design-system/components/EmptyState'
 
 const FAIXAS = [
-  { key: 'critico', label: 'Crítico', min: 70, max: 100, cor: '#f44336', bg: '#fff5f5', border: '#fecaca', icon: 'solar:danger-triangle-linear' },
-  { key: 'alto', label: 'Alto', min: 50, max: 69, cor: '#ff9800', bg: '#fff8f0', border: '#fed7aa', icon: 'solar:danger-circle-linear' },
-  { key: 'atencao', label: 'Atenção', min: 30, max: 49, cor: '#d97706', bg: '#fffbeb', border: '#fde68a', icon: 'solar:eye-linear' },
-  { key: 'baixo', label: 'Baixo', min: 0, max: 29, cor: '#4CAF50', bg: '#f0fdf4', border: '#bbf7d0', icon: 'solar:check-circle-linear' }
+  { key: 'critico', label: 'Crítico', min: 70, max: 100, cor: 'var(--danger-500)', bg: 'var(--danger-50)', badge: 'danger', icon: 'solar:danger-triangle-linear' },
+  { key: 'alto', label: 'Alto', min: 50, max: 69, cor: 'var(--warning-700)', bg: 'var(--warning-50)', badge: 'warning', icon: 'solar:danger-circle-linear' },
+  { key: 'atencao', label: 'Atenção', min: 30, max: 49, cor: 'var(--info-700)', bg: 'var(--info-50)', badge: 'info', icon: 'solar:eye-linear' },
+  { key: 'baixo', label: 'Baixo', min: 0, max: 29, cor: 'var(--color-brand-fill)', bg: 'var(--mensalli-green-50)', badge: 'success', icon: 'solar:check-circle-linear' }
 ]
 
 const TEMPLATES = [
@@ -99,29 +105,26 @@ export default function RadarEvasao({ onAbrirPerfil }) {
   // Gate de plano
   if (isLocked('premium')) {
     return (
-      <div style={{
-        backgroundColor: 'white', borderRadius: '12px', padding: '60px 40px',
-        textAlign: 'center', border: '1px solid #e5e7eb', maxWidth: '500px', margin: '40px auto'
-      }}>
+      <Card padding="spacious" style={{ maxWidth: '500px', margin: '40px auto', textAlign: 'center' }}>
         <div style={{
-          width: '64px', height: '64px', borderRadius: '50%', backgroundColor: '#fef2f2',
+          width: '64px', height: '64px', borderRadius: '50%', backgroundColor: 'var(--danger-50)',
           display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 20px auto'
         }}>
-          <Icon icon="mdi:shield-alert-outline" width="32" style={{ color: '#dc2626' }} />
+          <Icon icon="mdi:shield-alert-outline" width="32" style={{ color: 'var(--danger-700)' }} />
         </div>
-        <h2 style={{ margin: '0 0 12px', fontSize: '22px', fontWeight: '600', color: '#1a1a1a' }}>
+        <h2 style={{ margin: '0 0 12px', fontSize: '22px', fontWeight: '700', color: 'var(--color-text-primary)' }}>
           Radar de Evasão
         </h2>
-        <p style={{ margin: '0 0 8px', fontSize: '15px', color: '#666', lineHeight: '1.6' }}>
+        <p style={{ margin: '0 0 8px', fontSize: '15px', color: 'var(--color-text-secondary)', lineHeight: '1.6' }}>
           Descubra quais alunos estão prestes a cancelar — antes deles saírem.
         </p>
-        <p style={{ margin: '0 0 24px', fontSize: '14px', color: '#888' }}>
+        <p style={{ margin: '0 0 24px', fontSize: '14px', color: 'var(--color-text-muted)' }}>
           Disponível no plano <strong>Premium</strong>.
         </p>
-        <Button variant="danger" size="lg" onClick={() => window.location.href = '/app/configuracao?aba=assinatura'}>
-          Fazer Upgrade
+        <Button variant="primary" size="lg" onClick={() => window.location.href = '/app/configuracao?aba=assinatura'}>
+          Fazer upgrade
         </Button>
-      </div>
+      </Card>
     )
   }
 
@@ -154,35 +157,34 @@ export default function RadarEvasao({ onAbrirPerfil }) {
     atencao: alunos.filter(a => a.score_total >= 30 && a.score_total < 50).length,
     baixo: alunos.filter(a => a.score_total < 30).length
   }
+  const faixaFiltrada = FAIXAS.find(f => f.key === filtroFaixa)
 
   if (loading) {
     return (
-      <div style={{ textAlign: 'center', padding: '60px 20px' }}>
-        <Icon icon="eos-icons:loading" width="40" style={{ color: '#666' }} />
-        <p style={{ marginTop: '12px', color: '#888', fontSize: '14px' }}>Analisando seus alunos...</p>
+      <div role="status" style={{ textAlign: 'center', padding: '60px 20px' }}>
+        <Icon icon="eos-icons:loading" width="40" style={{ color: 'var(--color-text-muted)' }} />
+        <p style={{ marginTop: '12px', color: 'var(--color-text-muted)', fontSize: '14px' }}>Analisando seus alunos...</p>
       </div>
     )
   }
 
   if (alunos.length === 0) {
     return (
-      <div style={{ textAlign: 'center', padding: '60px 20px' }}>
-        <Icon icon="mdi:shield-check" width="56" style={{ color: '#16a34a' }} />
-        <h3 style={{ margin: '16px 0 8px', fontSize: '18px', color: '#344848' }}>Tudo tranquilo!</h3>
-        <p style={{ margin: 0, fontSize: '14px', color: '#888' }}>
-          Nenhum aluno ativo com assinatura encontrado, ou todos estão com risco zero.
-        </p>
-      </div>
+      <EmptyState
+        icon="mdi:shield-check"
+        title="Tudo tranquilo!"
+        description="Nenhum aluno ativo com assinatura encontrado, ou todos estão com risco zero."
+      />
     )
   }
 
   return (
     <div>
-      {/* KPI Cards — padrão Financeiro */}
+      {/* Faixas de risco — tocar filtra a lista */}
       <div style={{
         display: 'grid',
-        gridTemplateColumns: isMobile ? '1fr' : isSmallScreen ? 'repeat(2, 1fr)' : 'repeat(4, 1fr)',
-        gap: isSmallScreen ? '12px' : '16px',
+        gridTemplateColumns: isMobile ? 'repeat(2, minmax(0, 1fr))' : isSmallScreen ? 'repeat(2, minmax(0, 1fr))' : 'repeat(4, minmax(0, 1fr))',
+        gap: isSmallScreen ? '10px' : '16px',
         marginBottom: '20px'
       }}>
         {FAIXAS.map(f => {
@@ -192,63 +194,42 @@ export default function RadarEvasao({ onAbrirPerfil }) {
           const pct = total > 0 ? Math.round((qtd / total) * 100) : 0
 
           return (
-            <div
+            <button
+              type="button"
               key={f.key}
+              aria-pressed={ativo}
               onClick={() => setFiltroFaixa(ativo ? 'todos' : f.key)}
               style={{
-                flex: 1,
-                padding: '14px 18px',
+                padding: '14px 16px',
+                border: `1px solid ${ativo ? f.cor : 'var(--neutral-200)'}`,
                 borderLeft: `3px solid ${f.cor}`,
-                backgroundColor: f.bg,
-                borderRadius: '8px',
+                backgroundColor: ativo ? f.bg : 'var(--neutral-0)',
+                borderRadius: 'var(--radius-lg)',
                 display: 'flex',
                 flexDirection: 'column',
-                gap: '8px',
+                gap: '6px',
                 cursor: 'pointer',
-                transition: 'all 0.2s'
+                textAlign: 'left',
+                font: 'inherit',
+                color: 'inherit',
+                boxShadow: ativo ? 'none' : 'var(--shadow-sm)',
+                transition: 'background-color 0.15s, border-color 0.15s'
               }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                <div>
-                  <p style={{ fontSize: '13px', color: '#666', margin: '0 0 6px 0' }}>{f.label}</p>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <Icon icon={f.icon} width="18" style={{ color: f.cor }} />
-                    <span style={{ fontSize: '20px', fontWeight: '700', color: '#344848' }}>
-                      {qtd} aluno{qtd !== 1 ? 's' : ''}
-                    </span>
-                  </div>
-                  <p style={{ fontSize: '12px', color: '#888', margin: '4px 0 0 0' }}>
-                    {f.key === 'critico' ? 'Score 70–100' : f.key === 'alto' ? 'Score 50–69' : f.key === 'atencao' ? 'Score 30–49' : 'Score 0–29'}
-                  </p>
-                </div>
-                <span style={{
-                  backgroundColor: f.cor,
-                  color: 'white',
-                  padding: '4px 10px',
-                  borderRadius: '12px',
-                  fontSize: '12px',
-                  fontWeight: '600'
-                }}>
-                  {pct}%
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', gap: '8px' }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '13px', fontWeight: 600, color: 'var(--color-text-secondary)' }}>
+                  <Icon icon={f.icon} width="16" style={{ color: f.cor }} />
+                  {f.label}
                 </span>
+                <Badge variant={f.badge} size="sm">{pct}%</Badge>
               </div>
-              <button
-                onClick={(e) => { e.stopPropagation(); setFiltroFaixa(ativo ? 'todos' : f.key) }}
-                style={{
-                  background: 'none',
-                  color: '#555',
-                  border: 'none',
-                  cursor: 'pointer',
-                  fontSize: '12px',
-                  textDecoration: 'underline',
-                  padding: 0,
-                  fontWeight: '600',
-                  textAlign: 'left'
-                }}
-              >
-                {ativo ? 'Remover filtro' : 'Ver detalhes →'}
-              </button>
-            </div>
+              <span style={{ fontSize: '20px', fontWeight: '700', color: 'var(--color-text-primary)' }}>
+                {qtd} aluno{qtd !== 1 ? 's' : ''}
+              </span>
+              <span style={{ fontSize: '12px', color: 'var(--color-text-muted)' }}>
+                Score {f.min}–{f.max}{ativo ? ' · filtrando' : ''}
+              </span>
+            </button>
           )
         })}
       </div>
@@ -275,61 +256,58 @@ export default function RadarEvasao({ onAbrirPerfil }) {
         />
       </div>
 
-      {/* Info */}
-      {filtroFaixa !== 'todos' && (
+      {/* Filtro ativo */}
+      {faixaFiltrada && (
         <div style={{
-          marginBottom: '12px', fontSize: '13px', color: '#888',
-          display: 'flex', alignItems: 'center', gap: '6px'
+          marginBottom: '12px', fontSize: '13px', color: 'var(--color-text-muted)',
+          display: 'flex', alignItems: 'center', gap: '8px'
         }}>
-          <span>Filtrando: <strong style={{ color: getFaixa(filtroFaixa === 'critico' ? 70 : filtroFaixa === 'alto' ? 50 : filtroFaixa === 'atencao' ? 30 : 0).cor }}>
-            {getFaixa(filtroFaixa === 'critico' ? 70 : filtroFaixa === 'alto' ? 50 : filtroFaixa === 'atencao' ? 30 : 0).label}
-          </strong></span>
-          <button onClick={() => setFiltroFaixa('todos')}
-            style={{ background: 'none', border: 'none', color: '#3b82f6', cursor: 'pointer', fontSize: '13px', fontWeight: '600' }}>
+          <span>Filtrando: <strong style={{ color: faixaFiltrada.cor }}>{faixaFiltrada.label}</strong></span>
+          <Button variant="ghost" size="xs" icon="mdi:close" onClick={() => setFiltroFaixa('todos')}>
             Limpar
-          </button>
+          </Button>
         </div>
       )}
 
       {/* Lista de alunos */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
         {alunosFiltrados.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '40px' }}>
-            {filtroFaixa === 'baixo' ? (
-              <>
-                <Icon icon="mdi:party-popper" width="48" style={{ color: '#16a34a', marginBottom: '12px' }} />
-                <div style={{ fontSize: '16px', fontWeight: '600', color: '#16a34a' }}>Parabéns! 🎉</div>
-                <div style={{ fontSize: '14px', color: '#888', marginTop: '4px' }}>Nenhum aluno em risco baixo — todos estão engajados ou precisam de atenção.</div>
-              </>
-            ) : filtroFaixa === 'critico' || filtroFaixa === 'alto' ? (
-              <>
-                <Icon icon="mdi:shield-check" width="48" style={{ color: '#16a34a', marginBottom: '12px' }} />
-                <div style={{ fontSize: '16px', fontWeight: '600', color: '#16a34a' }}>Tudo tranquilo!</div>
-                <div style={{ fontSize: '14px', color: '#888', marginTop: '4px' }}>Nenhum aluno nessa faixa de risco. Continue assim!</div>
-              </>
-            ) : (
-              <div style={{ fontSize: '14px', color: '#888' }}>Nenhum aluno encontrado com esse filtro.</div>
-            )}
-          </div>
+          filtroFaixa === 'baixo' ? (
+            <EmptyState size="compact" icon="mdi:party-popper" title="Parabéns! 🎉"
+              description="Nenhum aluno em risco baixo — todos estão engajados ou precisam de atenção." />
+          ) : filtroFaixa === 'critico' || filtroFaixa === 'alto' ? (
+            <EmptyState size="compact" icon="mdi:shield-check" title="Tudo tranquilo!"
+              description="Nenhum aluno nessa faixa de risco. Continue assim!" />
+          ) : (
+            <EmptyState size="compact" variant="no-matches" title="Nenhum aluno encontrado com esse filtro." />
+          )
         ) : alunosFiltrados.map(aluno => {
           const faixa = getFaixa(aluno.score_total)
           const aberto = expandido === aluno.devedor_id
           const telWa = formatarTelefoneWa(aluno.telefone)
+          const contatado = contatadosHoje.has(aluno.devedor_id)
+          const alternar = () => setExpandido(aberto ? null : aluno.devedor_id)
 
           return (
-            <div
+            <Card
               key={aluno.devedor_id}
+              padding="none"
               style={{
-                backgroundColor: 'white',
-                border: `1px solid ${aberto ? faixa.cor : '#e5e7eb'}`,
-                borderRadius: '12px',
+                border: `1px solid ${aberto ? faixa.cor : 'var(--neutral-200)'}`,
                 overflow: 'hidden',
                 transition: 'border-color 0.2s'
               }}
             >
-              {/* Card header (sempre visível) */}
+              {/* Cabeçalho do aluno (sempre visível); abre e fecha os detalhes */}
               <div
-                onClick={() => setExpandido(aberto ? null : aluno.devedor_id)}
+                role="button"
+                tabIndex={0}
+                aria-expanded={aberto}
+                onClick={alternar}
+                onKeyDown={(e) => {
+                  if (e.target !== e.currentTarget) return
+                  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); alternar() }
+                }}
                 style={{
                   padding: isSmallScreen ? '14px' : '16px 20px',
                   display: 'flex',
@@ -338,7 +316,7 @@ export default function RadarEvasao({ onAbrirPerfil }) {
                   cursor: 'pointer'
                 }}
               >
-                {/* Score circle com tooltip flutuante */}
+                {/* Score com tooltip flutuante */}
                 <div
                   onMouseEnter={(e) => {
                     const rect = e.currentTarget.getBoundingClientRect()
@@ -352,6 +330,7 @@ export default function RadarEvasao({ onAbrirPerfil }) {
                     setTooltip({ visible: true, x: rect.right + 10, y: rect.top + rect.height / 2, text })
                   }}
                   onMouseLeave={() => setTooltip(prev => ({ ...prev, visible: false }))}
+                  aria-label={`Score de risco ${aluno.score_total}`}
                   style={{
                     width: '48px', height: '48px', borderRadius: '50%',
                     backgroundColor: faixa.bg, border: `2px solid ${faixa.cor}`,
@@ -364,80 +343,46 @@ export default function RadarEvasao({ onAbrirPerfil }) {
                   </span>
                 </div>
 
-                {/* Info */}
+                {/* Nome e fatores de risco */}
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: '15px', fontWeight: '600', color: '#1a1a1a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  <div style={{ fontSize: '15px', fontWeight: '600', color: 'var(--color-text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {aluno.nome}
                   </div>
-                  {/* Chips coloridos dos fatores de risco */}
                   <div style={{ marginTop: '6px', display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                    {contatadosHoje.has(aluno.devedor_id) && (
-                      <span style={{
-                        padding: '2px 8px', borderRadius: '999px', fontSize: '11px', fontWeight: '600',
-                        backgroundColor: '#f0fdf4', color: '#16a34a', border: '1px solid #bbf7d0'
-                      }}>
-                        ✓ Contatado hoje
-                      </span>
-                    )}
+                    {contatado && <Badge variant="success" size="sm" icon="mdi:check">Contatado hoje</Badge>}
                     {aluno.score_frequencia > 0 && (
-                      <span style={{
-                        padding: '2px 8px', borderRadius: '999px', fontSize: '11px', fontWeight: '600',
-                        backgroundColor: aluno.score_frequencia >= 25 ? '#fef2f2' : '#fffbeb',
-                        color: aluno.score_frequencia >= 25 ? '#dc2626' : '#d97706',
-                        border: `1px solid ${aluno.score_frequencia >= 25 ? '#fecaca' : '#fde68a'}`
-                      }}>
+                      <Badge variant={aluno.score_frequencia >= 25 ? 'danger' : 'warning'} size="sm">
                         📉 Freq. caiu {aluno.presencas_14d_anterior > 0 ? Math.round((1 - aluno.presencas_14d / aluno.presencas_14d_anterior) * 100) : 100}%
-                      </span>
+                      </Badge>
                     )}
                     {aluno.dias_sem_aparecer > 7 && aluno.dias_sem_aparecer < 999 && (
-                      <span style={{
-                        padding: '2px 8px', borderRadius: '999px', fontSize: '11px', fontWeight: '600',
-                        backgroundColor: aluno.dias_sem_aparecer > 21 ? '#fef2f2' : '#fff7ed',
-                        color: aluno.dias_sem_aparecer > 21 ? '#dc2626' : '#ea580c',
-                        border: `1px solid ${aluno.dias_sem_aparecer > 21 ? '#fecaca' : '#fed7aa'}`
-                      }}>
+                      <Badge variant={aluno.dias_sem_aparecer > 21 ? 'danger' : 'warning'} size="sm">
                         📅 {aluno.dias_sem_aparecer}d sem vir
-                      </span>
+                      </Badge>
                     )}
                     {aluno.dias_atraso > 0 && (
-                      <span style={{
-                        padding: '2px 8px', borderRadius: '999px', fontSize: '11px', fontWeight: '600',
-                        backgroundColor: aluno.dias_atraso > 15 ? '#fef2f2' : '#fff7ed',
-                        color: aluno.dias_atraso > 15 ? '#dc2626' : '#ea580c',
-                        border: `1px solid ${aluno.dias_atraso > 15 ? '#fecaca' : '#fed7aa'}`
-                      }}>
+                      <Badge variant={aluno.dias_atraso > 15 ? 'danger' : 'warning'} size="sm">
                         💰 {aluno.dias_atraso}d atraso
-                      </span>
+                      </Badge>
                     )}
                     {aluno.nps_nota !== null && aluno.nps_nota <= 6 && (
-                      <span style={{
-                        padding: '2px 8px', borderRadius: '999px', fontSize: '11px', fontWeight: '600',
-                        backgroundColor: '#fffbeb', color: '#d97706', border: '1px solid #fde68a'
-                      }}>
-                        ⭐ NPS {aluno.nps_nota}
-                      </span>
+                      <Badge variant="warning" size="sm">⭐ NPS {aluno.nps_nota}</Badge>
                     )}
                   </div>
                 </div>
 
-                {/* Badge + ações + chevron */}
+                {/* Faixa + ações + seta */}
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
-                  <span style={{
-                    padding: '4px 10px', borderRadius: '999px', fontSize: '11px',
-                    fontWeight: '700', backgroundColor: faixa.bg, color: faixa.cor,
-                    border: `1px solid ${faixa.border}`
-                  }}>
-                    {faixa.label}
-                  </span>
+                  {!isMobile && <Badge variant={faixa.badge} size="sm">{faixa.label}</Badge>}
 
                   {telWa && (
                     <Button
-                      variant={contatadosHoje.has(aluno.devedor_id) ? 'gray' : 'whatsapp'}
+                      variant={contatado ? 'gray' : 'whatsapp'}
                       size="sm"
                       iconOnly
-                      icon={contatadosHoje.has(aluno.devedor_id) ? 'mdi:check' : 'mdi:whatsapp'}
-                      aria-label={contatadosHoje.has(aluno.devedor_id) ? 'Contatado hoje' : 'Enviar mensagem'}
-                      title={contatadosHoje.has(aluno.devedor_id) ? 'Contatado hoje' : 'Enviar mensagem'}
+                      icon={contatado ? 'mdi:check' : 'mdi:whatsapp'}
+                      aria-label={contatado ? 'Contatado hoje' : 'Enviar mensagem'}
+                      title={contatado ? 'Contatado hoje' : 'Enviar mensagem'}
                       onClick={(e) => {
                         e.stopPropagation()
                         const tplKey = detectarTemplatePadrao(aluno)
@@ -458,11 +403,8 @@ export default function RadarEvasao({ onAbrirPerfil }) {
                     }}
                   />
 
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
-                    stroke="#999" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
-                    style={{ transform: aberto ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s' }}>
-                    <polyline points="6 9 12 15 18 9" />
-                  </svg>
+                  <Icon icon="mdi:chevron-down" width="20" aria-hidden="true"
+                    style={{ color: 'var(--neutral-400)', transform: aberto ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s' }} />
                 </div>
               </div>
 
@@ -470,29 +412,29 @@ export default function RadarEvasao({ onAbrirPerfil }) {
               {aberto && (
                 <div style={{
                   padding: isSmallScreen ? '0 14px 14px' : '0 20px 20px',
-                  borderTop: '1px solid #f0f0f0'
+                  borderTop: '1px solid var(--neutral-100)'
                 }}>
                   {/* Barra de score visual */}
                   <div style={{ marginTop: '14px', marginBottom: '16px' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: '#999', marginBottom: '4px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: 'var(--color-text-muted)', marginBottom: '4px' }}>
                       <span>Risco baixo</span>
                       <span>Risco crítico</span>
                     </div>
-                    <div style={{ height: '8px', borderRadius: '4px', backgroundColor: '#f0f0f0', position: 'relative', overflow: 'hidden' }}>
+                    <div style={{ height: '8px', borderRadius: '4px', backgroundColor: 'var(--neutral-100)', position: 'relative', overflow: 'hidden' }}>
                       <div style={{
                         position: 'absolute', top: 0, left: 0, height: '100%',
                         width: `${aluno.score_total}%`,
                         borderRadius: '4px',
-                        background: `linear-gradient(90deg, #16a34a, #d97706, #dc2626)`,
+                        background: 'linear-gradient(90deg, var(--color-brand-fill), var(--warning-500), var(--danger-500))',
                         transition: 'width 0.5s'
                       }} />
                     </div>
                   </div>
 
-                  {/* Detalhes dos 5 sinais (sempre 2 colunas pra compactar) */}
+                  {/* Os 5 sinais (sempre 2 colunas pra compactar) */}
                   <div style={{
                     display: 'grid',
-                    gridTemplateColumns: 'repeat(2, 1fr)',
+                    gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
                     gap: '8px',
                     marginBottom: '16px'
                   }}>
@@ -527,7 +469,7 @@ export default function RadarEvasao({ onAbrirPerfil }) {
                         icon="mdi:whatsapp"
                         onClick={(e) => {
                           e.stopPropagation()
-                          setModalMsg({ aberto: true, aluno, texto: gerarMsgRetencao(aluno), enviando: false })
+                          setModalMsg({ aberto: true, aluno, texto: gerarMsgRetencao(aluno), enviando: false, templateAtivo: detectarTemplatePadrao(aluno) })
                         }}
                       >
                         Mandar mensagem
@@ -547,199 +489,113 @@ export default function RadarEvasao({ onAbrirPerfil }) {
                   </div>
                 </div>
               )}
-            </div>
+            </Card>
           )
         })}
       </div>
 
       {/* Total */}
-      <div style={{ marginTop: '16px', textAlign: 'center', fontSize: '12px', color: '#999' }}>
+      <div style={{ marginTop: '16px', textAlign: 'center', fontSize: '12px', color: 'var(--color-text-muted)' }}>
         {alunosFiltrados.length} aluno{alunosFiltrados.length !== 1 ? 's' : ''} exibido{alunosFiltrados.length !== 1 ? 's' : ''}
-        {filtroFaixa !== 'todos' && ` (filtrando por ${getFaixa(filtroFaixa === 'critico' ? 70 : filtroFaixa === 'alto' ? 50 : filtroFaixa === 'atencao' ? 30 : 0).label})`}
+        {faixaFiltrada && ` (filtrando por ${faixaFiltrada.label})`}
       </div>
 
-      {/* Modal de envio de mensagem */}
-      {modalMsg.aberto && (
-        <div
-          onClick={() => !modalMsg.enviando && setModalMsg(prev => ({ ...prev, aberto: false }))}
-          style={{
-            position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-            backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 10000,
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            padding: '20px'
-          }}
-        >
-          <div
-            onClick={e => e.stopPropagation()}
-            style={{
-              backgroundColor: 'white', borderRadius: '16px',
-              width: '100%', maxWidth: '520px',
-              boxShadow: '0 20px 60px rgba(0,0,0,0.2)',
-              overflow: 'hidden'
+      {/* Janela de envio de mensagem */}
+      <Modal
+        isOpen={modalMsg.aberto}
+        onClose={() => !modalMsg.enviando && setModalMsg(prev => ({ ...prev, aberto: false }))}
+        title="Enviar mensagem"
+        subtitle={modalMsg.aluno ? `Para: ${modalMsg.aluno.nome} · ${modalMsg.aluno.telefone}` : undefined}
+        size="md"
+        closeOnBackdrop={!modalMsg.enviando}
+        closeOnEsc={!modalMsg.enviando}
+      >
+        <Modal.Body>
+          <div style={{ fontSize: '13px', fontWeight: '600', color: 'var(--color-text-secondary)', marginBottom: '8px' }}>
+            Tipo de mensagem
+          </div>
+          <Chips
+            aria-label="Tipo de mensagem"
+            value={modalMsg.templateAtivo}
+            onChange={(key) => {
+              const t = TEMPLATES.find(x => x.key === key)
+              if (t) setModalMsg(prev => ({ ...prev, texto: t.gerador(prev.aluno), templateAtivo: t.key }))
+            }}
+            items={TEMPLATES.map(t => ({ value: t.key, label: t.label }))}
+            style={{ flexWrap: 'wrap', marginBottom: '8px' }}
+          />
+          {modalMsg.aluno && (
+            <div style={{ fontSize: '12px', color: 'var(--color-text-muted)', marginBottom: '12px' }}>
+              💡 Sugerido: <strong>{TEMPLATES.find(t => t.key === detectarTemplatePadrao(modalMsg.aluno))?.label}</strong> (baseado no risco principal)
+            </div>
+          )}
+          <Textarea
+            aria-label="Mensagem"
+            value={modalMsg.texto}
+            onChange={e => setModalMsg(prev => ({ ...prev, texto: e.target.value }))}
+            disabled={modalMsg.enviando}
+            rows={8}
+            helper={`${modalMsg.texto.length} caracteres`}
+          />
+        </Modal.Body>
+        <Modal.Footer align="end">
+          <Button
+            variant="outline"
+            disabled={modalMsg.enviando}
+            onClick={() => setModalMsg(prev => ({ ...prev, aberto: false }))}
+          >
+            Voltar
+          </Button>
+          <Button
+            variant="whatsapp"
+            icon="mdi:send"
+            loading={modalMsg.enviando}
+            disabled={!modalMsg.texto.trim()}
+            onClick={async () => {
+              if (!modalMsg.texto.trim() || !modalMsg.aluno?.telefone) return
+              setModalMsg(prev => ({ ...prev, enviando: true }))
+              try {
+                const resultado = await whatsappService.enviarMensagem(
+                  modalMsg.aluno.telefone,
+                  modalMsg.texto.trim()
+                )
+                if (resultado.sucesso) {
+                  showToast(`Mensagem enviada pra ${(modalMsg.aluno.nome || '').split(' ')[0]}!`, 'success')
+                  setContatadosHoje(prev => new Set([...prev, modalMsg.aluno.devedor_id]))
+                  setModalMsg({ aberto: false, aluno: null, texto: '', enviando: false, templateAtivo: '' })
+                } else {
+                  showToast(resultado.erro || 'Erro ao enviar mensagem', 'error')
+                  setModalMsg(prev => ({ ...prev, enviando: false }))
+                }
+              } catch (err) {
+                showToast('Erro ao enviar: ' + (err.message || 'erro desconhecido'), 'error')
+                setModalMsg(prev => ({ ...prev, enviando: false }))
+              }
             }}
           >
-            {/* Header */}
-            <div style={{
-              padding: '18px 20px', borderBottom: '1px solid #f0f0f0',
-              display: 'flex', justifyContent: 'space-between', alignItems: 'center'
-            }}>
-              <div>
-                <div style={{ fontSize: '16px', fontWeight: '700', color: '#1a1a1a' }}>
-                  Enviar mensagem
-                </div>
-                <div style={{ fontSize: '13px', color: '#888', marginTop: '2px' }}>
-                  Para: <strong>{modalMsg.aluno?.nome}</strong> · {modalMsg.aluno?.telefone}
-                </div>
-              </div>
-              <Button
-                variant="ghost"
-                size="sm"
-                iconOnly
-                icon="mdi:close"
-                aria-label="Fechar"
-                disabled={modalMsg.enviando}
-                onClick={() => setModalMsg(prev => ({ ...prev, aberto: false }))}
-              />
-            </div>
-
-            {/* Seletor de template com indicador visual */}
-            <div style={{ padding: '16px 20px 0' }}>
-              <div style={{ fontSize: '12px', fontWeight: '600', color: '#555', marginBottom: '8px' }}>
-                Tipo de mensagem
-              </div>
-              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '12px' }}>
-                {TEMPLATES.map(t => {
-                  const ativo = modalMsg.templateAtivo === t.key
-                  const ehSugerido = modalMsg.aluno && detectarTemplatePadrao(modalMsg.aluno) === t.key
-                  return (
-                    <button
-                      key={t.key}
-                      onClick={() => setModalMsg(prev => ({
-                        ...prev,
-                        texto: t.gerador(prev.aluno),
-                        templateAtivo: t.key
-                      }))}
-                      style={{
-                        padding: '6px 12px', borderRadius: '999px', fontSize: '12px', fontWeight: '600',
-                        border: ativo ? '2px solid #344848' : '1px solid #e5e7eb',
-                        backgroundColor: ativo ? '#344848' : 'white',
-                        color: ativo ? 'white' : '#555',
-                        cursor: 'pointer', transition: 'all 0.15s',
-                        position: 'relative'
-                      }}
-                    >
-                      {t.label}
-                      {ehSugerido && !ativo && (
-                        <span style={{
-                          position: 'absolute', top: '-6px', right: '-6px',
-                          width: '14px', height: '14px', borderRadius: '50%',
-                          backgroundColor: '#25d366', color: 'white',
-                          fontSize: '8px', fontWeight: '800',
-                          display: 'flex', alignItems: 'center', justifyContent: 'center',
-                          border: '2px solid white'
-                        }}>
-                          ✓
-                        </span>
-                      )}
-                    </button>
-                  )
-                })}
-              </div>
-              {modalMsg.aluno && (
-                <div style={{ fontSize: '11px', color: '#888', marginBottom: '4px' }}>
-                  💡 Sugerido: <strong>{TEMPLATES.find(t => t.key === detectarTemplatePadrao(modalMsg.aluno))?.label}</strong> (baseado no risco principal)
-                </div>
-              )}
-            </div>
-
-            {/* Textarea */}
-            <div style={{ padding: '0 20px' }}>
-              <textarea
-                value={modalMsg.texto}
-                onChange={e => setModalMsg(prev => ({ ...prev, texto: e.target.value }))}
-                disabled={modalMsg.enviando}
-                rows={8}
-                style={{
-                  width: '100%', padding: '12px 14px', borderRadius: 'var(--radius-lg, 8px)',
-                  border: '1px solid var(--neutral-300, #CBD5E1)', fontSize: '14px',
-                  fontFamily: 'inherit', resize: 'vertical', outline: 'none',
-                  boxSizing: 'border-box', lineHeight: '1.6',
-                  color: 'var(--color-text-primary, #1e293b)',
-                  transition: 'border-color .15s, box-shadow .15s',
-                  backgroundColor: modalMsg.enviando ? 'var(--neutral-50, #f8fafc)' : 'white'
-                }}
-                onFocus={(e) => { e.target.style.borderColor = 'var(--mensalli-green-500, #4CAF50)'; e.target.style.boxShadow = '0 0 0 3px rgba(76,175,80,0.15)' }}
-                onBlur={(e) => { e.target.style.borderColor = 'var(--neutral-300, #CBD5E1)'; e.target.style.boxShadow = 'none' }}
-              />
-              <div style={{ fontSize: '11px', color: '#999', textAlign: 'right', marginTop: '4px' }}>
-                {modalMsg.texto.length} caracteres
-              </div>
-            </div>
-
-            {/* Footer com botões */}
-            <div style={{
-              padding: '16px 20px', borderTop: '1px solid #f0f0f0',
-              display: 'flex', justifyContent: 'flex-end', gap: '10px'
-            }}>
-              <Button
-                variant="outline"
-                disabled={modalMsg.enviando}
-                onClick={() => setModalMsg(prev => ({ ...prev, aberto: false }))}
-              >
-                Cancelar
-              </Button>
-              <Button
-                variant="whatsapp"
-                icon="mdi:send"
-                loading={modalMsg.enviando}
-                disabled={!modalMsg.texto.trim()}
-                onClick={async () => {
-                  if (!modalMsg.texto.trim() || !modalMsg.aluno?.telefone) return
-                  setModalMsg(prev => ({ ...prev, enviando: true }))
-                  try {
-                    const resultado = await whatsappService.enviarMensagem(
-                      modalMsg.aluno.telefone,
-                      modalMsg.texto.trim()
-                    )
-                    if (resultado.sucesso) {
-                      showToast(`Mensagem enviada pra ${(modalMsg.aluno.nome || '').split(' ')[0]}!`, 'success')
-                      setContatadosHoje(prev => new Set([...prev, modalMsg.aluno.devedor_id]))
-                      setModalMsg({ aberto: false, aluno: null, texto: '', enviando: false, templateAtivo: '' })
-                    } else {
-                      showToast(resultado.erro || 'Erro ao enviar mensagem', 'error')
-                      setModalMsg(prev => ({ ...prev, enviando: false }))
-                    }
-                  } catch (err) {
-                    showToast('Erro ao enviar: ' + (err.message || 'erro desconhecido'), 'error')
-                    setModalMsg(prev => ({ ...prev, enviando: false }))
-                  }
-                }}
-              >
-                Enviar via WhatsApp
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+            Enviar via WhatsApp
+          </Button>
+        </Modal.Footer>
+      </Modal>
 
       {/* Tooltip flutuante (position fixed, fora de qualquer overflow) */}
       {tooltip.visible && (
-        <div style={{
+        <div role="tooltip" style={{
           position: 'fixed',
           left: tooltip.x,
           top: tooltip.y,
           transform: 'translateY(-50%)',
-          backgroundColor: '#1f2937',
-          color: 'white',
+          backgroundColor: 'var(--neutral-900)',
+          color: 'var(--neutral-0)',
           padding: '10px 14px',
-          borderRadius: '8px',
+          borderRadius: 'var(--radius-lg)',
           fontSize: '12px',
           fontWeight: '500',
           whiteSpace: 'pre-line',
           lineHeight: '1.7',
           zIndex: 10000,
           minWidth: '170px',
-          boxShadow: '0 4px 16px rgba(0,0,0,0.2)',
+          boxShadow: 'var(--shadow-lg)',
           pointerEvents: 'none'
         }}>
           {tooltip.text}
@@ -751,32 +607,30 @@ export default function RadarEvasao({ onAbrirPerfil }) {
 
 function SinalCard({ icon, label, pontos, max, detalhe }) {
   const pct = max > 0 ? (pontos / max) * 100 : 0
-  const corBarra = pct > 66 ? '#dc2626' : pct > 33 ? '#d97706' : '#16a34a'
-  const nivelTexto = pontos === 0 ? 'OK' : pct > 66 ? 'Alto' : pct > 33 ? 'Médio' : 'Baixo'
+  const nivel = pontos === 0
+    ? { texto: 'OK', badge: 'success', cor: 'var(--color-brand-fill)' }
+    : pct > 66 ? { texto: 'Alto', badge: 'danger', cor: 'var(--danger-500)' }
+    : pct > 33 ? { texto: 'Médio', badge: 'warning', cor: 'var(--warning-500)' }
+    : { texto: 'Baixo', badge: 'success', cor: 'var(--color-brand-fill)' }
 
   return (
     <div style={{
-      padding: '10px 12px', backgroundColor: pontos > 0 ? '#fafafa' : '#f8fdf8', borderRadius: '8px',
-      border: `1px solid ${pontos > 0 ? '#f0f0f0' : '#e5f5e5'}`
+      padding: '10px 12px', borderRadius: 'var(--radius-lg)',
+      backgroundColor: pontos > 0 ? 'var(--neutral-50)' : 'var(--mensalli-green-50)',
+      border: `1px solid ${pontos > 0 ? 'var(--neutral-100)' : 'var(--mensalli-green-100)'}`
     }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-        <span style={{ fontSize: '12px', fontWeight: '600', color: '#555' }}>{icon} {label}</span>
-        <span style={{
-          fontSize: '10px', fontWeight: '700', color: 'white',
-          backgroundColor: pontos === 0 ? '#16a34a' : corBarra,
-          padding: '2px 6px', borderRadius: '4px'
-        }}>
-          {nivelTexto}
-        </span>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px', gap: '6px' }}>
+        <span style={{ fontSize: '12px', fontWeight: '600', color: 'var(--color-text-secondary)' }}>{icon} {label}</span>
+        <Badge variant={nivel.badge} size="sm">{nivel.texto}</Badge>
       </div>
-      <div style={{ height: '4px', borderRadius: '2px', backgroundColor: '#e5e7eb' }}>
+      <div style={{ height: '4px', borderRadius: '2px', backgroundColor: 'var(--neutral-200)' }}>
         <div style={{
-          height: '100%', borderRadius: '2px', backgroundColor: pontos === 0 ? '#16a34a' : corBarra,
+          height: '100%', borderRadius: '2px', backgroundColor: nivel.cor,
           width: pontos === 0 ? '100%' : `${pct}%`, transition: 'width 0.3s',
           opacity: pontos === 0 ? 0.3 : 1
         }} />
       </div>
-      <div style={{ fontSize: '11px', color: '#777', marginTop: '4px' }}>{detalhe}</div>
+      <div style={{ fontSize: '11px', color: 'var(--color-text-muted)', marginTop: '4px' }}>{detalhe}</div>
     </div>
   )
 }

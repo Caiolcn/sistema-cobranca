@@ -6,6 +6,9 @@ import './Modal.css'
 
 // Quantos Modals estão abertos agora (para a trava de rolagem do body)
 let modaisAbertos = 0
+// Ordem em que os Modals abertos foram abertos: o último é o de cima.
+// Só ele trata o Esc (senão um pop-up por cima de outra janela fecha as duas).
+const pilhaModais = []
 
 /* ============================================================
    Modal — DS Mensalli
@@ -24,6 +27,7 @@ let modaisAbertos = 0
      closeOnEsc       — boolean (default true)
      showClose        — boolean (default true): mostra X no header
      hideHeader       — boolean: renderiza só children, sem Header automático
+     layer            — 'default' | 'top': 'top' fica acima de outros modais e overlays (confirmações)
 
    Sub-componentes:
      <Modal.Header title="..." subtitle="..." actions={...} />
@@ -68,6 +72,7 @@ export default function Modal({
   closeOnEsc = true,
   showClose = true,
   hideHeader = false,
+  layer = 'default',
   children,
   className = '',
   style,
@@ -78,30 +83,34 @@ export default function Modal({
   const modalRef = useRef(null)
   const previousActiveElement = useRef(null)
 
-  // ESC fecha
+  // ESC fecha — só a janela de cima da pilha
   useEffect(() => {
     if (!isOpen || !closeOnEsc) return
     function handleKeyDown(e) {
       if (e.key === 'Escape') {
+        if (pilhaModais[pilhaModais.length - 1] !== autoId) return
         e.stopPropagation()
         onClose?.()
       }
     }
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [isOpen, closeOnEsc, onClose])
+  }, [isOpen, closeOnEsc, onClose, autoId])
 
   // Scroll lock no body. Conta os modais abertos: com um pop-up de confirmação
   // por cima de outro modal, fechar o pop-up não pode destravar a página.
   useEffect(() => {
     if (!isOpen) return
     modaisAbertos += 1
+    pilhaModais.push(autoId)
     document.body.classList.add('ds-modal-open')
     return () => {
+      const pos = pilhaModais.lastIndexOf(autoId)
+      if (pos !== -1) pilhaModais.splice(pos, 1)
       modaisAbertos = Math.max(0, modaisAbertos - 1)
       if (modaisAbertos === 0) document.body.classList.remove('ds-modal-open')
     }
-  }, [isOpen])
+  }, [isOpen, autoId])
 
   // Focus management — guarda foco anterior, foca o modal, restaura ao fechar
   useEffect(() => {
@@ -169,6 +178,7 @@ export default function Modal({
     'ds-modal-backdrop',
     position === 'aside' && 'ds-modal-backdrop--aside',
     centered && position !== 'aside' && 'ds-modal-backdrop--centered',
+    layer === 'top' && 'ds-modal-backdrop--top',
   ].filter(Boolean).join(' ')
 
   // Auto-header se title estiver passado

@@ -35,6 +35,13 @@
   cursor: not-allowed;
 }
 
+/* O App.css pinta todo button:disabled de cinza (#ccc), com força maior que
+   a classe da variante. As variantes de fundo transparente ou branco
+   repõem o próprio fundo, senão o botão desabilitado vira um quadrado cinza. */
+.ds-btn.ds-btn--ghost:disabled { background-color: transparent; }
+.ds-btn.ds-btn--outline:not(.ds-btn--selected):disabled,
+.ds-btn.ds-btn--danger-outline:disabled { background-color: var(--color-bg-surface); }
+
 .ds-btn--full {
   width: 100%;
 }

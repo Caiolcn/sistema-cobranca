@@ -1,5 +1,17 @@
-import { useState } from 'react'
+import { useState, useId } from 'react'
 import { Icon } from '@iconify/react'
+import Modal from './design-system/components/Modal'
+import Button from './design-system/components/Button'
+import Checkbox from './design-system/components/Checkbox'
+
+// Janela de confirmação ("Tem certeza?") usada em várias telas.
+// Mesmas props de antes; visual no design system.
+const TIPOS = {
+  danger: { icon: 'mdi:alert-circle-outline', cor: 'var(--danger-500)', fundo: 'var(--danger-50)', botao: 'danger' },
+  warning: { icon: 'mdi:alert-outline', cor: 'var(--warning-700)', fundo: 'var(--warning-50)', botao: 'primary' },
+  info: { icon: 'mdi:information-outline', cor: 'var(--info-500)', fundo: 'var(--info-50)', botao: 'primary' },
+  success: { icon: 'mdi:check-circle-outline', cor: 'var(--color-brand-fill)', fundo: 'var(--mensalli-green-50)', botao: 'primary' }
+}
 
 export default function ConfirmModal({
   isOpen,
@@ -8,8 +20,8 @@ export default function ConfirmModal({
   title,
   message,
   confirmText = 'OK',
-  cancelText = 'Cancelar',
-  type = 'danger', // 'danger', 'warning', 'info'
+  cancelText = 'Voltar',
+  type = 'danger', // 'danger', 'warning', 'info', 'success'
   showCheckbox = false,
   checkboxLabel = '',
   checkboxChecked = false,
@@ -18,55 +30,11 @@ export default function ConfirmModal({
   // Trava de re-entrada: impede que clique-duplo dispare onConfirm 2x
   // (gerava mensalidades/registros duplicados). Vale pra todos os usos do modal.
   const [processing, setProcessing] = useState(false)
+  const tituloId = useId()
 
   if (!isOpen) return null
 
-  const getTypeConfig = () => {
-    switch (type) {
-      case 'danger':
-        return {
-          icon: 'mdi:alert-circle-outline',
-          iconColor: '#f44336',
-          iconBg: '#ffebee',
-          confirmBg: '#f44336',
-          confirmHover: '#d32f2f'
-        }
-      case 'warning':
-        return {
-          icon: 'mdi:alert-outline',
-          iconColor: '#ff9800',
-          iconBg: '#fff3e0',
-          confirmBg: '#ff9800',
-          confirmHover: '#f57c00'
-        }
-      case 'info':
-        return {
-          icon: 'mdi:information-outline',
-          iconColor: '#2196F3',
-          iconBg: '#e3f2fd',
-          confirmBg: '#2196F3',
-          confirmHover: '#1976D2'
-        }
-      case 'success':
-        return {
-          icon: 'mdi:check-circle-outline',
-          iconColor: '#4CAF50',
-          iconBg: '#e8f5e9',
-          confirmBg: '#4CAF50',
-          confirmHover: '#388E3C'
-        }
-      default:
-        return {
-          icon: 'mdi:alert-circle-outline',
-          iconColor: '#f44336',
-          iconBg: '#ffebee',
-          confirmBg: '#f44336',
-          confirmHover: '#d32f2f'
-        }
-    }
-  }
-
-  const config = getTypeConfig()
+  const config = TIPOS[type] || TIPOS.danger
 
   const handleConfirm = async () => {
     if (processing) return
@@ -79,200 +47,70 @@ export default function ConfirmModal({
     }
   }
 
-  // Não deixa fechar (overlay/cancelar) no meio do processamento
+  // Não deixa fechar (fundo/ESC/cancelar) no meio do processamento
   const handleClose = () => {
     if (processing) return
     onClose()
   }
 
   return (
-    <>
-      {/* Overlay */}
-      <div
-        onClick={handleClose}
-        style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          backgroundColor: 'rgba(0, 0, 0, 0.5)',
-          zIndex: 10000,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          animation: 'fadeIn 0.2s ease-out'
-        }}
-      >
-        {/* Modal */}
-        <div
-          onClick={(e) => e.stopPropagation()}
-          style={{
-            backgroundColor: 'white',
-            borderRadius: '12px',
-            padding: '24px',
-            maxWidth: '440px',
-            width: '90%',
-            boxShadow: '0 8px 32px rgba(0,0,0,0.2)',
-            animation: 'slideUp 0.3s ease-out'
-          }}
-        >
-          {/* Header com ícone */}
+    <Modal
+      isOpen={isOpen}
+      onClose={handleClose}
+      size="sm"
+      hideHeader
+      centered
+      layer="top"
+      closeOnBackdrop={!processing}
+      closeOnEsc={!processing}
+      aria-labelledby={tituloId}
+    >
+      <Modal.Body>
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 'var(--space-4)' }}>
           <div style={{
-            display: 'flex',
-            alignItems: 'flex-start',
-            gap: '16px',
-            marginBottom: '20px'
+            width: 48, height: 48, borderRadius: '50%', flexShrink: 0,
+            backgroundColor: config.fundo,
+            display: 'flex', alignItems: 'center', justifyContent: 'center'
           }}>
-            {/* Ícone */}
-            <div style={{
-              width: '48px',
-              height: '48px',
-              borderRadius: '50%',
-              backgroundColor: config.iconBg,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              flexShrink: 0
-            }}>
-              <Icon icon={config.icon} width="28" height="28" style={{ color: config.iconColor }} />
-            </div>
-
-            {/* Título e mensagem */}
-            <div style={{ flex: 1, paddingTop: '4px' }}>
-              <h3 style={{
-                margin: '0 0 8px 0',
-                fontSize: '18px',
-                fontWeight: '600',
-                color: '#1a1a1a'
-              }}>
-                {title}
-              </h3>
-              <p style={{
-                margin: 0,
-                fontSize: '14px',
-                lineHeight: '1.5',
-                color: '#666',
-                whiteSpace: 'pre-line'
-              }}>
-                {message}
-              </p>
-
-              {/* Checkbox opcional */}
-              {showCheckbox && (
-                <label style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '10px',
-                  marginTop: '16px',
-                  padding: '12px',
-                  backgroundColor: '#fff8e1',
-                  borderRadius: '6px',
-                  cursor: 'pointer',
-                  border: '1px solid #ffe082'
-                }}>
-                  <input
-                    type="checkbox"
-                    checked={checkboxChecked}
-                    onChange={(e) => onCheckboxChange(e.target.checked)}
-                    style={{ width: '18px', height: '18px', cursor: 'pointer', accentColor: '#ff9800' }}
-                  />
-                  <span style={{ fontSize: '14px', color: '#666' }}>{checkboxLabel}</span>
-                </label>
-              )}
-            </div>
+            <Icon icon={config.icon} width="28" height="28" style={{ color: config.cor }} />
           </div>
 
-          {/* Botões */}
-          <div style={{
-            display: 'flex',
-            gap: '12px',
-            justifyContent: 'flex-end',
-            marginTop: '24px'
-          }}>
-            {/* Cancelar - só mostra se tiver texto */}
-            {cancelText && (
-              <button
-                onClick={handleClose}
-                disabled={processing}
-                style={{
-                  padding: '10px 20px',
-                  borderRadius: '6px',
-                  border: '1px solid #e0e0e0',
-                  backgroundColor: 'white',
-                  color: '#666',
-                  fontSize: '14px',
-                  fontWeight: '500',
-                  cursor: 'pointer',
-                  transition: 'all 0.2s',
-                  minWidth: '100px'
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.backgroundColor = '#f5f5f5'
-                  e.currentTarget.style.borderColor = '#ccc'
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.backgroundColor = 'white'
-                  e.currentTarget.style.borderColor = '#e0e0e0'
-                }}
-              >
-                {cancelText}
-              </button>
-            )}
+          <div style={{ flex: 1, minWidth: 0, paddingTop: 4 }}>
+            <h3 id={tituloId} style={{ margin: '0 0 8px', fontSize: 18, fontWeight: 600, color: 'var(--color-text-primary)' }}>
+              {title}
+            </h3>
+            <div style={{ fontSize: 14, lineHeight: 1.5, color: 'var(--color-text-secondary)', whiteSpace: 'pre-line' }}>
+              {message}
+            </div>
 
-            {/* Confirmar */}
-            <button
-              onClick={handleConfirm}
-              disabled={processing}
-              style={{
-                padding: '10px 20px',
-                borderRadius: '6px',
-                border: 'none',
-                backgroundColor: config.confirmBg,
-                color: 'white',
-                fontSize: '14px',
-                fontWeight: '500',
-                cursor: processing ? 'wait' : 'pointer',
-                transition: 'all 0.2s',
-                minWidth: '100px',
-                opacity: processing ? 0.7 : 1
-              }}
-              onMouseEnter={(e) => {
-                if (!processing) e.currentTarget.style.backgroundColor = config.confirmHover
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.backgroundColor = config.confirmBg
-              }}
-            >
-              {processing ? 'Processando...' : confirmText}
-            </button>
+            {showCheckbox && (
+              <div style={{
+                marginTop: 'var(--space-4)', padding: 'var(--space-3)',
+                backgroundColor: 'var(--warning-50)', border: '1px solid var(--warning-100)',
+                borderRadius: 'var(--radius-lg)'
+              }}>
+                <Checkbox
+                  checked={checkboxChecked}
+                  onChange={(e) => onCheckboxChange(e.target.checked)}
+                  label={checkboxLabel}
+                />
+              </div>
+            )}
           </div>
         </div>
-      </div>
+      </Modal.Body>
 
-      <style>
-        {`
-          @keyframes fadeIn {
-            from {
-              opacity: 0;
-            }
-            to {
-              opacity: 1;
-            }
-          }
-
-          @keyframes slideUp {
-            from {
-              transform: translateY(20px);
-              opacity: 0;
-            }
-            to {
-              transform: translateY(0);
-              opacity: 1;
-            }
-          }
-        `}
-      </style>
-    </>
+      <Modal.Footer align="end">
+        {/* Cancelar só aparece se tiver texto */}
+        {cancelText && (
+          <Button variant="outline" onClick={handleClose} disabled={processing}>
+            {cancelText}
+          </Button>
+        )}
+        <Button variant={config.botao} onClick={handleConfirm} loading={processing}>
+          {confirmText}
+        </Button>
+      </Modal.Footer>
+    </Modal>
   )
 }

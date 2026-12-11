@@ -75,8 +75,8 @@ export default function TagInput({
         style={{
           minHeight: '40px',
           padding: '6px 10px',
-          border: `1px solid ${aberto ? 'var(--mensalli-green-500, #4CAF50)' : 'var(--neutral-300, #CBD5E1)'}`,
-          borderRadius: 'var(--radius-lg, 8px)',
+          border: `1px solid ${aberto ? 'var(--color-brand-fill)' : 'var(--neutral-300)'}`,
+          borderRadius: 'var(--radius-lg)',
           backgroundColor: 'white',
           cursor: 'pointer',
           display: 'flex',
@@ -88,7 +88,7 @@ export default function TagInput({
         }}
       >
         {tags.length === 0 ? (
-          <span style={{ color: 'var(--color-text-muted, #64748B)', fontSize: '14px', flex: 1 }}>Selecione tags...</span>
+          <span style={{ color: 'var(--color-text-muted)', fontSize: '14px', flex: 1 }}>Selecione tags...</span>
         ) : (
           tags.map(nome => {
             const info = tagInfo(nome)
@@ -124,7 +124,7 @@ export default function TagInput({
         <Icon
           icon="mdi:chevron-down"
           width="18"
-          style={{ marginLeft: 'auto', color: '#888', transform: aberto ? 'rotate(180deg)' : 'rotate(0)', transition: 'transform 0.15s' }}
+          style={{ marginLeft: 'auto', color: 'var(--color-text-muted)', transform: aberto ? 'rotate(180deg)' : 'rotate(0)', transition: 'transform 0.15s' }}
         />
       </div>
 
@@ -137,9 +137,9 @@ export default function TagInput({
           left: pos.left,
           width: pos.width,
           backgroundColor: 'white',
-          border: '1px solid #e5e7eb',
+          border: '1px solid var(--neutral-200)',
           borderRadius: '8px',
-          boxShadow: '0 4px 16px rgba(0,0,0,0.1)',
+          boxShadow: 'var(--shadow-lg)',
           zIndex: 10100,
           overflow: 'hidden'
         } : {
@@ -148,16 +148,16 @@ export default function TagInput({
           left: 0,
           right: 0,
           backgroundColor: 'white',
-          border: '1px solid #e5e7eb',
+          border: '1px solid var(--neutral-200)',
           borderRadius: '8px',
-          boxShadow: '0 4px 16px rgba(0,0,0,0.1)',
+          boxShadow: 'var(--shadow-lg)',
           zIndex: 100,
           overflow: 'hidden'
         }}>
           {/* Busca */}
-          <div style={{ padding: '8px', borderBottom: '1px solid #f0f0f0' }}>
+          <div style={{ padding: '8px', borderBottom: '1px solid var(--neutral-100)' }}>
             <div style={{ position: 'relative' }}>
-              <Icon icon="mdi:magnify" width="16" style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: '#999' }} />
+              <Icon icon="mdi:magnify" width="16" style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--color-text-muted)' }} />
               <input
                 type="text"
                 value={busca}
@@ -167,7 +167,7 @@ export default function TagInput({
                 style={{
                   width: '100%',
                   padding: '8px 10px 8px 32px',
-                  border: '1px solid #ddd',
+                  border: '1px solid var(--neutral-300)',
                   borderRadius: '6px',
                   fontSize: '13px',
                   outline: 'none',
@@ -180,7 +180,7 @@ export default function TagInput({
           {/* Lista */}
           <div style={{ maxHeight: '240px', overflowY: 'auto' }}>
             {filtradas.length === 0 ? (
-              <div style={{ padding: '14px', textAlign: 'center', fontSize: '12px', color: '#999' }}>
+              <div style={{ padding: '14px', textAlign: 'center', fontSize: '12px', color: 'var(--color-text-muted)' }}>
                 {busca ? 'Nenhuma tag encontrada' : 'Nenhuma tag criada ainda'}
               </div>
             ) : (
@@ -195,9 +195,9 @@ export default function TagInput({
                       padding: '8px 12px',
                       cursor: 'pointer',
                       gap: '10px',
-                      backgroundColor: selecionada ? '#f0f9ff' : 'white'
+                      backgroundColor: selecionada ? 'var(--mensalli-green-50)' : 'white'
                     }}
-                    onMouseEnter={(e) => { if (!selecionada) e.currentTarget.style.backgroundColor = '#f9fafb' }}
+                    onMouseEnter={(e) => { if (!selecionada) e.currentTarget.style.backgroundColor = 'var(--neutral-50)' }}
                     onMouseLeave={(e) => { if (!selecionada) e.currentTarget.style.backgroundColor = 'white' }}
                   >
                     <div
@@ -208,7 +208,7 @@ export default function TagInput({
                         type="checkbox"
                         checked={selecionada}
                         readOnly
-                        style={{ accentColor: '#3B82F6', cursor: 'pointer', flexShrink: 0 }}
+                        style={{ accentColor: 'var(--color-brand-fill)', cursor: 'pointer', flexShrink: 0 }}
                       />
                       <span style={{
                         width: '10px',
@@ -217,7 +217,7 @@ export default function TagInput({
                         backgroundColor: tag.cor,
                         flexShrink: 0
                       }} />
-                      <span style={{ fontSize: '13px', color: '#333', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      <span style={{ fontSize: '13px', color: 'var(--color-text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {tag.nome}
                       </span>
                     </div>
@@ -225,7 +225,7 @@ export default function TagInput({
                       <button
                         type="button"
                         onClick={(e) => { e.stopPropagation(); onEditar(tag) }}
-                        style={{ background: 'none', border: 'none', padding: 4, cursor: 'pointer', display: 'flex', color: '#888' }}
+                        style={{ background: 'none', border: 'none', padding: 4, cursor: 'pointer', display: 'flex', color: 'var(--color-text-muted)' }}
                         title="Editar tag"
                       >
                         <Icon icon="mdi:pencil-outline" width="15" />
@@ -235,7 +235,7 @@ export default function TagInput({
                       <button
                         type="button"
                         onClick={(e) => { e.stopPropagation(); onDeletar(tag) }}
-                        style={{ background: 'none', border: 'none', padding: 4, cursor: 'pointer', display: 'flex', color: '#888' }}
+                        style={{ background: 'none', border: 'none', padding: 4, cursor: 'pointer', display: 'flex', color: 'var(--color-text-muted)' }}
                         title="Excluir tag"
                       >
                         <Icon icon="mdi:trash-can-outline" width="15" />
@@ -253,19 +253,19 @@ export default function TagInput({
               onClick={() => onCriar(busca.trim())}
               style={{
                 padding: '10px',
-                borderTop: '1px solid #f0f0f0',
+                borderTop: '1px solid var(--neutral-100)',
                 cursor: 'pointer',
                 textAlign: 'center',
                 fontSize: '13px',
-                color: '#3B82F6',
-                fontWeight: '500',
+                color: 'var(--color-brand-dark)',
+                fontWeight: '600',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: '4px',
                 backgroundColor: 'white'
               }}
-              onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#f9fafb'}
+              onMouseEnter={(e) => e.currentTarget.style.backgroundColor = 'var(--neutral-50)'}
               onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'white'}
             >
               <Icon icon="mdi:plus" width="16" />

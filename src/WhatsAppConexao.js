@@ -3425,7 +3425,7 @@ export default function WhatsAppConexao() {
         title="Desconectar WhatsApp"
         message="Tem certeza que deseja desconectar o WhatsApp? As mensagens automáticas deixarão de ser enviadas."
         confirmText="Desconectar"
-        cancelText="Cancelar"
+        cancelText="Voltar"
         type="danger"
       />
 

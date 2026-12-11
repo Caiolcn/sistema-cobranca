@@ -1295,7 +1295,7 @@ export default function Despesas({ embedded = false, buttonsPortal = null, onCou
         title="Excluir despesa"
         message={`Tem certeza que deseja excluir a despesa "${confirmDelete.despesa?.descricao}"?\n\nEsta ação não pode ser desfeita.`}
         confirmText="Excluir"
-        cancelText="Cancelar"
+        cancelText="Voltar"
         type="danger"
       />
 
@@ -1306,7 +1306,7 @@ export default function Despesas({ embedded = false, buttonsPortal = null, onCou
         title="Desfazer pagamento"
         message={`Deseja desfazer o pagamento da despesa "${confirmDesfazerPago.despesa?.descricao}"?\n\nO status voltará para pendente.`}
         confirmText="Desfazer"
-        cancelText="Cancelar"
+        cancelText="Voltar"
         type="warning"
       />
 

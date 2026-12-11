@@ -2813,7 +2813,7 @@ export default function Financeiro({ onAbrirPerfil, onSair }) {
                 (boletoAtivoDaMensalidade(m) ? `\n\n⚠️ A cobrança gerada no Asaas será cancelada.` : '')
             }
             confirmText={bloqueado ? 'Entendi' : 'Excluir'}
-            cancelText={bloqueado ? '' : 'Cancelar'}
+            cancelText={bloqueado ? '' : 'Voltar'}
             type={bloqueado ? 'info' : 'danger'}
           />
         )
@@ -2837,7 +2837,7 @@ export default function Financeiro({ onAbrirPerfil, onSair }) {
             (temBoleto ? `\n\n⚠️ Já existe cobrança gerada no Asaas para este mês — ela será cancelada.` : '')
         })()}
         confirmText="Pular mês"
-        cancelText="Cancelar"
+        cancelText="Voltar"
         type="warning"
       />
 
@@ -2849,7 +2849,7 @@ export default function Financeiro({ onAbrirPerfil, onSair }) {
         title="Desfazer pagamento"
         message={`Deseja desfazer o pagamento da mensalidade de ${confirmDesfazerPagoMensalidade.mensalidade?.devedor?.nome || 'N/A'}?\n\nO status voltará para pendente.`}
         confirmText="Desfazer"
-        cancelText="Cancelar"
+        cancelText="Voltar"
         type="warning"
       />
     </div>

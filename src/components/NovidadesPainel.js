@@ -4,6 +4,7 @@ import { Icon } from '@iconify/react'
 import { useUser } from '../contexts/UserContext'
 import Modal from '../design-system/components/Modal'
 import Button from '../design-system/components/Button'
+import Badge from '../design-system/components/Badge'
 import {
   carregarNovidades,
   marcarVistas,
@@ -75,12 +76,11 @@ const MAX_NOVIDADES = 4
    fica limpa. O pop-up automático da leva continua igual. */
 const DIAS_NA_BARRA = 30
 
-// Sólido em vez de pastel: a 11px em caixa alta, o pastel some ao lado do
-// título em negrito. Todos passam de 5:1 de contraste (AA).
-const CORES_TAG = {
-  'Novidade': { bg: '#047857', cor: '#ffffff' },
-  'Melhoria': { bg: '#1d4ed8', cor: '#ffffff' },
-  'Correção': { bg: '#b45309', cor: '#ffffff' },
+// Etiqueta sólida (o pastel some a 11px ao lado do título em negrito).
+const VARIANTE_TAG = {
+  'Novidade': 'success',
+  'Melhoria': 'info',
+  'Correção': 'warning',
 }
 
 function Chevron({ direcao }) {
@@ -99,12 +99,10 @@ function Chevron({ direcao }) {
 // na linha: 26px de caixa ao lado de uma pill de 20px, dois centros ópticos
 // diferentes, e nenhuma relação hierárquica clara entre os dois.
 function TagNovidade({ tag, icone }) {
-  const c = CORES_TAG[tag] || CORES_TAG['Novidade']
   return (
-    <span className="nov-tag" style={{ background: c.bg, color: c.cor }}>
-      {icone && <Icon icon={icone} width="12" height="12" />}
+    <Badge variant={VARIANTE_TAG[tag] || 'success'} solid size="sm" icon={icone}>
       {tag}
-    </span>
+    </Badge>
   )
 }
 
@@ -302,15 +300,15 @@ export default function NovidadesPainel({ segurarAnuncio = false } = {}) {
         </div>
 
         <div className="nov-barra-nav">
-          <button
-            type="button"
-            className="nov-nav-seta"
+          <Button
+            variant="ghost"
+            size="sm"
+            iconOnly
+            icon={<Chevron direcao="esquerda" />}
             aria-label="Atualização anterior"
             disabled={indiceBarra === 0}
             onClick={() => setIndice(Math.max(0, indiceBarra - 1))}
-          >
-            <Chevron direcao="esquerda" />
-          </button>
+          />
 
           <div className="nov-dots">
             {naBarra.map((n, i) => (
@@ -324,15 +322,15 @@ export default function NovidadesPainel({ segurarAnuncio = false } = {}) {
             ))}
           </div>
 
-          <button
-            type="button"
-            className="nov-nav-seta"
+          <Button
+            variant="ghost"
+            size="sm"
+            iconOnly
+            icon={<Chevron direcao="direita" />}
             aria-label="Próxima atualização"
             disabled={indiceBarra >= naBarra.length - 1}
             onClick={() => setIndice(Math.min(naBarra.length - 1, indiceBarra + 1))}
-          >
-            <Chevron direcao="direita" />
-          </button>
+          />
         </div>
       </div>
       )}
@@ -373,17 +371,20 @@ export default function NovidadesPainel({ segurarAnuncio = false } = {}) {
                 ))}
               </div>
 
-              <button
-                type="button"
+              <Button
+                variant="ghost"
+                size="sm"
+                iconOnly
                 className="nov-modal-fechar"
                 onClick={fecharModal}
                 aria-label="Fechar atualizações"
-              >
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                  strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-                  <path d="M18 6 6 18M6 6l12 12" />
-                </svg>
-              </button>
+                icon={
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                    strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                    <path d="M18 6 6 18M6 6l12 12" />
+                  </svg>
+                }
+              />
             </div>
 
             <div className="nov-modal-corpo">

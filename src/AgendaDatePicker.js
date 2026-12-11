@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { Icon } from '@iconify/react'
 import { isoDate, parseISO, MESES } from './agendaUtils'
+import Button from './design-system/components/Button'
 
 // ==========================================
 // AgendaDatePicker — chip "Ir para data" que abre um calendário custom.
@@ -8,8 +9,8 @@ import { isoDate, parseISO, MESES } from './agendaUtils'
 // ==========================================
 
 const DIAS_HEADER = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
-const COR = '#344848'
-const SEL = '#16a34a'
+const COR = 'var(--color-brand-dark)'
+const SEL = 'var(--color-brand-fill)'
 
 export default function AgendaDatePicker({ value, onChange, renderTrigger, align = 'right', popupZIndex = 1100, pastYears = 5, futureYears = 5, maxDate, minDate }) {
   // maxDate ('YYYY-MM-DD', opcional): dias depois dele ficam bloqueados
@@ -28,7 +29,7 @@ export default function AgendaDatePicker({ value, onChange, renderTrigger, align
   const recalcularPos = () => {
     if (!containerRef.current) return
     const rect = containerRef.current.getBoundingClientRect()
-    const popupWidth = 290
+    const popupWidth = 310
     // altura real do popup (já montado); fallback enquanto não mediu
     const popupHeight = popupRef.current ? popupRef.current.offsetHeight : 360
     const margin = 8
@@ -141,17 +142,17 @@ export default function AgendaDatePicker({ value, onChange, renderTrigger, align
       {renderTrigger ? (
         renderTrigger({ aberto, abrir: () => setAberto(v => !v), valorFmt })
       ) : (
-        <button onClick={() => setAberto(v => !v)} title="Selecionar data"
+        <button type="button" onClick={() => setAberto(v => !v)} title="Selecionar data"
           style={{
             display: 'flex', alignItems: 'center', gap: '6px',
             padding: '8px 12px', borderRadius: '8px',
-            border: `1px solid ${aberto ? COR : '#ddd'}`,
+            border: `1px solid ${aberto ? COR : 'var(--neutral-200)'}`,
             cursor: 'pointer', fontSize: '13px',
-            backgroundColor: '#fff'
+            backgroundColor: 'var(--neutral-0)'
           }}>
           <Icon icon="mdi:calendar-blank-outline" width="16" style={{ color: COR }} />
-          <span style={{ color: '#555', fontWeight: '500' }}>Data</span>
-          <span style={{ color: '#1a1a1a', fontWeight: '600' }}>{valorFmt}</span>
+          <span style={{ color: 'var(--neutral-600)', fontWeight: '500' }}>Data</span>
+          <span style={{ color: 'var(--neutral-900)', fontWeight: '600' }}>{valorFmt}</span>
         </button>
       )}
 
@@ -160,35 +161,30 @@ export default function AgendaDatePicker({ value, onChange, renderTrigger, align
         <div ref={popupRef} style={{
           position: 'fixed', top: popupPos.top, left: popupPos.left,
           zIndex: popupZIndex,
-          backgroundColor: '#fff', borderRadius: '12px', border: '1px solid #e5e7eb',
+          backgroundColor: 'var(--neutral-0)', borderRadius: '12px', border: '1px solid var(--neutral-200)',
           boxShadow: '0 12px 32px rgba(0,0,0,0.12)',
-          width: '290px', maxWidth: 'calc(100vw - 16px)', padding: '14px',
+          width: '310px', maxWidth: 'calc(100vw - 16px)', padding: '14px',
           maxHeight: 'calc(100vh - 16px)', overflowY: 'auto'
         }}>
           {/* Header: ‹ mês ano › */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '12px' }}>
-            <button onClick={() => irMes(-1)} title="Mês anterior" style={navBtn}>
-              <Icon icon="mdi:chevron-left" width="20" />
-            </button>
-            <select value={mes} onChange={e => setMes(Number(e.target.value))} style={selectStyle}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '12px' }}>
+            <Button variant="ghost" size="xs" icon="mdi:chevron-left" iconOnly aria-label="Mês anterior" onClick={() => irMes(-1)} />
+            <select aria-label="Mês" value={mes} onChange={e => setMes(Number(e.target.value))} style={{ ...selectStyle, flex: 3 }}>
               {MESES.map((m, i) => (
                 <option key={i} value={i}>{m.charAt(0).toUpperCase() + m.slice(1)}</option>
               ))}
             </select>
-            <select value={ano} onChange={e => setAno(Number(e.target.value))} style={selectStyle}>
+            <select aria-label="Ano" value={ano} onChange={e => setAno(Number(e.target.value))} style={{ ...selectStyle, flex: 2 }}>
               {anos.map(a => <option key={a} value={a}>{a}</option>)}
             </select>
-            <button onClick={() => irMes(1)} title="Próximo mês" disabled={proximoMesBloqueado}
-              style={{ ...navBtn, opacity: proximoMesBloqueado ? 0.3 : 1, cursor: proximoMesBloqueado ? 'default' : 'pointer' }}>
-              <Icon icon="mdi:chevron-right" width="20" />
-            </button>
+            <Button variant="ghost" size="xs" icon="mdi:chevron-right" iconOnly aria-label="Próximo mês" disabled={proximoMesBloqueado} onClick={() => irMes(1)} />
           </div>
 
           {/* Cabeçalho dos dias da semana */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', marginBottom: '2px' }}>
             {DIAS_HEADER.map(d => (
               <div key={d} style={{
-                textAlign: 'center', fontSize: '11px', fontWeight: '600', color: '#999', padding: '4px 0'
+                textAlign: 'center', fontSize: '11px', fontWeight: '600', color: 'var(--neutral-400)', padding: '4px 0'
               }}>{d}</div>
             ))}
           </div>
@@ -202,17 +198,17 @@ export default function AgendaDatePicker({ value, onChange, renderTrigger, align
               const ehSel = iso === value
               const off = bloqueado(iso)
               return (
-                <button key={i} onClick={() => selecionar(dia)} disabled={off}
+                <button key={i} type="button" onClick={() => selecionar(dia)} disabled={off} aria-pressed={ehSel}
                   style={{
                     width: '32px', height: '32px', margin: '2px auto', borderRadius: '50%',
                     border: ehHoje && !ehSel ? `1px solid ${COR}` : 'none',
                     backgroundColor: ehSel ? SEL : 'transparent',
-                    color: ehSel ? '#fff' : off ? '#d1d5db' : '#1a1a1a',
+                    color: ehSel ? 'var(--neutral-0)' : off ? 'var(--neutral-300)' : 'var(--neutral-900)',
                     fontSize: '13px', fontWeight: ehHoje || ehSel ? '700' : '500',
                     cursor: off ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
                     transition: 'background-color 0.15s'
                   }}
-                  onMouseEnter={e => { if (!ehSel && !off) e.currentTarget.style.backgroundColor = '#f3f4f6' }}
+                  onMouseEnter={e => { if (!ehSel && !off) e.currentTarget.style.backgroundColor = 'var(--neutral-100)' }}
                   onMouseLeave={e => { if (!ehSel) e.currentTarget.style.backgroundColor = 'transparent' }}>
                   {dia}
                 </button>
@@ -223,18 +219,16 @@ export default function AgendaDatePicker({ value, onChange, renderTrigger, align
           {/* Footer */}
           <div style={{
             display: 'flex', justifyContent: 'space-between',
-            marginTop: '8px', paddingTop: '10px', borderTop: '1px solid #f0f0f0'
+            marginTop: '8px', paddingTop: '10px', borderTop: '1px solid var(--neutral-100)'
           }}>
-            <button onClick={() => setAberto(false)}
-              style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#888', fontSize: '13px', fontWeight: '500' }}>
-              Cancelar
-            </button>
+            <Button variant="ghost" size="sm" onClick={() => setAberto(false)}>
+              Fechar
+            </Button>
             {/* Hoje fora do intervalo permitido: o atalho some em vez de não fazer nada */}
             {!bloqueado(hojeRef) && (
-            <button onClick={irHoje}
-              style={{ background: 'none', border: 'none', cursor: 'pointer', color: SEL, fontSize: '13px', fontWeight: '600' }}>
+            <Button variant="outline" size="sm" onClick={irHoje}>
               Hoje
-            </button>
+            </Button>
             )}
           </div>
         </div>
@@ -243,13 +237,7 @@ export default function AgendaDatePicker({ value, onChange, renderTrigger, align
   )
 }
 
-const navBtn = {
-  width: '28px', height: '28px', borderRadius: '6px', border: 'none', cursor: 'pointer',
-  backgroundColor: 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center',
-  color: '#666', flexShrink: 0
-}
-
 const selectStyle = {
-  flex: 1, padding: '5px 8px', border: '1px solid #ddd', borderRadius: '8px',
-  fontSize: '13px', cursor: 'pointer', backgroundColor: '#fff', color: '#1a1a1a'
+  flex: 1, minWidth: 0, padding: '5px 6px', border: '1px solid var(--neutral-200)', borderRadius: '8px',
+  fontSize: '13px', cursor: 'pointer', backgroundColor: 'var(--neutral-0)', color: 'var(--neutral-900)'
 }
