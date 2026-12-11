@@ -29,10 +29,6 @@
   border-radius: var(--radius-xl, 12px);
   padding: 16px;
 }
-.bio-topo--no-ar {
-  background: var(--mensalli-green-50);
-  border-color: var(--mensalli-green-500);
-}
 .bio-topo__linha {
   display: flex;
   align-items: center;
