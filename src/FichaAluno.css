@@ -192,6 +192,7 @@
 .ficha-endereco__seta { color: var(--color-text-muted); transition: transform 0.2s; flex-shrink: 0; }
 .ficha-endereco[open] .ficha-endereco__seta { transform: rotate(180deg); }
 .ficha-endereco__campos { padding: 0 14px 14px; display: flex; flex-direction: column; gap: 12px; }
+.ficha-subtitulo { margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--color-border-subtle); font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-text-muted); }
 
 /* Lista de chaves (plano e mensagens) */
 .ficha-lista {
@@ -321,7 +322,7 @@
   border-top: 1px solid var(--color-border-subtle);
   background: var(--color-bg-surface);
 }
-.ficha__excluir.ds-btn { color: var(--danger-500, #F44336); }
+.ficha__rodape-acoes { display: flex; gap: 8px; }
 
 /* ---------- celular ---------- */
 @media (max-width: 768px) {
@@ -339,6 +340,8 @@
   .ficha__abas .ds-tabs__item { padding: 8px 10px; font-size: 13px; }
   .ficha__corpo { padding: 16px; gap: 20px; }
   .ficha__rodape { padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); }
+  .ficha__rodape-acoes { flex: 1; }
+  .ficha__rodape-acoes > .ds-btn { flex: 1; }
   .ficha-numeros { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 

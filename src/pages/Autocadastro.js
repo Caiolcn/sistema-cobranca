@@ -11,6 +11,9 @@ import Card from '../design-system/components/Card'
 import Input from '../design-system/components/Input'
 import Button from '../design-system/components/Button'
 import EmptyState from '../design-system/components/EmptyState'
+// Molde comum das páginas do aluno (fundo, coluna central). Fica fora do componente:
+// declarado dentro, o React remontaria os inputs a cada letra.
+import Pagina from '../design-system/components/PublicPage'
 import {
   mascaraTelefone, mascaraCPF, mascaraData, validarTelefone, validarCPF, dataNascimentoParaISO, idadeEmAnos
 } from '../utils/validators'
@@ -22,19 +25,6 @@ const FORM_VAZIO = {
   responsavelNome: '', responsavelTelefone: '',
   email: '', cpf: '',
   website: '' // isca anti-robô, fica escondida
-}
-
-// Fora do componente de propósito: declarado dentro, vira um tipo novo a
-// cada render e o React remonta os inputs — o campo perde o foco a cada letra.
-function Pagina({ children }) {
-  return (
-    <div style={{
-      minHeight: '100vh', background: 'var(--color-bg-page)', fontFamily: 'var(--font-sans)',
-      display: 'flex', justifyContent: 'center', padding: 'var(--space-6) var(--space-4)', boxSizing: 'border-box'
-    }}>
-      <div style={{ width: '100%', maxWidth: 440, margin: 'auto 0' }}>{children}</div>
-    </div>
-  )
 }
 
 export default function Autocadastro() {

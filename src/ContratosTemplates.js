@@ -1,11 +1,20 @@
 import { useState, useEffect, useCallback } from 'react'
-import { createPortal } from 'react-dom'
+import { useNavigate } from 'react-router-dom'
 import { supabase } from './supabaseClient'
 import { Icon } from '@iconify/react'
 import { showToast } from './Toast'
 import ConfirmModal from './ConfirmModal'
 import { useUser } from './contexts/UserContext'
 import { useUserPlan } from './hooks/useUserPlan'
+import useWindowSize from './hooks/useWindowSize'
+import { SkeletonList } from './components/Skeleton'
+import Alert from './design-system/components/Alert'
+import Button from './design-system/components/Button'
+import Card from './design-system/components/Card'
+import EmptyState from './design-system/components/EmptyState'
+import Input from './design-system/components/Input'
+import Modal from './design-system/components/Modal'
+import Textarea from './design-system/components/Textarea'
 
 const VARIAVEIS_DISPONIVEIS = [
   { chave: 'dadosCliente', desc: 'Texto corrido com os dados da ficha do aluno (nome, CPF, nascimento, telefone, e-mail, endereço e responsável), separados por vírgula. Pula campos vazios.', bloco: true },
@@ -229,8 +238,6 @@ const MODELOS_PADRAO = [
     titulo: 'Prestação de Serviços — Aluno Adulto',
     descricao: 'Plano mensal recorrente, prazo indeterminado, rescisão com aviso de 30 dias.',
     icone: 'mdi:account-cash-outline',
-    cor: '#4f46e5',
-    bg: '#eef2ff',
     conteudo: MODELO_MENSALIDADE_ADULTO
   },
   {
@@ -238,8 +245,6 @@ const MODELOS_PADRAO = [
     titulo: 'Prestação de Serviços — Menor de Idade',
     descricao: 'Assinado pelo responsável legal, com autorização parental e contato de emergência.',
     icone: 'mdi:account-child-outline',
-    cor: '#0ea5e9',
-    bg: '#e0f2fe',
     conteudo: MODELO_MENSALIDADE_MENOR
   },
   {
@@ -247,8 +252,6 @@ const MODELOS_PADRAO = [
     titulo: 'Plano com Fidelidade',
     descricao: 'Trimestral, semestral ou anual com desconto e multa rescisória de 30% sobre saldo.',
     icone: 'mdi:calendar-check-outline',
-    cor: '#16a34a',
-    bg: '#dcfce7',
     conteudo: MODELO_FIDELIDADE
   },
   {
@@ -256,8 +259,6 @@ const MODELOS_PADRAO = [
     titulo: 'Pacote de Aulas (Créditos)',
     descricao: 'Quantidade fechada de aulas com prazo de validade, sem renovação automática.',
     icone: 'mdi:ticket-confirmation-outline',
-    cor: '#ea580c',
-    bg: '#ffedd5',
     conteudo: MODELO_PACOTE_AULAS
   }
 ]
@@ -265,6 +266,8 @@ const MODELOS_PADRAO = [
 export default function ContratosTemplates() {
   const { userId, loading: loadingUser } = useUser()
   const { isLocked, loading: loadingPlan } = useUserPlan()
+  const { isMobile } = useWindowSize()
+  const navigate = useNavigate()
 
   const [templates, setTemplates] = useState([])
   const [loading, setLoading] = useState(true)
@@ -291,7 +294,7 @@ export default function ContratosTemplates() {
       .order('created_at', { ascending: false })
 
     if (error) {
-      showToast('Erro ao carregar templates: ' + error.message, 'error')
+      showToast('Erro ao carregar contratos: ' + error.message, 'error')
     } else {
       setTemplates(data || [])
     }
@@ -347,7 +350,7 @@ export default function ContratosTemplates() {
       showToast('Erro ao salvar: ' + error.message, 'error')
       return
     }
-    showToast(templateEditando ? 'Template atualizado!' : 'Template criado!', 'success')
+    showToast(templateEditando ? 'Contrato atualizado!' : 'Contrato criado!', 'success')
     setMostrarModal(false)
     carregarTemplates()
   }
@@ -360,7 +363,7 @@ export default function ContratosTemplates() {
       showToast('Erro ao deletar: ' + error.message, 'error')
       return
     }
-    showToast('Template excluído', 'success')
+    showToast('Contrato excluído', 'success')
     carregarTemplates()
   }
 
@@ -381,280 +384,225 @@ export default function ContratosTemplates() {
   }
 
   if (loadingUser || loadingPlan) {
-    return <div style={{ padding: '40px', textAlign: 'center', color: '#666' }}>Carregando...</div>
+    return (
+      <Card padding={isMobile ? 'default' : 'spacious'}>
+        <SkeletonList count={3} />
+      </Card>
+    )
   }
 
   if (locked) {
     return (
-      <div style={{ padding: '40px', textAlign: 'center', backgroundColor: '#fff7ed', borderRadius: '12px', border: '1px solid #fed7aa' }}>
-        <Icon icon="mdi:lock-outline" width="48" style={{ color: '#ea580c' }} />
-        <h3 style={{ margin: '12px 0 6px', color: '#7c2d12' }}>Recurso Pro</h3>
-        <p style={{ color: '#9a3412', fontSize: '14px' }}>Os contratos estão disponíveis a partir do plano Pro.</p>
-      </div>
+      <Card padding={isMobile ? 'default' : 'spacious'} style={{ maxWidth: '560px', margin: '0 auto' }}>
+        <EmptyState
+          variant="forbidden"
+          icon="mdi:lock-outline"
+          title="Contratos"
+          description="Crie modelos de contrato e envie aos alunos com assinatura digital simples. Disponível a partir do plano Pro."
+          action={<Button variant="primary" onClick={() => navigate('/app/configuracao?aba=assinatura')}>Ver planos</Button>}
+        />
+      </Card>
     )
   }
 
+  const iconeQuadrado = (icone) => (
+    <span style={{
+      width: 40, height: 40, borderRadius: 'var(--radius-lg)', flexShrink: 0,
+      backgroundColor: 'var(--mensalli-green-50)', color: 'var(--color-brand-fill)',
+      display: 'inline-flex', alignItems: 'center', justifyContent: 'center'
+    }} aria-hidden="true">
+      <Icon icon={icone} width="22" height="22" />
+    </span>
+  )
+
+  const tituloModal = templateEditando
+    ? 'Editar contrato'
+    : etapaModal === 'escolher' ? 'Escolha um modelo' : 'Novo contrato'
+
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', gap: '12px', flexWrap: 'wrap' }}>
-        <div>
-          <h2 style={{ fontSize: '20px', fontWeight: '700', color: '#1a1a1a', margin: 0 }}>Contratos</h2>
-          <p style={{ fontSize: '13px', color: '#666', margin: '4px 0 0' }}>
+      <Card padding={isMobile ? 'default' : 'spacious'}>
+        {/* O nome da aba já aparece no menu de seções; aqui vai só o resumo e a ação principal */}
+        <div style={{
+          display: 'flex',
+          flexDirection: isMobile ? 'column' : 'row',
+          justifyContent: 'space-between',
+          alignItems: isMobile ? 'stretch' : 'center',
+          gap: '12px',
+          marginBottom: '20px'
+        }}>
+          <p className="ds-text-body" style={{ margin: 0, color: 'var(--color-text-secondary)' }}>
             Crie modelos de contrato pra enviar aos alunos com assinatura digital simples.
           </p>
+          <Button variant="primary" icon="mdi:plus" onClick={abrirNovoTemplate} fullWidth={isMobile}>
+            Novo contrato
+          </Button>
         </div>
-        <button
-          onClick={abrirNovoTemplate}
-          style={{
-            padding: '10px 16px', backgroundColor: '#4CAF50', color: 'white',
-            border: 'none', borderRadius: '8px', fontSize: '14px', fontWeight: '600',
-            cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px'
-          }}
-        >
-          <Icon icon="mdi:plus" width="18" /> Novo template
-        </button>
-      </div>
 
-      {loading ? (
-        <div style={{ padding: '40px', textAlign: 'center', color: '#666' }}>Carregando templates...</div>
-      ) : templates.length === 0 ? (
-        <div style={{ padding: '60px 20px', textAlign: 'center', backgroundColor: '#f9fafb', borderRadius: '12px', border: '1px dashed #d1d5db' }}>
-          <Icon icon="mdi:file-document-outline" width="48" style={{ color: '#9ca3af' }} />
-          <p style={{ margin: '12px 0 4px', fontSize: '15px', fontWeight: '600', color: '#374151' }}>Nenhum template ainda</p>
-          <p style={{ fontSize: '13px', color: '#6b7280', margin: 0 }}>Clique em "Novo template" pra criar seu primeiro contrato.</p>
-        </div>
-      ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-          {templates.map(t => (
-            <div key={t.id} style={{
-              display: 'flex', alignItems: 'center', gap: '12px',
-              padding: '14px 16px', backgroundColor: 'white',
-              border: '1px solid #e5e7eb', borderRadius: '10px'
-            }}>
-              <div style={{ width: '40px', height: '40px', borderRadius: '8px', backgroundColor: '#eef2ff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                <Icon icon="mdi:file-document-outline" width="22" style={{ color: '#4f46e5' }} />
-              </div>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: '14px', fontWeight: '600', color: '#1a1a1a' }}>
-                  {t.titulo}
+        {loading ? (
+          <SkeletonList count={3} />
+        ) : templates.length === 0 ? (
+          <EmptyState
+            variant="first-use"
+            icon="mdi:file-document-outline"
+            title="Nenhum contrato ainda"
+            description={'Toque em "Novo contrato" pra criar o primeiro a partir de um modelo pronto.'}
+          />
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            {templates.map(t => (
+              <Card
+                key={t.id}
+                padding="tight"
+                onClick={() => abrirEditarTemplate(t)}
+                role="button"
+                tabIndex={0}
+                aria-label={`Editar contrato ${t.titulo}`}
+                onKeyDown={(e) => {
+                  if (e.target !== e.currentTarget) return
+                  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abrirEditarTemplate(t) }
+                }}
+                style={{ cursor: 'pointer' }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                  {iconeQuadrado('mdi:file-document-outline')}
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 'var(--text-md)', fontWeight: 600, color: 'var(--color-text-primary)' }}>
+                      {t.titulo}
+                    </div>
+                    <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)', marginTop: '2px' }}>
+                      Criado em {new Date(t.created_at).toLocaleDateString('pt-BR')}
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: '8px', flexShrink: 0 }}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      icon="mdi:pencil-outline"
+                      iconOnly
+                      aria-label={`Editar contrato ${t.titulo}`}
+                      title="Editar"
+                      onClick={(e) => { e.stopPropagation(); abrirEditarTemplate(t) }}
+                    />
+                    <Button
+                      variant="danger-soft"
+                      size="sm"
+                      icon="mdi:trash-can-outline"
+                      iconOnly
+                      aria-label={`Excluir contrato ${t.titulo}`}
+                      title="Excluir"
+                      onClick={(e) => { e.stopPropagation(); setConfirmDelete({ show: true, template: t }) }}
+                    />
+                  </div>
                 </div>
-                <div style={{ fontSize: '12px', color: '#6b7280', marginTop: '2px' }}>
-                  Criado em {new Date(t.created_at).toLocaleDateString('pt-BR')}
-                </div>
-              </div>
-              <div style={{ display: 'flex', gap: '6px', flexShrink: 0 }}>
-                <button
-                  onClick={() => abrirEditarTemplate(t)}
-                  title="Editar"
-                  style={{ padding: '8px', backgroundColor: 'white', border: '1px solid #e5e7eb', borderRadius: '6px', cursor: 'pointer' }}
+              </Card>
+            ))}
+          </div>
+        )}
+      </Card>
+
+      {/* Modal criar/editar contrato */}
+      <Modal
+        isOpen={mostrarModal}
+        onClose={() => setMostrarModal(false)}
+        title={tituloModal}
+        size="lg"
+        closeOnBackdrop={false}
+        closeOnEsc={false}
+      >
+        {etapaModal === 'escolher' ? (
+          <Modal.Body>
+            <p className="ds-text-body-sm" style={{ margin: '0 0 16px', color: 'var(--color-text-muted)' }}>
+              Comece com um modelo pronto e adapte ao seu negócio. Você pode editar tudo depois.
+            </p>
+            <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'minmax(0, 1fr)' : 'repeat(2, minmax(0, 1fr))', gap: '10px' }}>
+              {[...MODELOS_PADRAO, null].map(modelo => (
+                <Card
+                  key={modelo ? modelo.id : 'branco'}
+                  clickable
+                  padding="tight"
+                  onClick={() => selecionarModelo(modelo)}
+                  style={{ textAlign: 'left', height: '100%', ...(modelo ? {} : { borderStyle: 'dashed' }) }}
                 >
-                  <Icon icon="mdi:pencil-outline" width="16" style={{ color: '#4b5563' }} />
-                </button>
-                <button
-                  onClick={() => setConfirmDelete({ show: true, template: t })}
-                  title="Excluir"
-                  style={{ padding: '8px', backgroundColor: 'white', border: '1px solid #fecaca', borderRadius: '6px', cursor: 'pointer' }}
-                >
-                  <Icon icon="mdi:trash-can-outline" width="16" style={{ color: '#dc2626' }} />
-                </button>
-              </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    {iconeQuadrado(modelo ? modelo.icone : 'mdi:file-outline')}
+                    <div style={{ fontSize: 'var(--text-md)', fontWeight: 600, color: 'var(--color-text-primary)' }}>
+                      {modelo ? modelo.titulo : 'Em branco'}
+                    </div>
+                    <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)', lineHeight: 1.5 }}>
+                      {modelo ? modelo.descricao : 'Comece do zero e escreva seu próprio contrato.'}
+                    </div>
+                  </div>
+                </Card>
+              ))}
             </div>
-          ))}
-        </div>
-      )}
+            <Alert variant="warning" style={{ marginTop: '16px' }}>
+              Os modelos são uma base genérica. Recomendamos revisar com seu advogado antes de usar com alunos.
+            </Alert>
+          </Modal.Body>
+        ) : (
+          <>
+            <Modal.Body>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                <Input
+                  label="Título do contrato"
+                  required
+                  value={formTitulo}
+                  onChange={(e) => setFormTitulo(e.target.value)}
+                  placeholder="Ex: Contrato de Prestação de Serviços"
+                />
 
-      {/* Modal criar/editar template */}
-      {mostrarModal && createPortal(
-        <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: '20px' }}>
-          <div style={{ backgroundColor: 'white', borderRadius: '12px', width: '100%', maxWidth: '760px', maxHeight: '90vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-            <div style={{ padding: '18px 20px', borderBottom: '1px solid #e5e7eb', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                {etapaModal === 'editar' && !templateEditando && (
-                  <button
-                    onClick={() => setEtapaModal('escolher')}
-                    title="Voltar para os modelos"
-                    style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '4px', display: 'flex' }}
-                  >
-                    <Icon icon="mdi:arrow-left" width="20" style={{ color: '#666' }} />
-                  </button>
-                )}
-                <h3 style={{ margin: 0, fontSize: '17px', fontWeight: '700' }}>
-                  {templateEditando
-                    ? 'Editar template'
-                    : etapaModal === 'escolher' ? 'Escolha um modelo' : 'Novo template'}
-                </h3>
-              </div>
-              <button onClick={() => setMostrarModal(false)} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '4px' }}>
-                <Icon icon="mdi:close" width="22" style={{ color: '#666' }} />
-              </button>
-            </div>
-
-            {etapaModal === 'escolher' ? (
-              <div style={{ padding: '18px 20px', overflowY: 'auto', flex: 1 }}>
-                <p style={{ margin: '0 0 16px', fontSize: '13px', color: '#6b7280' }}>
-                  Comece com um modelo pronto e adapte ao seu negócio. Você pode editar tudo depois.
-                </p>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '10px' }}>
-                  {MODELOS_PADRAO.map(modelo => (
-                    <button
-                      key={modelo.id}
-                      onClick={() => selecionarModelo(modelo)}
-                      style={{
-                        textAlign: 'left',
-                        padding: '14px',
-                        backgroundColor: 'white',
-                        border: '1px solid #e5e7eb',
-                        borderRadius: '10px',
-                        cursor: 'pointer',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: '8px',
-                        transition: 'all 0.15s'
-                      }}
-                      onMouseEnter={(e) => {
-                        e.currentTarget.style.borderColor = modelo.cor
-                        e.currentTarget.style.boxShadow = `0 2px 8px ${modelo.cor}22`
-                      }}
-                      onMouseLeave={(e) => {
-                        e.currentTarget.style.borderColor = '#e5e7eb'
-                        e.currentTarget.style.boxShadow = 'none'
-                      }}
-                    >
-                      <div style={{ width: '36px', height: '36px', borderRadius: '8px', backgroundColor: modelo.bg, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                        <Icon icon={modelo.icone} width="20" style={{ color: modelo.cor }} />
-                      </div>
-                      <div style={{ fontSize: '14px', fontWeight: '600', color: '#1a1a1a' }}>
-                        {modelo.titulo}
-                      </div>
-                      <div style={{ fontSize: '12px', color: '#6b7280', lineHeight: '1.5' }}>
-                        {modelo.descricao}
-                      </div>
-                    </button>
-                  ))}
-                  <button
-                    onClick={() => selecionarModelo(null)}
-                    style={{
-                      textAlign: 'left',
-                      padding: '14px',
-                      backgroundColor: 'white',
-                      border: '1px dashed #d1d5db',
-                      borderRadius: '10px',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '8px',
-                      transition: 'all 0.15s'
-                    }}
-                    onMouseEnter={(e) => {
-                      e.currentTarget.style.borderColor = '#9ca3af'
-                      e.currentTarget.style.backgroundColor = '#f9fafb'
-                    }}
-                    onMouseLeave={(e) => {
-                      e.currentTarget.style.borderColor = '#d1d5db'
-                      e.currentTarget.style.backgroundColor = 'white'
-                    }}
-                  >
-                    <div style={{ width: '36px', height: '36px', borderRadius: '8px', backgroundColor: '#f3f4f6', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                      <Icon icon="mdi:file-outline" width="20" style={{ color: '#6b7280' }} />
-                    </div>
-                    <div style={{ fontSize: '14px', fontWeight: '600', color: '#1a1a1a' }}>
-                      Em branco
-                    </div>
-                    <div style={{ fontSize: '12px', color: '#6b7280', lineHeight: '1.5' }}>
-                      Comece do zero e escreva seu próprio contrato.
-                    </div>
-                  </button>
-                </div>
-                <div style={{ marginTop: '16px', padding: '10px 12px', backgroundColor: '#fffbeb', border: '1px solid #fcd34d', borderRadius: '8px', display: 'flex', gap: '8px', alignItems: 'flex-start' }}>
-                  <Icon icon="mdi:information-outline" width="16" style={{ color: '#b45309', flexShrink: 0, marginTop: '1px' }} />
-                  <span style={{ fontSize: '12px', color: '#78350f', lineHeight: '1.5' }}>
-                    Os modelos são uma base genérica. Recomendamos revisar com seu advogado antes de usar com alunos.
-                  </span>
-                </div>
-              </div>
-            ) : (
-              <>
-                <div style={{ padding: '18px 20px', overflowY: 'auto', flex: 1 }}>
-                  <label style={{ fontSize: '13px', fontWeight: '600', color: '#374151', display: 'block', marginBottom: '6px' }}>
-                    Título do contrato
-                  </label>
-                  <input
-                    type="text"
-                    value={formTitulo}
-                    onChange={(e) => setFormTitulo(e.target.value)}
-                    placeholder="Ex: Contrato de Prestação de Serviços"
-                    style={{ width: '100%', padding: '10px 12px', border: '1px solid #d1d5db', borderRadius: '8px', fontSize: '14px', boxSizing: 'border-box', marginBottom: '16px' }}
-                  />
-
-                  <label style={{ fontSize: '13px', fontWeight: '600', color: '#374151', display: 'block', marginBottom: '6px' }}>
-                    Variáveis disponíveis (clique pra inserir)
-                  </label>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '12px' }}>
+                <div>
+                  <div className="ds-input-label">Variáveis disponíveis (toque pra inserir)</div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
                     {VARIAVEIS_DISPONIVEIS.map(v => (
-                      <button
+                      <Button
                         key={v.chave}
-                        onClick={() => inserirVariavel(v.chave)}
+                        variant="gray"
+                        size="xs"
+                        icon={v.bloco ? 'mdi:view-list-outline' : undefined}
                         title={v.desc}
-                        style={{
-                          padding: '4px 8px',
-                          backgroundColor: v.bloco ? '#dcfce7' : '#eef2ff',
-                          border: `1px solid ${v.bloco ? '#86efac' : '#c7d2fe'}`,
-                          borderRadius: '4px',
-                          fontSize: '11px',
-                          color: v.bloco ? '#166534' : '#3730a3',
-                          cursor: 'pointer',
-                          fontFamily: 'monospace',
-                          fontWeight: v.bloco ? '600' : '400',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '4px'
-                        }}
+                        onClick={() => inserirVariavel(v.chave)}
+                        style={{ fontFamily: 'var(--font-mono, monospace)', fontWeight: v.bloco ? 600 : 400 }}
                       >
-                        {v.bloco && <Icon icon="mdi:view-list-outline" width="12" />}
                         {'{{'}{v.chave}{'}}'}
-                      </button>
+                      </Button>
                     ))}
                   </div>
-
-                  <label style={{ fontSize: '13px', fontWeight: '600', color: '#374151', display: 'block', marginBottom: '6px' }}>
-                    Conteúdo do contrato
-                  </label>
-                  <textarea
-                    id="contrato-conteudo-textarea"
-                    value={formConteudo}
-                    onChange={(e) => setFormConteudo(e.target.value)}
-                    rows={16}
-                    style={{ width: '100%', padding: '12px', border: '1px solid #d1d5db', borderRadius: '8px', fontSize: '13px', fontFamily: 'monospace', boxSizing: 'border-box', resize: 'vertical', lineHeight: '1.6' }}
-                  />
                 </div>
 
-                <div style={{ padding: '14px 20px', borderTop: '1px solid #e5e7eb', display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
-                  <button
-                    onClick={() => setMostrarModal(false)}
-                    style={{ padding: '10px 16px', backgroundColor: 'white', color: '#374151', border: '1px solid #d1d5db', borderRadius: '8px', fontSize: '14px', fontWeight: '500', cursor: 'pointer' }}
-                  >
-                    Cancelar
-                  </button>
-                  <button
-                    onClick={salvarTemplate}
-                    disabled={salvando}
-                    style={{ padding: '10px 20px', backgroundColor: salvando ? '#9ca3af' : '#4CAF50', color: 'white', border: 'none', borderRadius: '8px', fontSize: '14px', fontWeight: '600', cursor: salvando ? 'not-allowed' : 'pointer' }}
-                  >
-                    {salvando ? 'Salvando...' : 'Salvar'}
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
-        </div>,
-        document.body
-      )}
+                <Textarea
+                  id="contrato-conteudo-textarea"
+                  label="Conteúdo do contrato"
+                  required
+                  value={formConteudo}
+                  onChange={(e) => setFormConteudo(e.target.value)}
+                  rows={16}
+                />
+              </div>
+            </Modal.Body>
+            <Modal.Footer align={!templateEditando ? 'between' : 'end'}>
+              {!templateEditando && (
+                <Button variant="ghost" icon="mdi:arrow-left" onClick={() => setEtapaModal('escolher')}>
+                  Modelos
+                </Button>
+              )}
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <Button variant="outline" onClick={() => setMostrarModal(false)}>Cancelar</Button>
+                <Button variant="primary" onClick={salvarTemplate} loading={salvando} disabled={salvando}>
+                  Salvar
+                </Button>
+              </div>
+            </Modal.Footer>
+          </>
+        )}
+      </Modal>
 
       <ConfirmModal
         isOpen={confirmDelete.show}
         onClose={() => setConfirmDelete({ show: false, template: null })}
         onConfirm={deletarTemplate}
-        title="Excluir template"
+        title="Excluir contrato"
         message={`Tem certeza que deseja excluir "${confirmDelete.template?.titulo}"? Os contratos já enviados permanecem intactos.`}
         confirmText="Excluir"
         danger

@@ -213,23 +213,20 @@ export default function AgendaMudarHorarioModal({
     <Modal isOpen={true} onClose={onClose} size="md" hideHeader centered>
       <div style={{
         padding: '20px 24px 16px',
-        borderBottom: '1px solid #e4e4e7',
+        borderBottom: '1px solid var(--neutral-200)',
         display: 'flex', alignItems: 'center', gap: '14px'
       }}>
         <Avatar name={nome} src={devedores?.foto_url} size="md" />
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: '16px', fontWeight: '700', color: '#0f172a' }}>
+          <div style={{ fontSize: '16px', fontWeight: '700', color: 'var(--neutral-900)' }}>
             Mudar horário
           </div>
-          <div style={{ fontSize: '12px', color: '#64748b', marginTop: '2px' }}>
+          <div style={{ fontSize: '12px', color: 'var(--neutral-500)', marginTop: '2px' }}>
             <strong>{nome}</strong> · hoje em {diaAtualLabel} {horarioAtual}
             {aula?.descricao && ` · ${aula.descricao}`}
           </div>
         </div>
-        <button onClick={onClose}
-          style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '4px', borderRadius: '6px' }}>
-          <Icon icon="mdi:close" width="20" style={{ color: '#94a3b8' }} />
-        </button>
+        <Button variant="ghost" size="sm" icon="mdi:close" iconOnly aria-label="Fechar" onClick={onClose} />
       </div>
 
       <Modal.Body>
@@ -291,11 +288,11 @@ function ListaTurmasDestino({ novoDia, turmas, aulaAtualId, turmaSelecionadaId, 
     return (
       <div style={{
         padding: '24px 18px', textAlign: 'center',
-        border: '1px dashed #cbd5e1', borderRadius: '10px',
-        backgroundColor: '#f8fafc'
+        border: '1px dashed var(--neutral-300)', borderRadius: '10px',
+        backgroundColor: 'var(--neutral-50)'
       }}>
-        <Icon icon="mdi:arrow-up" width={22} style={{ color: '#94a3b8' }} />
-        <p style={{ fontSize: '13px', color: '#475569', margin: '6px 0 0', fontWeight: '500' }}>
+        <Icon icon="mdi:arrow-up" width={22} style={{ color: 'var(--neutral-400)' }} />
+        <p style={{ fontSize: '13px', color: 'var(--neutral-600)', margin: '6px 0 0', fontWeight: '500' }}>
           Escolha um dia acima pra ver as turmas disponíveis
         </p>
       </div>
@@ -305,14 +302,14 @@ function ListaTurmasDestino({ novoDia, turmas, aulaAtualId, turmaSelecionadaId, 
     return (
       <div style={{
         padding: '32px 18px', textAlign: 'center',
-        border: '1px dashed #e5e7eb', borderRadius: '10px',
-        backgroundColor: '#fafafa'
+        border: '1px dashed var(--neutral-200)', borderRadius: '10px',
+        backgroundColor: 'var(--neutral-50)'
       }}>
-        <Icon icon="mdi:calendar-blank-outline" width={36} style={{ color: '#cbd5e1' }} />
-        <p style={{ fontSize: '13px', color: '#64748b', margin: '8px 0 2px', fontWeight: '500' }}>
+        <Icon icon="mdi:calendar-blank-outline" width={36} style={{ color: 'var(--neutral-300)' }} />
+        <p style={{ fontSize: '13px', color: 'var(--neutral-500)', margin: '8px 0 2px', fontWeight: '500' }}>
           Sem turmas {diaLabel ? `na ${diaLabel.toLowerCase()}` : 'nesse dia'}
         </p>
-        <p style={{ fontSize: '12px', color: '#94a3b8', margin: 0 }}>
+        <p style={{ fontSize: '12px', color: 'var(--neutral-400)', margin: 0 }}>
           Crie uma turma neste dia antes de mover o aluno.
         </p>
       </div>
@@ -322,7 +319,7 @@ function ListaTurmasDestino({ novoDia, turmas, aulaAtualId, turmaSelecionadaId, 
   return (
     <div>
       <div style={{
-        fontSize: '11px', fontWeight: '700', color: '#475569',
+        fontSize: '11px', fontWeight: '700', color: 'var(--neutral-600)',
         textTransform: 'uppercase', letterSpacing: '0.5px',
         marginBottom: '8px'
       }}>
@@ -357,9 +354,9 @@ function ListaTurmasDestino({ novoDia, turmas, aulaAtualId, turmaSelecionadaId, 
 
 function CardTurmaDestino({ turma, cor, ocupadas, lotada, ehAtual, selecionada, disabled, onClick }) {
   const baseStyle = {
-    backgroundColor: '#fff',
-    border: `1px solid ${selecionada ? '#16a34a' : '#e4e4e7'}`,
-    borderLeft: `3px solid ${selecionada ? '#16a34a' : cor.border}`,
+    backgroundColor: 'var(--neutral-0)',
+    border: `1px solid ${selecionada ? 'var(--color-brand-fill)' : 'var(--neutral-200)'}`,
+    borderLeft: `3px solid ${selecionada ? 'var(--color-brand-fill)' : cor.border}`,
     borderRadius: '10px',
     padding: '10px 12px',
     cursor: disabled ? 'not-allowed' : 'pointer',
@@ -375,18 +372,18 @@ function CardTurmaDestino({ turma, cor, ocupadas, lotada, ehAtual, selecionada, 
       {/* Radio visual */}
       <div style={{
         width: '18px', height: '18px', borderRadius: '50%',
-        border: `2px solid ${selecionada ? '#16a34a' : '#cbd5e1'}`,
+        border: `2px solid ${selecionada ? 'var(--color-brand-fill)' : 'var(--neutral-300)'}`,
         flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center'
       }}>
         {selecionada && (
-          <div style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: '#16a34a' }} />
+          <div style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: 'var(--color-brand-fill)' }} />
         )}
       </div>
 
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{
           display: 'flex', alignItems: 'center', gap: '8px',
-          fontSize: '14px', fontWeight: '700', color: '#0f172a'
+          fontSize: '14px', fontWeight: '700', color: 'var(--neutral-900)'
         }}>
           {(turma.horario || '').substring(0, 5)}
           {turma.descricao && (
@@ -394,20 +391,20 @@ function CardTurmaDestino({ turma, cor, ocupadas, lotada, ehAtual, selecionada, 
           )}
         </div>
         <div style={{
-          fontSize: '12px', color: '#64748b', marginTop: '2px',
+          fontSize: '12px', color: 'var(--neutral-500)', marginTop: '2px',
           display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap'
         }}>
           {turma.colaboradores?.nome && (
             <>
               <span style={{
                 height: '17px', padding: '0 6px',
-                borderRadius: '8px', backgroundColor: '#344848', color: '#fff',
+                borderRadius: '8px', backgroundColor: 'var(--color-brand-dark)', color: 'var(--neutral-0)',
                 fontSize: '9px', fontWeight: '700',
                 lineHeight: '17px',
                 display: 'inline-block', flexShrink: 0
               }}>{iniciaisDe(turma.colaboradores.nome)}</span>
               <span>Prof. {turma.colaboradores.nome.split(' ')[0]}</span>
-              <span style={{ color: '#cbd5e1' }}>·</span>
+              <span style={{ color: 'var(--neutral-300)' }}>·</span>
             </>
           )}
           <Icon icon="mdi:account-multiple-outline" width={13} />
@@ -416,8 +413,8 @@ function CardTurmaDestino({ turma, cor, ocupadas, lotada, ehAtual, selecionada, 
       </div>
 
       {/* Badges de estado */}
-      {ehAtual && <BadgeMini cor="#475569" bg="#f1f5f9">Atual</BadgeMini>}
-      {!ehAtual && lotada && <BadgeMini cor="#9a3412" bg="#fed7aa">Lotada</BadgeMini>}
+      {ehAtual && <BadgeMini cor="var(--neutral-600)" bg="var(--neutral-100)">Atual</BadgeMini>}
+      {!ehAtual && lotada && <BadgeMini cor="var(--warning-700)" bg="var(--warning-100)">Lotada</BadgeMini>}
     </div>
   )
 }
@@ -439,19 +436,19 @@ function FluxoLivre({ novoHorario, setNovoHorario, novaDescricao, setNovaDescric
   // Texto do preview muda conforme o tipo de aluno e se há turma destino
   const preview = (() => {
     if (!slotMudou) {
-      return { icon: 'mdi:information-outline', cor: '#0369a1', bg: '#f0f9ff', borda: '#bae6fd',
+      return { icon: 'mdi:information-outline', cor: 'var(--info-700)', bg: 'var(--info-50)', borda: 'var(--info-100)',
         texto: 'Selecione um novo dia/horário pra continuar.' }
     }
     if (tipoAluno === 'avulso') {
       if (turmaDestino) {
-        return { icon: 'mdi:account-multiple', cor: '#4338ca', bg: '#eef2ff', borda: '#c7d2fe',
+        return { icon: 'mdi:account-multiple', cor: 'var(--info-700)', bg: 'var(--info-50)', borda: 'var(--info-100)',
           texto: <>Vai agendar este dia na turma <strong>{turmaDestino.descricao || 'sem nome'}</strong>.</> }
       }
-      return { icon: 'mdi:calendar-today', cor: '#0369a1', bg: '#f0f9ff', borda: '#bae6fd',
+      return { icon: 'mdi:calendar-today', cor: 'var(--info-700)', bg: 'var(--info-50)', borda: 'var(--info-100)',
         texto: <>Vai criar um <strong>agendamento avulso</strong> no novo slot (só nesta data).</> }
     }
     // individual: sempre cria nova aula cap=1 (não vira fixo de turma)
-    return { icon: 'mdi:account-clock-outline', cor: '#7c3aed', bg: '#f5f3ff', borda: '#ddd6fe',
+    return { icon: 'mdi:account-clock-outline', cor: 'var(--info-700)', bg: 'var(--info-50)', borda: 'var(--info-100)',
       texto: <>Vai mudar o <strong>horário individual</strong> deste aluno. O slot atual será desativado (histórico preservado).</> }
   })()
 
@@ -480,7 +477,7 @@ function FluxoLivre({ novoHorario, setNovoHorario, novaDescricao, setNovaDescric
         marginTop: '4px', padding: '12px 14px', borderRadius: '10px',
         backgroundColor: preview.bg,
         border: `1px solid ${preview.borda}`,
-        fontSize: '13px', color: '#1e3a8a',
+        fontSize: '13px', color: 'var(--info-700)',
         display: 'flex', alignItems: 'flex-start', gap: '10px'
       }}>
         <Icon icon={preview.icon} width={18}

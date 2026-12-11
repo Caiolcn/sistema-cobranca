@@ -10,12 +10,20 @@
   inset: 0;
   background-color: rgba(15, 23, 42, 0.5);   /* neutral-900 com alpha */
   display: flex;
-  align-items: flex-start;
+  /* Centralizado por padrão. Antes era flex-start + margin-top 5vh no painel:
+     com conteúdo alto (Novo colaborador, Novo plano) o painel tinha a altura
+     da tela inteira mais o recuo de 5vh e passava da borda de baixo. */
+  align-items: center;
   justify-content: center;
   padding: var(--space-6) var(--space-4);
   z-index: var(--z-modal);
   overflow-y: auto;
   animation: ds-fade-in var(--duration-200) var(--ease-out);
+}
+
+/* Camada de cima — confirmações que abrem por cima de outro modal ou overlay */
+.ds-modal-backdrop--top {
+  z-index: var(--z-modal-top);
 }
 
 /* Aside backdrop — alinhamento à direita */
@@ -25,7 +33,7 @@
   padding: 0;
 }
 
-/* Centered — alinha o painel verticalmente no meio do viewport (em vez do topo) */
+/* Centered — hoje todo modal já é centralizado; a prop ficou por compatibilidade */
 .ds-modal-backdrop--centered {
   align-items: center;
 }
@@ -43,9 +51,10 @@
   color: var(--color-text-primary);
   width: 100%;
   max-height: calc(100vh - var(--space-6) * 2);
+  max-height: calc(100dvh - var(--space-6) * 2);
   display: flex;
   flex-direction: column;
-  margin-top: 5vh;
+  margin-top: 0;
   animation: ds-slide-in-bottom var(--duration-300) var(--ease-out);
 }
 

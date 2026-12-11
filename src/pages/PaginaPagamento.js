@@ -1,7 +1,9 @@
 import { useState, useEffect } from 'react'
 import { useParams } from 'react-router-dom'
 import { supabase } from '../supabaseClient'
-import { Icon } from '@iconify/react'
+import PublicPage from '../design-system/components/PublicPage'
+import Card from '../design-system/components/Card'
+import Button from '../design-system/components/Button'
 import { QRCodeSVG } from 'qrcode.react'
 import { gerarPixCopiaCola, gerarTxId } from '../services/pixService'
 
@@ -89,231 +91,97 @@ export default function PaginaPagamento() {
     })
   }
 
+  const rotulo = { margin: 0, fontSize: 13, color: 'var(--color-text-muted)' }
+
   const formatarData = (data) => {
     return new Date(data + 'T00:00:00').toLocaleDateString('pt-BR')
   }
 
-  if (loading) {
-    return (
-      <div style={{
-        minHeight: '100vh',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: '#f5f5f5'
-      }}>
-        <div style={{
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          gap: '16px'
-        }}>
-          <Icon icon="mdi:loading" width="48" height="48" style={{ animation: 'spin 1s linear infinite' }} />
-          <p style={{ color: '#666' }}>Carregando dados do pagamento...</p>
-        </div>
-      </div>
-    )
-  }
+  if (loading) return <PublicPage.Carregando texto="Carregando dados do pagamento…" />
 
-  if (erro) {
-    return (
-      <div style={{
-        minHeight: '100vh',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: '#f5f5f5',
-        padding: '20px'
-      }}>
-        <div style={{
-          backgroundColor: 'white',
-          borderRadius: '16px',
-          padding: '32px',
-          maxWidth: '400px',
-          width: '100%',
-          textAlign: 'center',
-          boxShadow: '0 4px 20px rgba(0,0,0,0.1)'
-        }}>
-          <Icon icon="mdi:alert-circle" width="64" height="64" color="#f44336" />
-          <h2 style={{ margin: '16px 0', color: '#333' }}>Ops!</h2>
-          <p style={{ color: '#666', lineHeight: 1.6 }}>{erro}</p>
-        </div>
-      </div>
-    )
-  }
+  if (erro) return <PublicPage.Erro titulo="Não deu para abrir o pagamento" descricao={erro} />
 
   return (
-    <div style={{
-      minHeight: '100vh',
-      backgroundColor: '#f5f5f5',
-      padding: '20px'
-    }}>
-      <style>{`
-        @keyframes spin {
-          from { transform: rotate(0deg); }
-          to { transform: rotate(360deg); }
-        }
-      `}</style>
+    <PublicPage>
+      <PublicPage.Cabecalho nome={dados?.nome_empresa || 'Pagamento'} icone="mdi:store-outline" subtitulo="Pagamento via Pix" />
 
-      <div style={{
-        maxWidth: '400px',
-        margin: '0 auto'
-      }}>
-        {/* Header */}
-        <div style={{
-          backgroundColor: '#344848',
-          borderRadius: '16px 16px 0 0',
-          padding: '24px',
-          textAlign: 'center',
-          color: 'white'
-        }}>
-          <Icon icon="mdi:store" width="40" height="40" />
-          <h1 style={{ margin: '12px 0 4px', fontSize: '20px', fontWeight: '600' }}>
-            {dados?.nome_empresa || 'Pagamento'}
-          </h1>
-          <p style={{ margin: 0, opacity: 0.8, fontSize: '14px' }}>
-            Pagamento via PIX
+      <Card elevation="elevated" padding="none">
+        {/* Quem paga, quanto e quando */}
+        <div style={{ padding: 'var(--space-5)', borderBottom: '1px solid var(--color-border-subtle)' }}>
+          <p style={rotulo}>Aluno</p>
+          <p style={{ margin: '4px 0 var(--space-4)', fontSize: 16, fontWeight: 500, color: 'var(--color-text-primary)' }}>
+            {dados?.cliente_nome}
           </p>
-        </div>
-
-        {/* Detalhes */}
-        <div style={{
-          backgroundColor: 'white',
-          padding: '24px',
-          borderBottom: '1px solid #eee'
-        }}>
-          <div style={{ marginBottom: '16px' }}>
-            <p style={{ margin: 0, fontSize: '13px', color: '#888' }}>Aluno</p>
-            <p style={{ margin: '4px 0 0', fontSize: '16px', fontWeight: '500', color: '#333' }}>
-              {dados?.cliente_nome}
-            </p>
-          </div>
-
-          <div style={{ display: 'flex', gap: '24px' }}>
+          <div style={{ display: 'flex', gap: 'var(--space-6)', alignItems: 'flex-end' }}>
             <div style={{ flex: 1 }}>
-              <p style={{ margin: 0, fontSize: '13px', color: '#888' }}>Valor</p>
-              <p style={{ margin: '4px 0 0', fontSize: '24px', fontWeight: '700', color: '#4CAF50' }}>
+              <p style={rotulo}>Valor</p>
+              <p style={{ margin: '4px 0 0', fontSize: 26, fontWeight: 700, color: 'var(--color-text-primary)' }}>
                 {formatarValor(dados?.valor)}
               </p>
             </div>
-            <div>
-              <p style={{ margin: 0, fontSize: '13px', color: '#888' }}>Vencimento</p>
-              <p style={{ margin: '4px 0 0', fontSize: '16px', fontWeight: '500', color: '#333' }}>
+            <div style={{ textAlign: 'right' }}>
+              <p style={rotulo}>Vencimento</p>
+              <p style={{ margin: '4px 0 0', fontSize: 16, fontWeight: 500, color: 'var(--color-text-primary)' }}>
                 {formatarData(dados?.data_vencimento)}
               </p>
             </div>
           </div>
         </div>
 
-        {/* QR Code */}
-        <div style={{
-          backgroundColor: 'white',
-          padding: '24px',
-          textAlign: 'center'
-        }}>
-          <p style={{ margin: '0 0 16px', fontSize: '14px', color: '#666' }}>
-            Escaneie o QR Code com seu app de banco
+        {/* QR Code + copia e cola */}
+        <div style={{ padding: 'var(--space-5)', textAlign: 'center' }}>
+          <p style={{ margin: '0 0 var(--space-4)', fontSize: 14, color: 'var(--color-text-secondary)' }}>
+            Escaneie o QR Code no app do seu banco
           </p>
-
           <div style={{
-            display: 'inline-block',
-            padding: '16px',
-            backgroundColor: 'white',
-            borderRadius: '12px',
-            border: '2px solid #eee'
+            display: 'inline-block', padding: 'var(--space-4)', background: '#fff',
+            borderRadius: 'var(--radius-lg)', border: '1px solid var(--color-border-subtle)'
           }}>
-            <QRCodeSVG
-              value={pixCode}
-              size={200}
-              level="M"
-              includeMargin={false}
-            />
+            {/* fundo branco fixo de propósito: QR precisa de contraste pra leitura */}
+            <QRCodeSVG value={pixCode} size={200} level="M" includeMargin={false} />
           </div>
-
-          <p style={{ margin: '16px 0 0', fontSize: '12px', color: '#888' }}>
-            Ou copie o código PIX abaixo
+          <p style={{ margin: 'var(--space-4) 0 var(--space-3)', fontSize: 13, color: 'var(--color-text-muted)' }}>
+            Ou copie o código Pix
           </p>
-        </div>
 
-        {/* Botão Copiar */}
-        <div style={{
-          backgroundColor: 'white',
-          padding: '0 24px 24px',
-          borderRadius: '0 0 16px 16px'
-        }}>
-          <button
+          <Button
+            variant="primary"
+            size="lg"
+            fullWidth
+            icon={pixCopied ? 'mdi:check' : 'mdi:content-copy'}
             onClick={copiarPix}
-            style={{
-              width: '100%',
-              padding: '16px',
-              backgroundColor: pixCopied ? '#4CAF50' : '#344848',
-              color: 'white',
-              border: 'none',
-              borderRadius: '12px',
-              fontSize: '16px',
-              fontWeight: '600',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '8px',
-              transition: 'all 0.3s ease'
-            }}
           >
-            <Icon
-              icon={pixCopied ? 'mdi:check' : 'mdi:content-copy'}
-              width="24"
-              height="24"
-            />
-            {pixCopied ? 'Copiado!' : 'Copiar Pix Copia e Cola'}
-          </button>
+            {pixCopied ? 'Código copiado!' : 'Copiar Pix copia e cola'}
+          </Button>
+          <span role="status" aria-live="polite" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>
+            {pixCopied ? 'Código Pix copiado' : ''}
+          </span>
 
-          {/* Código PIX (texto) */}
           <div style={{
-            marginTop: '16px',
-            padding: '12px',
-            backgroundColor: '#f5f5f5',
-            borderRadius: '8px',
-            wordBreak: 'break-all',
-            fontSize: '11px',
-            color: '#666',
-            fontFamily: 'monospace',
-            maxHeight: '80px',
-            overflow: 'auto'
+            marginTop: 'var(--space-3)', padding: 'var(--space-3)', background: 'var(--neutral-50)',
+            border: '1px solid var(--color-border-subtle)', borderRadius: 'var(--radius-md)',
+            wordBreak: 'break-all', fontSize: 11, color: 'var(--color-text-secondary)', fontFamily: 'var(--font-mono, monospace)',
+            maxHeight: 80, overflow: 'auto', textAlign: 'left'
           }}>
             {pixCode}
           </div>
         </div>
+      </Card>
 
-        {/* Instruções */}
-        <div style={{
-          marginTop: '16px',
-          padding: '20px',
-          backgroundColor: 'white',
-          borderRadius: '12px'
-        }}>
-          <h3 style={{ margin: '0 0 12px', fontSize: '14px', color: '#333' }}>
-            <Icon icon="mdi:information" width="18" height="18" style={{ verticalAlign: 'middle', marginRight: '6px' }} />
-            Como pagar
-          </h3>
-          <ol style={{ margin: 0, padding: '0 0 0 20px', fontSize: '13px', color: '#666', lineHeight: 1.8 }}>
-            <li>Abra o app do seu banco</li>
-            <li>Escolha pagar com PIX</li>
-            <li>Escaneie o QR Code ou cole o código</li>
-            <li>Confirme o pagamento</li>
-          </ol>
-        </div>
+      {/* Como pagar */}
+      <Card padding="default" style={{ marginTop: 'var(--space-4)' }}>
+        <h3 style={{ margin: '0 0 var(--space-2)', fontSize: 14, fontWeight: 600, color: 'var(--color-text-primary)' }}>
+          Como pagar
+        </h3>
+        <ol style={{ margin: 0, padding: '0 0 0 20px', fontSize: 13, color: 'var(--color-text-secondary)', lineHeight: 1.8 }}>
+          <li>Abra o app do seu banco</li>
+          <li>Escolha pagar com Pix</li>
+          <li>Escaneie o QR Code ou cole o código</li>
+          <li>Confirme o pagamento</li>
+        </ol>
+      </Card>
 
-        {/* Footer */}
-        <p style={{
-          textAlign: 'center',
-          fontSize: '12px',
-          color: '#999',
-          marginTop: '24px'
-        }}>
-          Link válido por 24 horas
-        </p>
-      </div>
-    </div>
+      <PublicPage.Rodape>Link válido por 24 horas</PublicPage.Rodape>
+    </PublicPage>
   )
 }

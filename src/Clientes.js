@@ -33,6 +33,9 @@ import Tabs from './design-system/components/Tabs'
 import Badge from './design-system/components/Badge'
 import StatCard from './design-system/components/StatCard'
 import Table from './design-system/components/Table'
+import Avatar from './design-system/components/Avatar'
+import EmptyState from './design-system/components/EmptyState'
+import Card from './design-system/components/Card'
 import Alert from './design-system/components/Alert'
 import DateField from './components/DateField'
 import RadarEvasao from './components/RadarEvasao'
@@ -80,6 +83,7 @@ export default function Clientes() {
   const [multaJurosConfig, setMultaJurosConfig] = useState({ ativo: false, multa_percent: 0, juros_mes_percent: 0 })
   const [cobrancasAvulsasCliente, setCobrancasAvulsasCliente] = useState([])
   const [nomeEdit, setNomeEdit] = useState('')
+  const [maisDadosAberto, setMaisDadosAberto] = useState(false) // ficha: seção "Mais dados" recolhida
   const [telefoneEdit, setTelefoneEdit] = useState('')
   const [cpfEdit, setCpfEdit] = useState('')
   const [dataNascimentoEdit, setDataNascimentoEdit] = useState('')
@@ -666,6 +670,7 @@ export default function Clientes() {
     setPresencasAluno([])
     setMostrarFrequencia(false)
     setNomeEdit(cliente.nome || '')
+    setMaisDadosAberto(false)
     setTelefoneEdit(cliente.telefone || '')
     setCpfEdit(cliente.cpf || '')
     setDataNascimentoEdit(cliente.data_nascimento || '')
@@ -830,6 +835,12 @@ export default function Clientes() {
     // Validar CPF se preenchido
     if (cpfEdit.trim() && !validarCPF(cpfEdit)) {
       showToast('CPF inválido', 'warning')
+      // o CPF fica na seção recolhida "Mais dados": abre e leva até o campo
+      setMaisDadosAberto(true)
+      setTimeout(() => {
+        const el = document.getElementById('ficha-cpf')
+        if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.focus() }
+      }, 50)
       return
     }
 
@@ -1795,7 +1806,7 @@ Equipe ${nomeEmpresa}`
 
   if (loading) {
     return (
-      <div style={{ flex: 1, padding: isSmallScreen ? '16px' : '25px 30px', backgroundColor: '#ffffff', minHeight: '100vh' }}>
+      <div style={{ flex: 1, padding: isSmallScreen ? '16px' : '25px 30px', backgroundColor: 'var(--color-bg-surface)', minHeight: '100vh' }}>
         {isSmallScreen ? (
           <SkeletonList count={8} />
         ) : (
@@ -1810,6 +1821,25 @@ Equipe ${nomeEmpresa}`
                            filtroTag !== 'todas' ||
                            filtroAssinatura !== 'todos' || filtroInadimplente
 
+  // Situação do aluno — mesmas cores da ficha
+  const BadgeSituacao = ({ cliente }) => cliente.bolsista
+    ? <Badge variant="primary">Bolsista</Badge>
+    : <Badge variant={cliente.assinatura_ativa ? 'success' : 'danger'}>{cliente.assinatura_ativa ? 'Ativa' : 'Inativa'}</Badge>
+
+  // Etiqueta do aluno: a cor é a que o dono escolheu pra tag
+  const ChipTag = ({ nome, pequeno }) => {
+    const cor = tagsDisponiveis.find(tg => tg.nome === nome)?.cor || 'var(--neutral-500)'
+    return (
+      <span style={{
+        fontSize: pequeno ? '10px' : '11px', padding: pequeno ? '1px 6px' : '2px 8px',
+        backgroundColor: cor, color: cor.startsWith('#') ? corTextoContrastante(cor) : 'var(--color-bg-surface)',
+        borderRadius: 'var(--radius-full)', fontWeight: 500
+      }}>
+        {nome}
+      </span>
+    )
+  }
+
   const TABS_CLIENTES = [
     { id: 'alunos', label: 'Alunos', icon: 'fluent:people-24-regular' },
     { id: 'radar', label: 'Radar de Evasão', icon: 'mdi:shield-alert-outline' }
@@ -1818,81 +1848,31 @@ Equipe ${nomeEmpresa}`
   // Abas (dropdown no mobile, segmented no desktop) — usado tanto na linha única
   // da aba Alunos quanto sozinho na aba Radar.
   const tabsEl = isMobile ? (
-    <div style={{ position: 'relative' }}>
-      <select
-        value={abaAtiva}
-        onChange={(e) => setAbaAtiva(e.target.value)}
-        style={{
-          width: '100%',
-          padding: '12px 40px 12px 14px',
-          backgroundColor: '#f3f4f6',
-          border: '1px solid #e5e7eb',
-          borderRadius: '10px',
-          fontSize: '15px',
-          fontWeight: '600',
-          color: '#1a1a1a',
-          cursor: 'pointer',
-          appearance: 'none',
-          WebkitAppearance: 'none',
-          backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24'%3E%3Cpath fill='%23666' d='M7 10l5 5 5-5z'/%3E%3C/svg%3E")`,
-          backgroundRepeat: 'no-repeat',
-          backgroundPosition: 'right 12px center',
-          backgroundSize: '20px',
-          boxSizing: 'border-box'
-        }}
-      >
-        {TABS_CLIENTES.map(tab => (
-          <option key={tab.id} value={tab.id}>{tab.label}</option>
-        ))}
-      </select>
-    </div>
+    <Select
+      aria-label="Seção de alunos"
+      size="lg"
+      value={abaAtiva}
+      onChange={(v) => v && setAbaAtiva(v)}
+      options={TABS_CLIENTES.map(tab => ({ value: tab.id, label: tab.label, icon: tab.icon }))}
+    />
   ) : (
-    <div style={{
-      display: 'inline-flex',
-      gap: '4px',
-      backgroundColor: '#f3f4f6',
-      borderRadius: '10px',
-      padding: '4px',
-      flexShrink: 0
-    }}>
-      {TABS_CLIENTES.map(tab => (
-        <button
-          key={tab.id}
-          onClick={() => setAbaAtiva(tab.id)}
-          style={{
-            padding: '8px 20px',
-            backgroundColor: abaAtiva === tab.id ? 'white' : 'transparent',
-            color: abaAtiva === tab.id ? '#1a1a1a' : '#555',
-            border: 'none',
-            borderRadius: '8px',
-            cursor: 'pointer',
-            fontSize: '14px',
-            fontWeight: abaAtiva === tab.id ? '600' : '400',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '6px',
-            whiteSpace: 'nowrap',
-            transition: 'all 0.2s',
-            boxShadow: abaAtiva === tab.id ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
-            opacity: abaAtiva === tab.id ? 1 : 0.75,
-            flexShrink: 0
-          }}
-        >
-          <Icon icon={tab.icon} width={18} />
-          {tab.label}
-        </button>
-      ))}
-    </div>
+    <Tabs
+      variant="segmented"
+      aria-label="Seção de alunos"
+      value={abaAtiva}
+      onChange={setAbaAtiva}
+      items={TABS_CLIENTES.map(tab => ({ value: tab.id, label: tab.label, icon: tab.icon }))}
+    />
   )
 
   return (
-    <div style={{ flex: 1, padding: isSmallScreen ? '16px' : '25px 30px', backgroundColor: '#ffffff', minHeight: '100vh' }}>
+    <div style={{ flex: 1, padding: isSmallScreen ? '16px' : '25px 30px', backgroundColor: 'var(--color-bg-surface)', minHeight: '100vh' }}>
       {/* Título global (acima das tabs) */}
       <div style={{ marginBottom: isSmallScreen ? '12px' : '16px' }}>
-        <h2 style={{ margin: 0, fontSize: isSmallScreen ? '16px' : '18px', fontWeight: '600', color: '#344848' }}>
+        <h2 style={{ margin: 0, fontSize: isSmallScreen ? '16px' : '18px', fontWeight: '600', color: 'var(--color-text-primary)' }}>
           Alunos
         </h2>
-        <p style={{ margin: '4px 0 0', fontSize: isSmallScreen ? '13px' : '14px', color: '#666' }}>
+        <p style={{ margin: '4px 0 0', fontSize: isSmallScreen ? '13px' : '14px', color: 'var(--color-text-secondary)' }}>
           {abaAtiva === 'radar'
             ? 'Identifique alunos em risco de cancelamento'
             : `${clientesFiltrados.length} de ${clientes.filter(c => !c.deleted_at).length} aluno(s)`}
@@ -1969,8 +1949,8 @@ Equipe ${nomeEmpresa}`
                   position: 'absolute',
                   top: '-6px',
                   right: '-6px',
-                  backgroundColor: '#f44336',
-                  color: 'white',
+                  backgroundColor: 'var(--danger-500)',
+                  color: 'var(--color-bg-surface)',
                   borderRadius: '50%',
                   width: '20px',
                   height: '20px',
@@ -1979,7 +1959,7 @@ Equipe ${nomeEmpresa}`
                   alignItems: 'center',
                   justifyContent: 'center',
                   fontWeight: '700',
-                  border: '2px solid white'
+                  border: '2px solid var(--color-bg-surface)'
                 }}>
                   {(filtroStatus !== 'todos' ? 1 : 0) + (filtroPlano !== 'todos' ? 1 : 0) +
                    (filtroTag !== 'todas' ? 1 : 0) +
@@ -2068,10 +2048,10 @@ Equipe ${nomeEmpresa}`
                   width: isSmallScreen ? '100%' : '340px',
                   height: isSmallScreen ? '100dvh' : 'auto',
                   maxHeight: isSmallScreen ? '100dvh' : 'calc(100vh - 70px)',
-                  backgroundColor: 'white',
-                  borderRadius: isSmallScreen ? 0 : '8px',
-                  boxShadow: isSmallScreen ? 'none' : '0 4px 12px rgba(0,0,0,0.15)',
-                  border: isSmallScreen ? 'none' : '1px solid #e0e0e0',
+                  backgroundColor: 'var(--color-bg-surface)',
+                  borderRadius: isSmallScreen ? 0 : 'var(--radius-lg)',
+                  boxShadow: isSmallScreen ? 'none' : 'var(--shadow-lg)',
+                  border: isSmallScreen ? 'none' : '1px solid var(--color-border-subtle)',
                   zIndex: 1001,
                   overflowY: 'auto',
                   display: 'flex',
@@ -2081,32 +2061,26 @@ Equipe ${nomeEmpresa}`
                 {/* Header do popover */}
                 <div style={{
                   padding: '16px',
-                  borderBottom: '1px solid #e5e7eb',
+                  borderBottom: '1px solid var(--color-border-subtle)',
                   display: 'flex',
                   justifyContent: 'space-between',
                   alignItems: 'center',
                   position: 'sticky',
                   top: 0,
-                  backgroundColor: 'white',
+                  backgroundColor: 'var(--color-bg-surface)',
                   zIndex: 1
                 }}>
-                  <h3 style={{ margin: 0, fontSize: '15px', fontWeight: '600', color: '#333' }}>
+                  <h3 style={{ margin: 0, fontSize: '15px', fontWeight: '600', color: 'var(--color-text-primary)' }}>
                     Filtros
                   </h3>
-                  <button
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    iconOnly
+                    icon="mdi:close"
+                    aria-label="Fechar filtros"
                     onClick={() => setMostrarFiltros(false)}
-                    style={{
-                      background: 'none',
-                      border: 'none',
-                      cursor: 'pointer',
-                      padding: '4px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      color: '#999'
-                    }}
-                  >
-                    <Icon icon="mdi:close" width="20" height="20" />
-                  </button>
+                  />
                 </div>
 
                 {/* Conteúdo dos filtros */}
@@ -2192,7 +2166,7 @@ Equipe ${nomeEmpresa}`
                     </label>
                     <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                       <DateField value={filtroVencimentoDe} onChange={setFiltroVencimentoDe} />
-                      <span style={{ fontSize: '12px', color: '#999' }}>até</span>
+                      <span style={{ fontSize: '12px', color: 'var(--color-text-muted)' }}>até</span>
                       <DateField value={filtroVencimentoAte} onChange={setFiltroVencimentoAte} />
                     </div>
                   </div>
@@ -2200,21 +2174,14 @@ Equipe ${nomeEmpresa}`
                   {/* Filtro Aniversariantes */}
                   <div style={{
                     marginBottom: '16px',
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
                     padding: '10px 12px',
-                    backgroundColor: filtroAniversariante ? '#fef3c7' : '#f9fafb',
-                    borderRadius: '8px',
-                    border: `1px solid ${filtroAniversariante ? '#fbbf24' : '#e5e7eb'}`
+                    backgroundColor: filtroAniversariante ? 'var(--mensalli-green-50)' : 'var(--neutral-50)',
+                    borderRadius: 'var(--radius-lg)',
+                    border: `1px solid ${filtroAniversariante ? 'var(--mensalli-green-200)' : 'var(--color-border-subtle)'}`
                   }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <Icon icon="mdi:cake-variant" width="16" style={{ color: filtroAniversariante ? '#d97706' : '#888' }} />
-                      <span style={{ fontSize: '13px', fontWeight: '500', color: filtroAniversariante ? '#92400e' : '#555' }}>
-                        Aniversariantes do mês
-                      </span>
-                    </div>
                     <Switch
+                      label="Aniversariantes do mês"
+                      labelPosition="left"
                       checked={filtroAniversariante}
                       onChange={(e) => setFiltroAniversariante(e.target.checked)}
                     />
@@ -2230,8 +2197,8 @@ Equipe ${nomeEmpresa}`
                   bottom: 0,
                   marginTop: 'auto',
                   padding: isSmallScreen ? '12px 16px calc(12px + env(safe-area-inset-bottom))' : '12px 16px',
-                  borderTop: '1px solid #e5e7eb',
-                  backgroundColor: 'white',
+                  borderTop: '1px solid var(--color-border-subtle)',
+                  backgroundColor: 'var(--color-bg-surface)',
                   display: 'flex',
                   gap: '8px'
                 }}>
@@ -2270,320 +2237,152 @@ Equipe ${nomeEmpresa}`
       </div>
 
       {/* Lista de Alunos */}
-      <div style={{
-        backgroundColor: isSmallScreen ? 'transparent' : 'white',
-        borderRadius: isSmallScreen ? 0 : '8px',
-        border: isSmallScreen ? 'none' : '1px solid #e5e7eb',
-        boxShadow: 'none',
-        overflow: 'hidden'
-      }}>
+      <div>
         {clientes.length === 0 ? (
-          <div style={{ padding: '60px 20px', textAlign: 'center', backgroundColor: 'white', borderRadius: '8px' }}>
-            <Icon icon="mdi:account-off-outline" width="64" height="64" style={{ color: '#ccc', marginBottom: '16px' }} />
-            <p style={{ color: '#999', fontSize: '16px', margin: '0' }}>
-              Nenhum aluno cadastrado ainda
-            </p>
-            <p style={{ color: '#ccc', fontSize: '14px', margin: '8px 0 0 0' }}>
-              Adicione mensalidades pela tela Financeiro para criar alunos automaticamente
-            </p>
-          </div>
+          <Card padding={isSmallScreen ? 'default' : 'spacious'}>
+            <EmptyState
+              variant="first-use"
+              icon="fluent:people-24-regular"
+              title="Nenhum aluno cadastrado ainda"
+              description="Cadastre o primeiro aluno no botão Adicionar ou importe uma planilha em Ações."
+            />
+          </Card>
         ) : clientesFiltrados.length === 0 ? (
-          <div style={{ padding: '60px 20px', textAlign: 'center', backgroundColor: 'white', borderRadius: '8px' }}>
-            <Icon icon="material-symbols:search-off" width="64" height="64" style={{ color: '#ccc', marginBottom: '16px' }} />
-            <p style={{ color: '#999', fontSize: '16px', margin: '0' }}>
-              Nenhum aluno encontrado
-            </p>
-            <p style={{ color: '#ccc', fontSize: '14px', margin: '8px 0 0 0' }}>
-              Tente buscar por outro nome ou telefone
-            </p>
-          </div>
+          <Card padding={isSmallScreen ? 'default' : 'spacious'}>
+            <EmptyState
+              variant="no-results"
+              title="Nenhum aluno encontrado"
+              description="Tente buscar por outro nome ou telefone, ou limpe os filtros."
+            />
+          </Card>
         ) : isSmallScreen ? (
-          /* Cards para Mobile */
+          /* Cartões no celular */
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            {clientesPaginados.map((cliente) => (
-              <div
-                key={cliente.id}
-                onClick={() => handleClienteClick(cliente)}
-                style={{
-                  backgroundColor: 'white',
-                  borderRadius: '8px',
-                  padding: '16px',
-                  border: '1px solid #e5e7eb',
-                  boxShadow: 'none',
-                  cursor: 'pointer'
-                }}
-              >
-                {/* Header do card */}
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '12px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    <div style={{
-                      width: '40px',
-                      height: '40px',
-                      borderRadius: '50%',
-                      backgroundColor: '#344848',
-                      color: 'white',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      fontSize: '16px',
-                      fontWeight: '600',
-                      overflow: 'hidden',
-                      flexShrink: 0
-                    }}>
-                      {cliente.foto_url ? (
-                        <img src={cliente.foto_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} onError={e => { e.target.style.display = 'none'; e.target.parentElement.textContent = (cliente.nome || 'A').charAt(0).toUpperCase() }} />
-                      ) : (
-                        cliente.nome.charAt(0).toUpperCase()
-                      )}
+            {clientesPaginados.map((cliente) => {
+              const idade = calcularIdade(cliente.data_nascimento)
+              const vencido = cliente.proxima_mensalidade && new Date(cliente.proxima_mensalidade) < new Date()
+              return (
+                <Card
+                  key={cliente.id}
+                  padding="default"
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`Abrir ficha de ${cliente.nome}`}
+                  onClick={() => handleClienteClick(cliente)}
+                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleClienteClick(cliente) } }}
+                  style={{ cursor: 'pointer' }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px', marginBottom: '12px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                      <Avatar name={cliente.nome} src={cliente.foto_url || undefined} size="md" />
+                      <div style={{ minWidth: 0 }}>
+                        <p style={{ fontSize: '15px', fontWeight: '600', color: 'var(--color-text-primary)', margin: '0 0 2px 0', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                          <span>{cliente.nome}</span>
+                          {idade !== null && <Badge variant="default" size="xs">{idade} {idade === 1 ? 'ano' : 'anos'}</Badge>}
+                        </p>
+                        <p style={{ fontSize: '13px', color: 'var(--color-text-secondary)', margin: 0 }}>{cliente.telefone}</p>
+                      </div>
                     </div>
+                    <BadgeSituacao cliente={cliente} />
+                  </div>
+
+                  {Array.isArray(cliente.tags) && cliente.tags.length > 0 && (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', marginBottom: '10px' }}>
+                      {cliente.tags.map(nome => <ChipTag key={nome} nome={nome} />)}
+                    </div>
+                  )}
+
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
-                      <p style={{ fontSize: '15px', fontWeight: '600', color: '#333', margin: '0 0 2px 0', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                        <span>{cliente.nome}</span>
-                        {(() => {
-                          const idade = calcularIdade(cliente.data_nascimento)
-                          return idade !== null && (
-                            <span style={{ fontSize: '11px', fontWeight: '500', color: '#666', backgroundColor: '#f1f5f9', padding: '2px 6px', borderRadius: '8px' }}>
-                              {idade} {idade === 1 ? 'ano' : 'anos'}
-                            </span>
-                          )
-                        })()}
+                      <p className="ds-text-caption" style={{ color: 'var(--color-text-muted)', margin: '0 0 2px 0' }}>Plano</p>
+                      <p style={{ fontSize: '14px', fontWeight: '500', color: 'var(--color-text-primary)', margin: 0 }}>
+                        {cliente.bolsista ? 'Bolsa integral' : cliente.plano_nome || <span style={{ color: 'var(--color-text-muted)', fontStyle: 'italic' }}>Sem plano</span>}
                       </p>
-                      <p style={{ fontSize: '13px', color: '#666', margin: 0 }}>
-                        {cliente.telefone}
+                    </div>
+                    <div style={{ textAlign: 'right' }}>
+                      <p className="ds-text-caption" style={{ color: 'var(--color-text-muted)', margin: '0 0 2px 0' }}>Próx. venc.</p>
+                      <p style={{ fontSize: '14px', fontWeight: '500', color: vencido ? 'var(--danger-700)' : 'var(--color-text-primary)', margin: 0 }}>
+                        {cliente.proxima_mensalidade
+                          ? new Date(cliente.proxima_mensalidade + 'T00:00:00').toLocaleDateString('pt-BR')
+                          : '-'}
                       </p>
                     </div>
                   </div>
-                  <span style={{
-                    backgroundColor: cliente.bolsista ? '#ede9fe' : cliente.assinatura_ativa ? '#e8f5e9' : '#ffebee',
-                    color: cliente.bolsista ? '#6d28d9' : cliente.assinatura_ativa ? '#2e7d32' : '#c62828',
-                    padding: '4px 10px',
-                    borderRadius: '12px',
-                    fontSize: '11px',
-                    fontWeight: '600'
-                  }}>
-                    {cliente.bolsista ? 'Bolsista' : cliente.assinatura_ativa ? 'Ativa' : 'Inativa'}
-                  </span>
-                </div>
-
-                {/* Tags */}
-                {Array.isArray(cliente.tags) && cliente.tags.length > 0 && (
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', marginBottom: '10px' }}>
-                    {cliente.tags.map(nome => {
-                      const cor = tagsDisponiveis.find(t => t.nome === nome)?.cor || '#3B82F6'
-                      return (
-                        <span key={nome} style={{ fontSize: '11px', padding: '2px 8px', backgroundColor: cor, color: corTextoContrastante(cor), borderRadius: '10px', fontWeight: '500' }}>
-                          {nome}
-                        </span>
-                      )
-                    })}
-                  </div>
-                )}
-
-                {/* Info do card */}
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <div>
-                    <p style={{ fontSize: '12px', color: '#888', margin: '0 0 2px 0' }}>Plano</p>
-                    <p style={{ fontSize: '14px', fontWeight: '500', color: '#333', margin: 0 }}>
-                      {cliente.plano_nome || <span style={{ color: '#999', fontStyle: 'italic' }}>Sem plano</span>}
-                    </p>
-                  </div>
-                  <div style={{ textAlign: 'right' }}>
-                    <p style={{ fontSize: '12px', color: '#888', margin: '0 0 2px 0' }}>Próx. Venc.</p>
-                    <p style={{
-                      fontSize: '14px',
-                      fontWeight: '500',
-                      color: cliente.proxima_mensalidade && new Date(cliente.proxima_mensalidade) < new Date() ? '#f44336' : '#333',
-                      margin: 0
-                    }}>
-                      {cliente.proxima_mensalidade
-                        ? new Date(cliente.proxima_mensalidade + 'T00:00:00').toLocaleDateString('pt-BR')
-                        : '-'}
-                    </p>
-                  </div>
-                </div>
-              </div>
-            ))}
+                </Card>
+              )
+            })}
           </div>
         ) : (
-          /* Tabela para Desktop */
-          <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-              <thead>
-                <tr style={{ backgroundColor: '#f9f9f9', borderBottom: '1px solid #e5e7eb' }}>
-                  <th style={{ padding: '12px 24px', textAlign: 'left', fontSize: '12px', fontWeight: '600', color: '#666', textTransform: 'uppercase', width: '22%' }}>
-                    Aluno
-                  </th>
-                  <th style={{ padding: '12px 24px', textAlign: 'left', fontSize: '12px', fontWeight: '600', color: '#666', textTransform: 'uppercase', width: '16%' }}>
-                    Telefone
-                  </th>
-                  <th style={{ padding: '12px 24px', textAlign: 'center', fontSize: '12px', fontWeight: '600', color: '#666', textTransform: 'uppercase', width: '13%' }}>
-                    Status
-                  </th>
-                  <th style={{ padding: '12px 24px', textAlign: 'center', fontSize: '12px', fontWeight: '600', color: '#666', textTransform: 'uppercase', width: '17%' }}>
-                    Plano
-                  </th>
-                  <th style={{ padding: '12px 24px', textAlign: 'center', fontSize: '12px', fontWeight: '600', color: '#666', textTransform: 'uppercase', width: '20%' }}>
-                    Próximo Vencimento
-                  </th>
-                  <th style={{ padding: '12px 24px', textAlign: 'center', fontSize: '12px', fontWeight: '600', color: '#666', textTransform: 'uppercase', width: '12%' }}>
-                    Assinatura
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {clientesPaginados.map((cliente) => (
-                  <tr
-                    key={cliente.id}
-                    onClick={() => handleClienteClick(cliente)}
-                    style={{
-                      borderBottom: '1px solid #e5e7eb',
-                      cursor: 'pointer',
-                      transition: 'background-color 0.2s'
-                    }}
-                    onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#f9f9f9'}
-                    onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'white'}
+          /* Tabela no computador */
+          <Table
+            mobileCards={false}
+            rowKey="id"
+            data={clientesPaginados}
+            onRowClick={(cliente) => handleClienteClick(cliente)}
+            columns={[
+              {
+                key: 'nome', label: 'Aluno', width: '26%',
+                render: (cliente) => {
+                  const idade = calcularIdade(cliente.data_nascimento)
+                  return (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                      <Avatar name={cliente.nome} src={cliente.foto_url || undefined} size="sm" />
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', minWidth: 0 }}>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', fontWeight: 500, color: 'var(--color-text-primary)' }}>
+                          <span>{cliente.nome}</span>
+                          {idade !== null && <Badge variant="default" size="xs">{idade} {idade === 1 ? 'ano' : 'anos'}</Badge>}
+                        </span>
+                        {Array.isArray(cliente.tags) && cliente.tags.length > 0 && (
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '3px', alignItems: 'center' }}>
+                            {cliente.tags.slice(0, 3).map(nome => <ChipTag key={nome} nome={nome} pequeno />)}
+                            {cliente.tags.length > 3 && (
+                              <span className="ds-text-caption" style={{ color: 'var(--color-text-muted)', fontWeight: 500 }}>+{cliente.tags.length - 3}</span>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )
+                }
+              },
+              { key: 'telefone', label: 'Telefone', width: '16%' },
+              { key: 'status', label: 'Status', align: 'center', width: '12%', render: (cliente) => <BadgeSituacao cliente={cliente} /> },
+              {
+                key: 'plano', label: 'Plano', align: 'center', width: '16%',
+                render: (cliente) => cliente.bolsista
+                  ? 'Bolsa integral'
+                  : cliente.plano_nome || <span style={{ color: 'var(--color-text-muted)', fontStyle: 'italic' }}>Sem plano</span>
+              },
+              {
+                key: 'vencimento', label: 'Próximo vencimento', align: 'center', width: '18%',
+                render: (cliente) => cliente.proxima_mensalidade ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-label={`Ver a próxima mensalidade de ${cliente.nome}`}
+                    onClick={(e) => handleMensalidadeClick(cliente, e)}
+                    style={new Date(cliente.proxima_mensalidade) < new Date() ? { color: 'var(--danger-700)' } : undefined}
                   >
-                    <td style={{ padding: '16px', fontSize: '14px', color: '#333', fontWeight: '500' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                        <div style={{
-                          width: '36px',
-                          height: '36px',
-                          borderRadius: '50%',
-                          backgroundColor: '#344848',
-                          color: 'white',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          fontSize: '14px',
-                          fontWeight: '600',
-                          overflow: 'hidden',
-                          flexShrink: 0
-                        }}>
-                          {cliente.foto_url ? (
-                            <img src={cliente.foto_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} onError={e => { e.target.style.display = 'none'; e.target.parentElement.textContent = (cliente.nome || 'A').charAt(0).toUpperCase() }} />
-                          ) : (
-                            cliente.nome.charAt(0).toUpperCase()
-                          )}
-                        </div>
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', minWidth: 0 }}>
-                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                            <span>{cliente.nome}</span>
-                            {(() => {
-                              const idade = calcularIdade(cliente.data_nascimento)
-                              return idade !== null && (
-                                <span style={{ fontSize: '11px', fontWeight: '500', color: '#666', backgroundColor: '#f1f5f9', padding: '2px 6px', borderRadius: '8px' }}>
-                                  {idade} {idade === 1 ? 'ano' : 'anos'}
-                                </span>
-                              )
-                            })()}
-                          </span>
-                          {Array.isArray(cliente.tags) && cliente.tags.length > 0 && (
-                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '3px' }}>
-                              {cliente.tags.slice(0, 3).map(nome => {
-                                const cor = tagsDisponiveis.find(t => t.nome === nome)?.cor || '#3B82F6'
-                                return (
-                                  <span key={nome} style={{ fontSize: '10px', padding: '1px 6px', backgroundColor: cor, color: corTextoContrastante(cor), borderRadius: '8px', fontWeight: '500' }}>
-                                    {nome}
-                                  </span>
-                                )
-                              })}
-                              {cliente.tags.length > 3 && (
-                                <span style={{ fontSize: '10px', padding: '1px 6px', color: '#666', fontWeight: '500' }}>
-                                  +{cliente.tags.length - 3}
-                                </span>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    </td>
-                    <td style={{ padding: '16px 24px', fontSize: '14px', color: '#666' }}>
-                      {cliente.telefone}
-                    </td>
-                    <td style={{ padding: '16px 24px', textAlign: 'center' }}>
-                      <span style={{
-                        backgroundColor: cliente.bolsista ? '#ede9fe' : cliente.assinatura_ativa ? '#e8f5e9' : '#ffebee',
-                        color: cliente.bolsista ? '#6d28d9' : cliente.assinatura_ativa ? '#2e7d32' : '#c62828',
-                        padding: '4px 12px',
-                        borderRadius: '12px',
-                        fontSize: '12px',
-                        fontWeight: '600',
-                        display: 'inline-block'
-                      }}>
-                        {cliente.bolsista ? 'Bolsista' : cliente.assinatura_ativa ? 'Ativa' : 'Inativa'}
-                      </span>
-                    </td>
-                    <td style={{ padding: '16px 24px', fontSize: '14px', color: '#333', textAlign: 'center' }}>
-                      {cliente.bolsista
-                        ? <span style={{ color: '#6d28d9' }}>Bolsa integral</span>
-                        : cliente.plano_nome || <span style={{ color: '#999', fontStyle: 'italic' }}>Sem plano</span>}
-                    </td>
-                    <td
-                      style={{ padding: '16px 24px', fontSize: '14px', color: '#666', textAlign: 'center' }}
-                      onClick={(e) => handleMensalidadeClick(cliente, e)}
-                    >
-                      {cliente.proxima_mensalidade ? (
-                        <span style={{
-                          color: new Date(cliente.proxima_mensalidade) < new Date() ? '#f44336' : '#333',
-                          cursor: 'pointer',
-                          padding: '4px 8px',
-                          borderRadius: '4px',
-                          transition: 'background-color 0.2s'
-                        }}
-                        onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#f0f0f0'}
-                        onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
-                        >
-                          {new Date(cliente.proxima_mensalidade + 'T00:00:00').toLocaleDateString('pt-BR')}
-                        </span>
-                      ) : (
-                        <span style={{ color: '#999', fontStyle: 'italic' }}>-</span>
-                      )}
-                    </td>
-                    <td style={{ padding: '16px 24px', textAlign: 'center' }}>
-                      <div onClick={(e) => e.stopPropagation()}>
-                        <label style={{ position: 'relative', display: 'inline-block', width: '44px', height: '22px', cursor: 'pointer' }}>
-                          <input
-                            type="checkbox"
-                            checked={cliente.assinatura_ativa}
-                            onChange={(e) => {
-                              e.stopPropagation()
-                              handleAlterarAssinatura(cliente.id, e.target.checked)
-                            }}
-                            onClick={(e) => e.stopPropagation()}
-                            style={{ opacity: 0, width: 0, height: 0 }}
-                            title={cliente.assinatura_ativa ? 'Desativar assinatura' : 'Ativar assinatura'}
-                          />
-                        <span style={{
-                          position: 'absolute',
-                          cursor: 'pointer',
-                          top: 0,
-                          left: 0,
-                          right: 0,
-                          bottom: 0,
-                          backgroundColor: cliente.assinatura_ativa ? '#4CAF50' : '#ccc',
-                          transition: '0.3s',
-                          borderRadius: '22px'
-                        }}>
-                          <span style={{
-                            position: 'absolute',
-                            content: '',
-                            height: '16px',
-                            width: '16px',
-                            left: cliente.assinatura_ativa ? '25px' : '3px',
-                            bottom: '3px',
-                            backgroundColor: 'white',
-                            transition: '0.3s',
-                            borderRadius: '50%'
-                          }} />
-                        </span>
-                      </label>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                    {new Date(cliente.proxima_mensalidade + 'T00:00:00').toLocaleDateString('pt-BR')}
+                  </Button>
+                ) : (
+                  <span style={{ color: 'var(--color-text-muted)' }}>-</span>
+                )
+              },
+              {
+                key: 'assinatura', label: 'Assinatura', align: 'center', width: '12%',
+                render: (cliente) => (
+                  <span data-no-row-click onClick={(e) => e.stopPropagation()} style={{ display: 'inline-flex' }}>
+                    <Switch
+                      aria-label={cliente.assinatura_ativa ? `Desativar a assinatura de ${cliente.nome}` : `Ativar a assinatura de ${cliente.nome}`}
+                      checked={!!cliente.assinatura_ativa}
+                      onChange={(e) => handleAlterarAssinatura(cliente.id, e.target.checked)}
+                    />
+                  </span>
+                )
+              },
+            ]}
+          />
         )}
 
         {/* Paginação */}
@@ -2596,24 +2395,17 @@ Equipe ${nomeEmpresa}`
             marginTop: '24px',
             flexWrap: 'wrap'
           }}>
-            <button
-              onClick={() => setPaginaAtual(p => Math.max(1, p - 1))}
+            <Button
+              variant="outline"
+              size="sm"
+              icon="mdi:chevron-left"
+              iconOnly={isMobile}
+              aria-label="Página anterior"
               disabled={paginaAtual === 1}
-              style={{
-                padding: '8px 12px',
-                border: '1px solid #e0e0e0',
-                borderRadius: '6px',
-                backgroundColor: paginaAtual === 1 ? '#f5f5f5' : 'white',
-                cursor: paginaAtual === 1 ? 'not-allowed' : 'pointer',
-                color: paginaAtual === 1 ? '#999' : '#344848',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '4px'
-              }}
+              onClick={() => setPaginaAtual(p => Math.max(1, p - 1))}
             >
-              <Icon icon="mdi:chevron-left" width="20" height="20" />
-              {!isMobile && 'Anterior'}
-            </button>
+              Anterior
+            </Button>
 
             <div style={{ display: 'flex', gap: '4px' }}>
               {Array.from({ length: Math.min(5, totalPaginas) }, (_, i) => {
@@ -2627,51 +2419,40 @@ Equipe ${nomeEmpresa}`
                 } else {
                   pagina = paginaAtual - 2 + i
                 }
+                const atual = paginaAtual === pagina
                 return (
-                  <button
+                  <Button
                     key={pagina}
+                    variant={atual ? 'primary' : 'outline'}
+                    size="sm"
+                    aria-label={`Página ${pagina}`}
+                    aria-current={atual ? 'page' : undefined}
                     onClick={() => setPaginaAtual(pagina)}
-                    style={{
-                      width: '36px',
-                      height: '36px',
-                      border: paginaAtual === pagina ? 'none' : '1px solid #e0e0e0',
-                      borderRadius: '6px',
-                      backgroundColor: paginaAtual === pagina ? '#344848' : 'white',
-                      color: paginaAtual === pagina ? 'white' : '#344848',
-                      cursor: 'pointer',
-                      fontWeight: paginaAtual === pagina ? '600' : '400',
-                      fontSize: '14px'
-                    }}
+                    style={{ minWidth: '36px' }}
                   >
                     {pagina}
-                  </button>
+                  </Button>
                 )
               })}
             </div>
 
-            <button
-              onClick={() => setPaginaAtual(p => Math.min(totalPaginas, p + 1))}
+            <Button
+              variant="outline"
+              size="sm"
+              iconRight={isMobile ? undefined : 'mdi:chevron-right'}
+              icon={isMobile ? 'mdi:chevron-right' : undefined}
+              iconOnly={isMobile}
+              aria-label="Próxima página"
               disabled={paginaAtual === totalPaginas}
-              style={{
-                padding: '8px 12px',
-                border: '1px solid #e0e0e0',
-                borderRadius: '6px',
-                backgroundColor: paginaAtual === totalPaginas ? '#f5f5f5' : 'white',
-                cursor: paginaAtual === totalPaginas ? 'not-allowed' : 'pointer',
-                color: paginaAtual === totalPaginas ? '#999' : '#344848',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '4px'
-              }}
+              onClick={() => setPaginaAtual(p => Math.min(totalPaginas, p + 1))}
             >
-              {!isMobile && 'Próxima'}
-              <Icon icon="mdi:chevron-right" width="20" height="20" />
-            </button>
+              Próxima
+            </Button>
 
             <span style={{
               marginLeft: '16px',
               fontSize: '14px',
-              color: '#666'
+              color: 'var(--color-text-secondary)'
             }}>
               {clientesFiltrados.length} aluno{clientesFiltrados.length !== 1 ? 's' : ''}
             </span>
@@ -2684,7 +2465,8 @@ Equipe ${nomeEmpresa}`
         // ===== Ficha do aluno =====
         // Topo: foto, nome, situação e o menu "Enviar" (portal, ficha, produto).
         // Abas: Dados (cadastro + chaves que valem na hora), Financeiro, Documentos, Estatísticas.
-        // Só a aba Dados tem rodapé: Excluir e Salvar alterações (o cadastro).
+        // Rodapé em todas as abas, igual ao de Colaboradores: Excluir à esquerda,
+        // Voltar e Salvar à direita (Salvar só na aba Dados). Não tem X no topo.
         const c = clienteSelecionado
         const plano = planos.find(p => p.id === c.plano_id)
         const temPlano = !!(c.assinatura_ativa || c.plano_id)
@@ -2826,7 +2608,6 @@ Equipe ${nomeEmpresa}`
                       <Dropdown.Item onClick={() => setMostrarEnviarProduto(true)}>Mandar um produto da loja</Dropdown.Item>
                     </Dropdown>
                   )}
-                  <Button variant="ghost" iconOnly icon="mdi:close" aria-label="Fechar" onClick={() => setMostrarModal(false)} />
                 </div>
               </header>
 
@@ -2840,77 +2621,6 @@ Equipe ${nomeEmpresa}`
 
                 {/* ===== DADOS ===== */}
                 {abaPerfil === 'dados' && <>
-                  <section className="ficha-secao ficha-secao--cartao">
-                    <h3 className="ficha-secao__titulo">Dados da ficha</h3>
-                    <div className="ficha-secao__corpo">
-                    <div className="ficha-grade">
-                      <Input label="Nome" value={nomeEdit} onChange={(e) => setNomeEdit(e.target.value)} />
-                      <Input label="Telefone" type="tel" maxLength={15}
-                        disabled={menorEdit}
-                        helper={menorEdit ? 'Usa o telefone do responsável' : undefined}
-                        value={menorEdit ? responsavelTelefoneEdit : telefoneEdit}
-                        onChange={(e) => !menorEdit && setTelefoneEdit(formatarTelefone(e.target.value))} />
-                      <Input label="CPF/CNPJ" maxLength={18} placeholder="000.000.000-00" value={cpfEdit} onChange={(e) => setCpfEdit(formatarCpfCnpj(e.target.value))} />
-                      <Input label="E-mail" type="email" placeholder="email@exemplo.com" value={emailEdit} onChange={(e) => setEmailEdit(e.target.value)} />
-                      <DateField size="md" label="Nascimento" value={dataNascimentoEdit} onChange={setDataNascimentoEdit} />
-                    </div>
-
-                    <div className="ficha-caixa">
-                      <Switch labelPosition="left" checked={menorEdit} onChange={(e) => setMenorEdit(e.target.checked)}
-                        label="Menor de idade" description="As mensagens vão para o responsável." />
-                      {menorEdit && (
-                        <div className="ficha-grade ficha-caixa__campos">
-                          <Input label="Nome do responsável" required placeholder="Nome do responsável"
-                            value={responsavelNomeEdit} onChange={(e) => setResponsavelNomeEdit(e.target.value)} />
-                          <Input label="Telefone do responsável" required type="tel" maxLength={15} placeholder="(00) 00000-0000"
-                            value={responsavelTelefoneEdit} onChange={(e) => setResponsavelTelefoneEdit(formatarTelefone(e.target.value))} />
-                        </div>
-                      )}
-                    </div>
-
-                    <div>
-                      <label className="ds-input-label ficha-rotulo">Tags / Turmas</label>
-                      <TagInput
-                        portal
-                        tags={tagsEdit}
-                        onChange={setTagsEdit}
-                        tagsDisponiveis={tagsDisponiveis}
-                        onCriar={(nomeInicial) => setTagFormModal({ show: true, tag: nomeInicial ? { nome: nomeInicial, cor: '#3B82F6' } : null, contexto: 'edit' })}
-                        onEditar={(tag) => setTagFormModal({ show: true, tag, contexto: 'edit' })}
-                        onDeletar={(tag) => setConfirmDeleteTag({ show: true, tag })}
-                      />
-                    </div>
-
-                    <details className="ficha-caixa ficha-endereco">
-                      <summary>
-                        <span className="ficha-endereco__textos">
-                          <span className="ficha-endereco__titulo">Endereço</span>
-                          <span className="ficha-endereco__resumo">
-                            {[enderecoEdit, numeroEnderecoEdit, cidadeEdit].filter(Boolean).join(', ') || 'Não preenchido'}
-                          </span>
-                        </span>
-                        <Icon icon="mdi:chevron-down" width="20" className="ficha-endereco__seta" />
-                      </summary>
-                      <div className="ficha-endereco__campos">
-                        <div className="ficha-grade ficha-grade--cep">
-                          <Input label="CEP" maxLength={9} placeholder="00000-000" loading={buscandoCepEdit}
-                            value={cepEdit}
-                            onChange={(e) => setCepEdit(formatarCep(e.target.value))}
-                            onBlur={(e) => buscarCep(e.target.value, 'edit')} />
-                          <Input label="Rua" placeholder="Av. Brasil" value={enderecoEdit} onChange={(e) => setEnderecoEdit(e.target.value)} />
-                          <Input label="Número" placeholder="123" value={numeroEnderecoEdit} onChange={(e) => setNumeroEnderecoEdit(e.target.value)} />
-                        </div>
-                        <div className="ficha-grade ficha-grade--cidade">
-                          <Input label="Complemento" placeholder="Apto, bloco..." value={complementoEdit} onChange={(e) => setComplementoEdit(e.target.value)} />
-                          <Input label="Bairro" placeholder="Centro" value={bairroEdit} onChange={(e) => setBairroEdit(e.target.value)} />
-                          <Input label="Cidade" placeholder="São Paulo" value={cidadeEdit} onChange={(e) => setCidadeEdit(e.target.value)} />
-                          <Input label="UF" maxLength={2} placeholder="SP" value={estadoEdit} onChange={(e) => setEstadoEdit(e.target.value.toUpperCase().slice(0, 2))} />
-                        </div>
-                      </div>
-                    </details>
-                    </div>
-                  </section>
-
                   <section className="ficha-secao ficha-secao--cartao">
                     <h3 className="ficha-secao__titulo">Plano e mensagens</h3>
                     <div className="ficha-secao__corpo ficha-secao__corpo--lista">
@@ -3006,6 +2716,83 @@ Equipe ${nomeEmpresa}`
                         </div>
                       </div>
                     </div>
+                    </div>
+                  </section>
+
+                  <section className="ficha-secao ficha-secao--cartao">
+                    <h3 className="ficha-secao__titulo">Dados da ficha</h3>
+                    <div className="ficha-secao__corpo">
+                    <div className="ficha-grade">
+                      <Input label="Nome" value={nomeEdit} onChange={(e) => setNomeEdit(e.target.value)} />
+                      <Input label="Telefone" type="tel" maxLength={15}
+                        disabled={menorEdit}
+                        helper={menorEdit ? 'Usa o telefone do responsável' : undefined}
+                        value={menorEdit ? responsavelTelefoneEdit : telefoneEdit}
+                        onChange={(e) => !menorEdit && setTelefoneEdit(formatarTelefone(e.target.value))} />
+                    </div>
+
+                    <div className="ficha-caixa">
+                      <Switch labelPosition="left" checked={menorEdit} onChange={(e) => setMenorEdit(e.target.checked)}
+                        label="Menor de idade" description="As mensagens vão para o responsável." />
+                      {menorEdit && (
+                        <div className="ficha-grade ficha-caixa__campos">
+                          <Input label="Nome do responsável" required placeholder="Nome do responsável"
+                            value={responsavelNomeEdit} onChange={(e) => setResponsavelNomeEdit(e.target.value)} />
+                          <Input label="Telefone do responsável" required type="tel" maxLength={15} placeholder="(00) 00000-0000"
+                            value={responsavelTelefoneEdit} onChange={(e) => setResponsavelTelefoneEdit(formatarTelefone(e.target.value))} />
+                        </div>
+                      )}
+                    </div>
+
+                    {/* O que quase nunca muda fica recolhido; a linha de baixo diz o que tem dentro */}
+                    <details className="ficha-caixa ficha-endereco" open={maisDadosAberto}
+                      onToggle={(e) => setMaisDadosAberto(e.currentTarget.open)}>
+                      <summary>
+                        <span className="ficha-endereco__textos">
+                          <span className="ficha-endereco__titulo">Mais dados</span>
+                          <span className="ficha-endereco__resumo">
+                            CPF, e-mail, nascimento, tags e endereço
+                          </span>
+                        </span>
+                        <Icon icon="mdi:chevron-down" width="20" className="ficha-endereco__seta" />
+                      </summary>
+                      <div className="ficha-endereco__campos">
+                        <div className="ficha-grade">
+                          <Input id="ficha-cpf" label="CPF/CNPJ" maxLength={18} placeholder="000.000.000-00" value={cpfEdit} onChange={(e) => setCpfEdit(formatarCpfCnpj(e.target.value))} />
+                          <Input label="E-mail" type="email" placeholder="email@exemplo.com" value={emailEdit} onChange={(e) => setEmailEdit(e.target.value)} />
+                          <DateField size="md" label="Nascimento" value={dataNascimentoEdit} onChange={setDataNascimentoEdit} />
+                        </div>
+
+                        <div>
+                          <label className="ds-input-label ficha-rotulo">Tags / Turmas</label>
+                          <TagInput
+                            portal
+                            tags={tagsEdit}
+                            onChange={setTagsEdit}
+                            tagsDisponiveis={tagsDisponiveis}
+                            onCriar={(nomeInicial) => setTagFormModal({ show: true, tag: nomeInicial ? { nome: nomeInicial, cor: '#3B82F6' } : null, contexto: 'edit' })}
+                            onEditar={(tag) => setTagFormModal({ show: true, tag, contexto: 'edit' })}
+                            onDeletar={(tag) => setConfirmDeleteTag({ show: true, tag })}
+                          />
+                        </div>
+
+                        <span className="ficha-subtitulo">Endereço</span>
+                        <div className="ficha-grade ficha-grade--cep">
+                          <Input label="CEP" maxLength={9} placeholder="00000-000" loading={buscandoCepEdit}
+                            value={cepEdit}
+                            onChange={(e) => setCepEdit(formatarCep(e.target.value))}
+                            onBlur={(e) => buscarCep(e.target.value, 'edit')} />
+                          <Input label="Rua" placeholder="Av. Brasil" value={enderecoEdit} onChange={(e) => setEnderecoEdit(e.target.value)} />
+                          <Input label="Número" placeholder="123" value={numeroEnderecoEdit} onChange={(e) => setNumeroEnderecoEdit(e.target.value)} />
+                        </div>
+                        <div className="ficha-grade ficha-grade--cidade">
+                          <Input label="Complemento" placeholder="Apto, bloco..." value={complementoEdit} onChange={(e) => setComplementoEdit(e.target.value)} />
+                          <Input label="Bairro" placeholder="Centro" value={bairroEdit} onChange={(e) => setBairroEdit(e.target.value)} />
+                          <Input label="Cidade" placeholder="São Paulo" value={cidadeEdit} onChange={(e) => setCidadeEdit(e.target.value)} />
+                          <Input label="UF" maxLength={2} placeholder="SP" value={estadoEdit} onChange={(e) => setEstadoEdit(e.target.value.toUpperCase().slice(0, 2))} />
+                        </div>
+                      </div>
+                    </details>
                     </div>
                   </section>
                 </>}
@@ -3272,16 +3059,21 @@ Equipe ${nomeEmpresa}`
                 </>}
               </div>
 
-              {/* ---------- Rodapé (só na aba Dados) ---------- */}
-              {abaPerfil === 'dados' && (
-                <footer className="ficha__rodape">
-                  <Button variant="ghost" className="ficha__excluir" icon="mdi:delete-outline"
-                    onClick={(e) => { e.stopPropagation(); handleExcluirCliente(c, e) }}>
-                    Excluir aluno
-                  </Button>
-                  <Button variant="primary" onClick={handleSalvarEdicao}>Salvar alterações</Button>
-                </footer>
-              )}
+              {/* ---------- Rodapé: Excluir | Voltar + Salvar (só na aba Dados) ---------- */}
+              <footer className="ficha__rodape">
+                <Button variant="danger-outline" icon="mdi:delete-outline"
+                  iconOnly={isSmallScreen}
+                  aria-label="Excluir aluno"
+                  onClick={(e) => { e.stopPropagation(); handleExcluirCliente(c, e) }}>
+                  Excluir
+                </Button>
+                <div className="ficha__rodape-acoes">
+                  <Button variant="outline" onClick={() => setMostrarModal(false)}>Voltar</Button>
+                  {abaPerfil === 'dados' && (
+                    <Button variant="primary" onClick={handleSalvarEdicao}>Salvar alterações</Button>
+                  )}
+                </div>
+              </footer>
             </div>
           </div>
         )
@@ -3299,7 +3091,7 @@ Equipe ${nomeEmpresa}`
             : 'As mensalidades em aberto deste aluno serão canceladas junto.'
         }
         confirmText="Excluir"
-        cancelText="Cancelar"
+        cancelText="Voltar"
         type="danger"
         showCheckbox={confirmDelete.cliente?.mensalidadesPagas > 0}
         checkboxLabel={`Apagar também o histórico de ${confirmDelete.cliente?.mensalidadesPagas || 0} mensalidade(s) já paga(s) — essa receita sai dos relatórios`}
@@ -3319,7 +3111,7 @@ Equipe ${nomeEmpresa}`
             : 'Deseja desativar a assinatura deste aluno?'
         }
         confirmText={confirmAssinatura.novoStatus ? 'Ativar' : 'Desativar'}
-        cancelText="Cancelar"
+        cancelText="Voltar"
         type={confirmAssinatura.novoStatus ? 'success' : 'warning'}
       />
 
@@ -3335,7 +3127,7 @@ Equipe ${nomeEmpresa}`
             : 'O aluno deixa de ser bolsista e fica sem plano. Para voltar a cobrar, ative um plano depois. Continuar?'
         }
         confirmText={confirmBolsista.novoStatus ? 'Marcar bolsista' : 'Remover bolsa'}
-        cancelText="Cancelar"
+        cancelText="Voltar"
         type={confirmBolsista.novoStatus ? 'success' : 'warning'}
       />
 

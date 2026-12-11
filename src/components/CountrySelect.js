@@ -89,12 +89,12 @@ export default function CountrySelect({ value, onChange, disabled }) {
           display: 'inline-flex',
           alignItems: 'center',
           justifyContent: 'center',
-          background: '#f3f4f6',
+          background: 'var(--neutral-100)',
           flexShrink: 0
         }}>
           {CurrentFlag ? <CurrentFlag title={currentName} preserveAspectRatio="xMidYMid slice" style={{ width: '100%', height: '100%', display: 'block' }} /> : <span style={{ fontSize: 10 }}>?</span>}
         </span>
-        <span style={{ fontSize: 9, color: '#6b7280', lineHeight: 1 }}>▼</span>
+        <span style={{ fontSize: 9, color: 'var(--color-text-muted)', lineHeight: 1 }}>▼</span>
       </button>
 
       {open && (
@@ -106,14 +106,14 @@ export default function CountrySelect({ value, onChange, disabled }) {
           width: 300,
           maxHeight: 320,
           background: 'white',
-          border: '1px solid #e5e7eb',
+          border: '1px solid var(--neutral-200)',
           borderRadius: '12px',
-          boxShadow: '0 10px 30px rgba(0,0,0,0.12)',
+          boxShadow: 'var(--shadow-lg)',
           display: 'flex',
           flexDirection: 'column',
           overflow: 'hidden'
         }}>
-          <div style={{ padding: '10px', borderBottom: '1px solid #f3f4f6' }}>
+          <div style={{ padding: '10px', borderBottom: '1px solid var(--neutral-100)' }}>
             <input
               type="text"
               autoFocus
@@ -123,11 +123,11 @@ export default function CountrySelect({ value, onChange, disabled }) {
               style={{
                 width: '100%',
                 padding: '8px 12px',
-                border: '1px solid #e5e7eb',
+                border: '1px solid var(--neutral-200)',
                 borderRadius: '8px',
                 fontSize: '13px',
                 outline: 'none',
-                background: '#f9fafb',
+                background: 'var(--neutral-50)',
                 boxSizing: 'border-box'
               }}
             />
@@ -152,14 +152,14 @@ export default function CountrySelect({ value, onChange, disabled }) {
                     width: '100%',
                     padding: '8px 14px',
                     border: 'none',
-                    background: selected ? '#f0f9ff' : 'transparent',
+                    background: selected ? 'var(--mensalli-green-50)' : 'transparent',
                     cursor: 'pointer',
                     textAlign: 'left',
                     fontSize: '13px',
-                    color: '#1f2937'
+                    color: 'var(--color-text-primary)'
                   }}
-                  onMouseEnter={(e) => { if (!selected) e.currentTarget.style.background = '#f9fafb' }}
-                  onMouseLeave={(e) => { if (!selected) e.currentTarget.style.background = selected ? '#f0f9ff' : 'transparent' }}
+                  onMouseEnter={(e) => { if (!selected) e.currentTarget.style.background = 'var(--neutral-50)' }}
+                  onMouseLeave={(e) => { if (!selected) e.currentTarget.style.background = selected ? 'var(--mensalli-green-50)' : 'transparent' }}
                 >
                   <span style={{
                     width: 22,
@@ -169,18 +169,18 @@ export default function CountrySelect({ value, onChange, disabled }) {
                     display: 'inline-flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    background: '#f3f4f6',
+                    background: 'var(--neutral-100)',
                     flexShrink: 0
                   }}>
                     {Flag && <Flag title={c.name} preserveAspectRatio="xMidYMid slice" style={{ width: '100%', height: '100%', display: 'block' }} />}
                   </span>
                   <span style={{ flex: 1 }}>{c.name}</span>
-                  <span style={{ color: '#9ca3af', fontSize: '12px' }}>{c.dial}</span>
+                  <span style={{ color: 'var(--color-text-muted)', fontSize: '12px' }}>{c.dial}</span>
                 </button>
               )
             })}
             {filtered.length === 0 && (
-              <div style={{ padding: '20px', textAlign: 'center', color: '#9ca3af', fontSize: '13px' }}>
+              <div style={{ padding: '20px', textAlign: 'center', color: 'var(--color-text-muted)', fontSize: '13px' }}>
                 Nenhum país encontrado
               </div>
             )}

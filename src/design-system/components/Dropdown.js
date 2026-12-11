@@ -96,8 +96,9 @@ export default function Dropdown({
     setPosicao(proximo)
   }, [isOpen, align])
 
-  // Injeta close em todos os Dropdown.Item filhos
-  const items = React.Children.map(children, child => {
+  // Injeta close em todos os Dropdown.Item, inclusive os que estão dentro
+  // de Dropdown.Group (senão o menu fica aberto por cima da janela que o item abriu)
+  const injetarFechar = (lista) => React.Children.map(lista, child => {
     if (!React.isValidElement(child)) return child
     if (child.type === DropdownItem) {
       const originalOnClick = child.props.onClick
@@ -108,8 +109,12 @@ export default function Dropdown({
         },
       })
     }
+    if (child.type === Dropdown.Group || child.type === React.Fragment) {
+      return React.cloneElement(child, {}, injetarFechar(child.props.children))
+    }
     return child
   })
+  const items = injetarFechar(children)
 
   const panelClasses = [
     'ds-dropdown-panel',

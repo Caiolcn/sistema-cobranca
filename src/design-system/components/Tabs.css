@@ -15,6 +15,14 @@
 
 .ds-tabs--full {
   width: 100%;
+  /* Sem border-box o padding do segmented soma com o 100% e passa do pai */
+  box-sizing: border-box;
+}
+
+/* Largura cheia: as opções dividem a linha, senão sobra um vão à direita */
+.ds-tabs--full .ds-tabs__item {
+  flex: 1 1 auto;
+  justify-content: center;
 }
 
 /* ============================================================
