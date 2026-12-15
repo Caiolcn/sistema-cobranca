@@ -86,3 +86,23 @@ Deno.test('telefone vira dígitos com 55 na frente, sem duplicar quando já tem'
   assertEquals(normalizarTelefone('5511987654321'), '5511987654321')
   assertEquals(normalizarTelefone(null), '')
 })
+
+// Bloco B: aniversário pela fila. O texto tem que sair igual ao nó
+// "Criar Mensagem" de n8n-workflows/agente-aniversario.json.
+Deno.test('aniversário sem modelo sai com o texto do n8n e o nome completo', () => {
+  const msg = montarMensagem(alvo({
+    tipo: 'birthday', janela: 'aniv', mensalidade_id: null, template: null,
+    valor: null, data_vencimento: null,
+  }))
+  assertEquals(msg,
+    'Parabéns, Maria Souza Lima! 🎂🎉\n\nHoje é um dia muito especial! A equipe Academia X deseja a você um feliz aniversário cheio de saúde, alegria e conquistas!\n\nObrigado por fazer parte da nossa família! 💛\n\n_Academia X_')
+})
+
+Deno.test('aniversário usa o modelo da conta e cai em "Aluno"/"Equipe" sem nome', () => {
+  const msg = montarMensagem(alvo({
+    tipo: 'birthday', janela: 'aniv', mensalidade_id: null,
+    template: 'Feliz aniversário, {{nomeCliente}}! — {{nomeEmpresa}}',
+    nome_cliente: null, nome_empresa: null,
+  }))
+  assertEquals(msg, 'Feliz aniversário, Aluno! — Equipe')
+})
