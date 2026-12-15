@@ -3,7 +3,7 @@
 // O professor aprova na tela de Alunos, escolhendo plano e vencimento.
 // Feita com os componentes do Design System (Card, Input, Button,
 // EmptyState) e as cores da marca — não usa a cor da landing da escola.
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useParams } from 'react-router-dom'
 import { Icon } from '@iconify/react'
 import { FUNCTIONS_URL, SUPABASE_ANON_KEY as ANON_KEY } from '../supabaseClient'
@@ -11,6 +11,9 @@ import Card from '../design-system/components/Card'
 import Input from '../design-system/components/Input'
 import Button from '../design-system/components/Button'
 import EmptyState from '../design-system/components/EmptyState'
+// Molde comum das páginas do aluno (fundo, coluna central). Fica fora do componente:
+// declarado dentro, o React remontaria os inputs a cada letra.
+import Pagina from '../design-system/components/PublicPage'
 import {
   mascaraTelefone, mascaraCPF, mascaraData, validarTelefone, validarCPF, dataNascimentoParaISO, idadeEmAnos
 } from '../utils/validators'
@@ -24,19 +27,6 @@ const FORM_VAZIO = {
   website: '' // isca anti-robô, fica escondida
 }
 
-// Fora do componente de propósito: declarado dentro, vira um tipo novo a
-// cada render e o React remonta os inputs — o campo perde o foco a cada letra.
-function Pagina({ children }) {
-  return (
-    <div style={{
-      minHeight: '100vh', background: 'var(--color-bg-page)', fontFamily: 'var(--font-sans)',
-      display: 'flex', justifyContent: 'center', padding: 'var(--space-6) var(--space-4)', boxSizing: 'border-box'
-    }}>
-      <div style={{ width: '100%', maxWidth: 440, margin: 'auto 0' }}>{children}</div>
-    </div>
-  )
-}
-
 export default function Autocadastro() {
   const { slug } = useParams()
   const [loading, setLoading] = useState(true)
@@ -44,6 +34,9 @@ export default function Autocadastro() {
   const [empresa, setEmpresa] = useState(null)
   const [form, setForm] = useState(FORM_VAZIO)
   const [erros, setErros] = useState({}) // { campo: mensagem }
+  // Hora em que a página abriu: o servidor só trata a isca como robô se o envio
+  // vier rápido demais para uma pessoa (ver autocadastro-enviar).
+  const abertaEm = useRef(Date.now())
   const [erroEnvio, setErroEnvio] = useState('')
   const [enviando, setEnviando] = useState(false)
   const [enviado, setEnviado] = useState(false)
@@ -108,6 +101,7 @@ export default function Autocadastro() {
         body: JSON.stringify({
           slug,
           website: form.website,
+          tempo_ms: Date.now() - abertaEm.current,
           nome: form.nome.trim(),
           data_nascimento: dataNascimentoParaISO(form.dataNascimento),
           menor,

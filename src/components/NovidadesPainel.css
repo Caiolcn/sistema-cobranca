@@ -10,8 +10,8 @@
   display: flex;
   align-items: center;
   gap: 16px;
-  background: #ffffff;
-  border: 1px solid #e5e7eb;
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border-subtle);
   border-radius: 16px;
   padding: 12px 16px;
   margin-bottom: 16px;
@@ -24,8 +24,8 @@
    exatamente o espaço final. Sem shimmer piscando — a barra é conteúdo
    secundário, não vale chamar atenção pro fato de ela ainda não ter chegado. */
 .nov-barra-esqueleto {
-  background: #fcfcfd;
-  border-color: #f3f4f6;
+  background: var(--neutral-50);
+  border-color: var(--neutral-100);
 }
 
 /* ---------- selo da esquerda ---------- */
@@ -35,7 +35,7 @@
   align-items: center;
   gap: 6px;
   flex-shrink: 0;
-  color: #8867A1;
+  color: var(--color-brand-fill);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.06em;
@@ -61,7 +61,7 @@
 }
 
 .nov-barra-conteudo:hover .nov-barra-titulo {
-  color: #8867A1;
+  color: var(--color-brand-fill);
 }
 
 .nov-barra-linha {
@@ -71,18 +71,6 @@
   flex-wrap: wrap;
 }
 
-.nov-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 9px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
 
 
 /* O selo que faz o trabalho: diferencia "novidade do produto" de "novidade
@@ -90,13 +78,13 @@
 .nov-barra-novo {
   font-size: 12px;
   font-weight: 600;
-  color: #8867A1;
+  color: var(--color-brand-fill);
 }
 
 .nov-barra-titulo {
   font-size: 14px;
   font-weight: 700;
-  color: #1f2937;
+  color: var(--color-text-primary);
   transition: color 0.15s;
 }
 
@@ -104,7 +92,7 @@
   display: block;
   margin: 2px 0 0;
   font-size: 13px;
-  color: #6b7280;
+  color: var(--color-text-muted);
   line-height: 1.4;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -126,36 +114,9 @@
   gap: 8px;
   flex-shrink: 0;
   padding-left: 8px;
-  border-left: 1px solid #f3f4f6;
+  border-left: 1px solid var(--neutral-100);
 }
 
-.nov-nav-seta {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border: none;
-  border-radius: 8px;
-  background: transparent;
-  color: #9ca3af;
-  cursor: pointer;
-  transition: background 0.15s, color 0.15s;
-}
-
-.nov-nav-seta:hover:not(:disabled) {
-  background: #f3f4f6;
-  color: #4b5563;
-}
-
-.nov-nav-seta:disabled {
-  /* background-color explícito: o App.css tem `button:disabled { background-color:
-     #ccc }` global, e essa regra (0,1,1) ganha do `.nov-nav-seta` (0,1,0). Sem
-     isto a seta desabilitada vira um bloco cinza sólido. */
-  background: transparent;
-  opacity: 0.35;
-  cursor: default;
-}
 
 .nov-dots {
   display: flex;
@@ -169,25 +130,25 @@
   padding: 0;
   border: none;
   border-radius: 50%;
-  background: #d1d5db;
+  background: var(--neutral-300);
   cursor: pointer;
   transition: background 0.15s, transform 0.15s;
 }
 
 .nov-dot:hover {
-  background: #9ca3af;
+  background: var(--neutral-400);
   transform: scale(1.2);
 }
 
 /* Não vista: fica na cor da marca mesmo sem estar selecionada — é o rastro de
    "ainda tem coisa aqui que você não olhou". */
 .nov-dot.novo {
-  background: #c4b0d6;
+  background: var(--mensalli-green-200);
 }
 
 .nov-dot.ativo,
 .nov-dot.ativo:hover {
-  background: #8867A1;
+  background: var(--color-brand-fill);
   transform: scale(1.35);
 }
 
@@ -206,7 +167,7 @@
   position: relative;
   flex-shrink: 0;
   padding: 18px 24px 0;
-  background: #ffffff;
+  background: var(--color-bg-surface);
 }
 
 .nov-modal-selo {
@@ -217,14 +178,14 @@
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: #8867A1;
+  color: var(--color-brand-fill);
 }
 
 .nov-modal-ponto {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #8867A1;
+  background: var(--color-brand-fill);
 }
 
 /* Barra segmentada: um traço por slide, preenchido até o atual. É o ÚNICO
@@ -241,40 +202,24 @@
   padding: 0;
   border: none;
   border-radius: 2px;
-  background: #e5e7eb;
+  background: var(--color-border-subtle);
   cursor: pointer;
   transition: background 0.2s;
 }
 
 .nov-seg:hover {
-  background: #c4b0d6;
+  background: var(--mensalli-green-200);
 }
 
 .nov-seg.cheio,
 .nov-seg.cheio:hover {
-  background: #8867A1;
+  background: var(--color-brand-fill);
 }
 
 .nov-modal-fechar {
   position: absolute;
-  top: 16px;
-  right: 16px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  border: none;
-  border-radius: 50%;
-  background: #f3f4f6;
-  color: #6b7280;
-  cursor: pointer;
-  transition: background 0.15s, color 0.15s;
-}
-
-.nov-modal-fechar:hover {
-  background: #e5e7eb;
-  color: #374151;
+  top: 12px;
+  right: 12px;
 }
 
 /* Aqui não é o Modal.Body do DS (o topo e o rodapé são custom), então a
@@ -297,7 +242,7 @@
   margin: 10px 0 0;
   font-size: 21px;
   font-weight: 700;
-  color: #1f2937;
+  color: var(--color-text-primary);
   line-height: 1.25;
 }
 
@@ -306,10 +251,10 @@
    print de tela tem a informação em cima. */
 .nov-modal-midia {
   margin-top: 18px;
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--color-border-subtle);
   border-radius: 12px;
   overflow: hidden;
-  background: #f9fafb;
+  background: var(--neutral-50);
 }
 
 .nov-modal-midia img {
@@ -323,7 +268,7 @@
 .nov-modal-descricao {
   margin: 8px 0 0;
   font-size: 14.5px;
-  color: #4b5563;
+  color: var(--color-text-secondary);
   line-height: 1.6;
 }
 
@@ -343,8 +288,8 @@
   flex-shrink: 0;
   gap: 10px;
   padding: 14px 24px;
-  border-top: 1px solid #f3f4f6;
-  background: #ffffff;
+  border-top: 1px solid var(--neutral-100);
+  background: var(--color-bg-surface);
 }
 
 /* O único botão do rodapé que pode receber texto de tamanho livre (quem publica
@@ -382,7 +327,7 @@
 .nov-modal-nav .nov-btn-anterior:disabled {
   background: transparent;
   opacity: 1;
-  color: #c7cbd1;
+  color: var(--neutral-300);
   cursor: default;
 }
 

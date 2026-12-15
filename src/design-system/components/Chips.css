@@ -1,0 +1,51 @@
+/* ============================================================
+   Chips — DS Mensalli (menu de opções lado a lado dentro da tela)
+   ============================================================ */
+
+.ds-chips {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ds-chips::-webkit-scrollbar { display: none; }
+
+.ds-chip {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-surface);
+  color: var(--color-text-secondary);
+  font-family: inherit;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--duration-150) var(--ease-out),
+              border-color var(--duration-150) var(--ease-out),
+              color var(--duration-150) var(--ease-out);
+}
+.ds-chip:hover:not(:disabled) { border-color: var(--neutral-400); background: var(--color-bg-surface); }
+.ds-chip:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.ds-chip:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* Escolhido: verde claro — não é o verde cheio do botão principal */
+.ds-chip[aria-pressed="true"],
+.ds-chip[aria-pressed="true"]:hover {
+  background: var(--mensalli-green-50);
+  border-color: var(--mensalli-green-500);
+  color: var(--color-brand-fill);
+  font-weight: var(--weight-semibold);
+}
+
+.ds-chip__count { font-weight: var(--weight-semibold); color: var(--color-text-muted); }
+.ds-chip[aria-pressed="true"] .ds-chip__count { color: var(--color-brand-fill); }
+
+@media (max-width: 640px) {
+  .ds-chip { min-height: 44px; }
+}

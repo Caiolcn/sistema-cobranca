@@ -30,7 +30,7 @@ import { AvatarStack } from './AgendaNovaPartes'
 //   Botão × inline → confirma e remove o slot do aluno (delete na aula).
 // ==========================================
 
-const COR = '#344848'
+const COR = 'var(--color-brand-dark)'
 const presKey3 = (data, aulaId, devedorId) => `${data}_${aulaId}_${devedorId}`
 
 export default function AgendaNovaSemana({
@@ -294,7 +294,7 @@ export default function AgendaNovaSemana({
                 style={{
                   flex: 1, padding: '6px 2px', borderRadius: '9px', cursor: 'pointer',
                   border: ehHoje && !sel ? `1px solid ${COR}` : '1px solid transparent',
-                  backgroundColor: sel ? COR : '#f3f4f6', color: sel ? '#fff' : '#444',
+                  backgroundColor: sel ? COR : 'var(--neutral-100)', color: sel ? 'var(--neutral-0)' : 'var(--neutral-700)',
                   display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '2px', transition: 'all 0.15s'
                 }}>
                 <span style={{ fontSize: '10px', fontWeight: '600', opacity: 0.85 }}>{DIAS_CURTO[dObj.getDay()]}</span>
@@ -309,12 +309,12 @@ export default function AgendaNovaSemana({
       {loadingSemana ? (
         <SkeletonList count={4} />
       ) : (
-        <div style={{ border: '1px solid #eee', borderRadius: '12px', overflow: 'hidden' }}>
+        <div style={{ border: '1px solid var(--neutral-100)', borderRadius: '12px', overflow: 'hidden' }}>
           <div>
             {/* Cabeçalho de dias só no desktop */}
             {!isMobile && (
-            <div style={{ display: 'grid', gridTemplateColumns: gridCols, borderBottom: '1px solid #eee' }}>
-              <div style={{ backgroundColor: '#fafafa' }} />
+            <div style={{ display: 'grid', gridTemplateColumns: gridCols, borderBottom: '1px solid var(--neutral-100)' }}>
+              <div style={{ backgroundColor: 'var(--neutral-50)' }} />
               {colunas.map(d => {
                 const dObj = parseISO(d)
                 const ehHoje = d === hojeRef
@@ -323,16 +323,16 @@ export default function AgendaNovaSemana({
                   <div key={d} onClick={() => setDataSel(d)}
                     style={{
                       padding: '8px 4px', textAlign: 'center', cursor: 'pointer',
-                      backgroundColor: sel ? '#eef2ff' : '#fafafa',
-                      borderLeft: '1px solid #f0f0f0'
+                      backgroundColor: sel ? 'var(--mensalli-green-50)' : 'var(--neutral-50)',
+                      borderLeft: '1px solid var(--neutral-100)'
                     }}>
-                    <div style={{ fontSize: '11px', fontWeight: '600', color: ehHoje ? '#16a34a' : '#888' }}>
+                    <div style={{ fontSize: '11px', fontWeight: '600', color: ehHoje ? 'var(--color-brand-fill)' : 'var(--neutral-500)' }}>
                       {DIAS_CURTO[dObj.getDay()]}
                     </div>
                     <div style={{
-                      fontSize: '15px', fontWeight: '700', color: ehHoje ? '#16a34a' : '#1a1a1a',
+                      fontSize: '15px', fontWeight: '700', color: ehHoje ? 'var(--color-brand-fill)' : 'var(--neutral-900)',
                       width: '26px', height: '26px', lineHeight: '26px', margin: '2px auto 0', borderRadius: '50%',
-                      backgroundColor: ehHoje ? '#dcfce7' : 'transparent'
+                      backgroundColor: ehHoje ? 'var(--mensalli-green-50)' : 'transparent'
                     }}>
                       {dObj.getDate()}
                     </div>
@@ -343,10 +343,10 @@ export default function AgendaNovaSemana({
             )}
 
             {horas.map(h => (
-              <div key={h} style={{ display: 'grid', gridTemplateColumns: gridCols, borderBottom: '1px solid #f3f4f6' }}>
+              <div key={h} style={{ display: 'grid', gridTemplateColumns: gridCols, borderBottom: '1px solid var(--neutral-100)' }}>
                 <div style={{
-                  fontSize: '11px', color: '#aaa', textAlign: 'right', padding: '6px 8px 0 0',
-                  backgroundColor: '#fafafa'
+                  fontSize: '11px', color: 'var(--neutral-400)', textAlign: 'right', padding: '6px 8px 0 0',
+                  backgroundColor: 'var(--neutral-50)'
                 }}>{String(h).padStart(2, '0')}h</div>
                 {colunas.map(d => {
                   const dObj = parseISO(d)
@@ -355,9 +355,9 @@ export default function AgendaNovaSemana({
                   const sel = d === dataSel
                   return (
                     <div key={d} style={{
-                      borderLeft: '1px solid #f3f4f6', minHeight: '46px', padding: '3px',
+                      borderLeft: '1px solid var(--neutral-100)', minHeight: '46px', padding: '3px',
                       display: 'flex', flexDirection: 'column', gap: '3px',
-                      backgroundColor: sel ? '#f8f9ff' : '#fff'
+                      backgroundColor: sel ? 'var(--mensalli-green-50)' : 'var(--neutral-0)'
                     }}>
                       {/* Turmas */}
                       {turmas.map(aula => {
@@ -398,20 +398,20 @@ export default function AgendaNovaSemana({
       )}
 
       {aulas.length === 0 && !loadingSemana && (
-        <p style={{ textAlign: 'center', fontSize: '13px', color: '#999', marginTop: '14px' }}>
+        <p style={{ textAlign: 'center', fontSize: '13px', color: 'var(--neutral-400)', marginTop: '14px' }}>
           Nenhuma turma ou aula ainda. Clique em Adicionar para criar a primeira.
         </p>
       )}
       {aulas.length > 0 && !loadingSemana && (
-        <div style={{ display: 'flex', gap: '14px', flexWrap: 'wrap', fontSize: '11px', color: '#888', marginTop: '10px' }}>
+        <div style={{ display: 'flex', gap: '14px', flexWrap: 'wrap', fontSize: '11px', color: 'var(--neutral-500)', marginTop: '10px' }}>
           <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-            <Icon icon="mdi:alert-circle" width="13" style={{ color: '#f59e0b' }} /> presença pendente
+            <Icon icon="mdi:alert-circle" width="13" style={{ color: 'var(--warning-500)' }} /> presença pendente
           </span>
           <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-            <Icon icon="mdi:check-circle" width="13" style={{ color: '#16a34a' }} /> todas marcadas
+            <Icon icon="mdi:check-circle" width="13" style={{ color: 'var(--color-brand-fill)' }} /> todas marcadas
           </span>
           <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-            <Icon icon="mdi:account-clock-outline" width="13" style={{ color: '#7c3aed' }} /> aluno individual
+            <Icon icon="mdi:account-clock-outline" width="13" style={{ color: 'var(--info-700)' }} /> aluno individual
           </span>
         </div>
       )}
@@ -524,7 +524,7 @@ export default function AgendaNovaSemana({
         title="Remover aluno do horário"
         message={`Tem certeza que deseja remover ${confirmCancelAg?.devedores?.nome?.split(' ')[0] || 'este aluno'} deste horário? O crédito é devolvido e o próximo da fila é notificado.`}
         confirmText="Remover"
-        confirmColor="#ef4444"
+        confirmColor="var(--danger-500)"
       />
 
       {/* Confirmar remover aluno individual */}
@@ -535,7 +535,7 @@ export default function AgendaNovaSemana({
         title="Remover horário do aluno"
         message={`Tem certeza que deseja remover este horário${confirmRemAluno?.devedores?.nome ? ` de ${confirmRemAluno.devedores.nome.split(' ')[0]}` : ''}?`}
         confirmText="Remover"
-        confirmColor="#ef4444"
+        confirmColor="var(--danger-500)"
       />
     </div>
   )
@@ -551,8 +551,8 @@ function BlocoTurma({ aula, cor, st, onClick }) {
   return (
     <div onClick={onClick}
       style={{
-        backgroundColor: '#fff',
-        border: '1px solid #eef0f3',
+        backgroundColor: 'var(--neutral-0)',
+        border: '1px solid var(--neutral-100)',
         borderLeft: `3px solid ${cor.border}`,
         borderRadius: '8px',
         padding: '5px 7px 5px 6px',
@@ -570,14 +570,14 @@ function BlocoTurma({ aula, cor, st, onClick }) {
       }}>
       {/* Header: hora + professor */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '4px' }}>
-        <div style={{ fontSize: '11px', fontWeight: '700', color: '#0f172a' }}>
+        <div style={{ fontSize: '11px', fontWeight: '700', color: 'var(--neutral-900)' }}>
           {aula.horario?.substring(0, 5)}
         </div>
         {aula.colaboradores?.nome && (
           <div title={`Prof. ${aula.colaboradores.nome}`}
             style={{
               height: '16px', padding: '0 6px',
-              borderRadius: '8px', backgroundColor: '#344848', color: '#fff',
+              borderRadius: '8px', backgroundColor: 'var(--color-brand-dark)', color: 'var(--neutral-0)',
               fontSize: '9px', fontWeight: '700',
               lineHeight: '16px', textAlign: 'center',
               display: 'inline-block', flexShrink: 0
@@ -609,9 +609,9 @@ function BlocoTurma({ aula, cor, st, onClick }) {
           {st.ocupadas}/{aula.capacidade}
         </span>
         {st.pendente
-          ? <Icon icon="mdi:alert-circle" width="12" style={{ color: '#f59e0b', flexShrink: 0 }} />
+          ? <Icon icon="mdi:alert-circle" width="12" style={{ color: 'var(--warning-500)', flexShrink: 0 }} />
           : st.ocupadas > 0 && st.marcadas === st.ocupadas
-            ? <Icon icon="mdi:check-circle" width="12" style={{ color: '#16a34a', flexShrink: 0 }} />
+            ? <Icon icon="mdi:check-circle" width="12" style={{ color: 'var(--color-brand-fill)', flexShrink: 0 }} />
             : null}
       </div>
       {/* Footer linha 2: pilha de avatares (só se houver aluno) */}
@@ -644,17 +644,17 @@ function BlocoAluno({ aula, pres, isFuturo, onClick }) {
     ? (pres.presente ? 'presente' : 'falta')
     : (isFuturo ? 'futuro' : 'pendente')
   const acento = {
-    presente: '#16a34a',
-    falta:    '#ef4444',
-    pendente: '#f59e0b',
-    futuro:   '#8b5cf6'
+    presente: 'var(--color-brand-fill)',
+    falta:    'var(--danger-500)',
+    pendente: 'var(--warning-500)',
+    futuro:   'var(--info-500)'
   }[status]
 
   return (
     <div onClick={onClick}
       style={{
-        backgroundColor: '#fff',
-        border: '1px solid #eef0f3',
+        backgroundColor: 'var(--neutral-0)',
+        border: '1px solid var(--neutral-100)',
         borderLeft: `3px solid ${acento}`,
         borderRadius: '8px',
         padding: '5px 7px 5px 6px',
@@ -675,7 +675,7 @@ function BlocoAluno({ aula, pres, isFuturo, onClick }) {
         <div style={{
           width: '20px', height: '20px', borderRadius: '50%', flexShrink: 0,
           overflow: 'hidden',
-          backgroundColor: '#eef2ff', color: '#4338ca',
+          backgroundColor: 'var(--info-50)', color: 'var(--info-700)',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           fontSize: '10px', fontWeight: '700'
         }}>
@@ -686,7 +686,7 @@ function BlocoAluno({ aula, pres, isFuturo, onClick }) {
         </div>
         <div style={{
           flex: 1, minWidth: 0,
-          fontSize: '11px', fontWeight: '600', color: '#0f172a',
+          fontSize: '11px', fontWeight: '600', color: 'var(--neutral-900)',
           whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis'
         }}>
           {primeiroNome}
@@ -698,7 +698,7 @@ function BlocoAluno({ aula, pres, isFuturo, onClick }) {
       </div>
       {/* Linha 2: horário + descricao */}
       <div style={{
-        fontSize: '10px', color: '#94a3b8',
+        fontSize: '10px', color: 'var(--neutral-400)',
         whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
         marginTop: '1px', paddingLeft: '25px'
       }}>
@@ -711,6 +711,6 @@ function BlocoAluno({ aula, pres, isFuturo, onClick }) {
 
 const navBtn = {
   height: '36px', minWidth: '36px', borderRadius: '8px', flexShrink: 0,
-  border: '1px solid #e5e7eb', backgroundColor: '#fff', color: '#344848',
+  border: '1px solid var(--neutral-200)', backgroundColor: 'var(--neutral-0)', color: 'var(--color-brand-dark)',
   cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center'
 }

@@ -1,5 +1,10 @@
 import { useState, useEffect } from 'react'
+import { Icon } from '@iconify/react'
 import { supabase } from './supabaseClient'
+import Card from './design-system/components/Card'
+import Input from './design-system/components/Input'
+import Button from './design-system/components/Button'
+import Modal from './design-system/components/Modal'
 import { useNavigate } from 'react-router-dom'
 import { MdAutorenew, MdPayments, MdDashboardCustomize, MdCheckCircle } from 'react-icons/md'
 import { FaWhatsapp } from 'react-icons/fa'
@@ -80,7 +85,6 @@ export default function Signup({ onCadastroIniciado }) {
   const [senha, setSenha] = useState('')
   const [loading, setLoading] = useState(false)
   const [erro, setErro] = useState('')
-  const [focusField, setFocusField] = useState(null)
   const [mostrarSenha, setMostrarSenha] = useState(false)
   // Popup de fim de cadastro. `exemploFalhou` existe pra não mentir: se o envio
   // pelo master não completar, o texto troca em vez de afirmar que enviamos.
@@ -317,20 +321,6 @@ export default function Signup({ onCadastroIniciado }) {
     }
   }
 
-  const inputStyle = (field) => ({
-    width: '100%',
-    padding: '14px 16px',
-    border: `2px solid ${focusField === field ? '#25D366' : '#e8e8e8'}`,
-    borderRadius: '10px',
-    // 16px é o mínimo que impede o Safari do iOS de dar zoom ao focar o campo
-    fontSize: '16px',
-    boxSizing: 'border-box',
-    outline: 'none',
-    transition: 'border-color 0.2s, box-shadow 0.2s',
-    backgroundColor: '#fafafa',
-    boxShadow: focusField === field ? '0 0 0 3px rgba(37, 211, 102, 0.1)' : 'none'
-  })
-
   const painelValor = (
     <aside style={{
       // No celular o formulário vem primeiro: quem chegou aqui já decidiu criar
@@ -462,82 +452,61 @@ export default function Signup({ onCadastroIniciado }) {
       flexDirection: 'column',
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: '#f8faf9',
+      backgroundColor: 'var(--neutral-50)',
       padding: isSmallScreen ? '20px' : '40px 20px',
       fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
     }}>
       {/* Fim do cadastro: no lugar do antigo wizard de 4 passos, só este aviso.
           O resto da configuração virou o painel de onboarding da Home. */}
-      {mostrarConcluido && (
-        <div style={{
-          position: 'fixed',
-          inset: 0,
-          zIndex: 1000,
-          backgroundColor: 'rgba(15, 17, 21, 0.55)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          padding: '20px'
-        }}>
-          <div style={{
-            width: '100%',
-            maxWidth: '440px',
-            backgroundColor: 'white',
-            borderRadius: '18px',
-            padding: 'clamp(24px, 7vw, 36px)',
-            textAlign: 'center',
-            boxShadow: '0 24px 60px rgba(15, 17, 21, 0.22)'
-          }}>
+      <Modal
+        isOpen={mostrarConcluido}
+        onClose={() => navigate('/app/home', { replace: true })}
+        size="sm"
+        hideHeader
+        centered
+        closeOnBackdrop={false}
+        closeOnEsc={false}
+        aria-labelledby="signup-concluido-titulo"
+      >
+        <Modal.Body>
+          <div style={{ textAlign: 'center', padding: '8px 0 4px' }}>
             <div style={{
               width: '64px',
               height: '64px',
               borderRadius: '50%',
-              background: GRAD,
+              backgroundColor: 'var(--mensalli-green-50)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               margin: '0 auto 18px'
             }}>
-              <MdCheckCircle size={34} style={{ color: 'white' }} />
+              <Icon icon="mdi:check-circle" width="36" style={{ color: 'var(--color-brand-fill)' }} />
             </div>
 
-            <h2 style={{ margin: '0 0 12px', fontSize: '22px', fontWeight: 700, color: INK }}>
+            <h2 id="signup-concluido-titulo" style={{ margin: '0 0 12px', fontSize: '22px', fontWeight: 700, color: 'var(--color-text-primary)' }}>
               Conta criada! 🎉
             </h2>
 
-            <p style={{ margin: '0 0 10px', fontSize: '15px', lineHeight: 1.6, color: BODY }}>
+            <p style={{ margin: '0 0 10px', fontSize: '15px', lineHeight: 1.6, color: 'var(--color-text-secondary)' }}>
               {exemploFalhou ? (
-                <>Daqui a pouco chega uma mensagem no seu WhatsApp <strong style={{ color: INK }}>{telefone}</strong>.
-                Responde <strong style={{ color: INK }}>QUERO</strong> que a gente te manda uma cobrança de exemplo, igualzinha à que seus alunos vão receber — só que saindo do <strong style={{ color: INK }}>seu</strong> número.</>
+                <>Daqui a pouco chega uma mensagem no seu WhatsApp <strong style={{ color: 'var(--color-text-primary)' }}>{telefone}</strong>.
+                Responde <strong style={{ color: 'var(--color-text-primary)' }}>QUERO</strong> que a gente te manda uma cobrança de exemplo, igualzinha à que seus alunos vão receber — só que saindo do <strong style={{ color: 'var(--color-text-primary)' }}>seu</strong> número.</>
               ) : (
-                <>Te mandamos uma mensagem no WhatsApp <strong style={{ color: INK }}>{telefone}</strong>.
-                Responde <strong style={{ color: INK }}>QUERO</strong> lá que chega uma cobrança de exemplo, igualzinha à que seus alunos vão receber — só que saindo do <strong style={{ color: INK }}>seu</strong> número.</>
+                <>Te mandamos uma mensagem no WhatsApp <strong style={{ color: 'var(--color-text-primary)' }}>{telefone}</strong>.
+                Responde <strong style={{ color: 'var(--color-text-primary)' }}>QUERO</strong> lá que chega uma cobrança de exemplo, igualzinha à que seus alunos vão receber — só que saindo do <strong style={{ color: 'var(--color-text-primary)' }}>seu</strong> número.</>
               )}
             </p>
 
-            <p style={{ margin: '0 0 24px', fontSize: '14px', lineHeight: 1.6, color: MUTED }}>
+            <p style={{ margin: '0 0 24px', fontSize: '14px', lineHeight: 1.6, color: 'var(--color-text-muted)' }}>
               E fica tranquilo: nenhum aluno recebeu nada, e todas as mensagens são editáveis — você escreve do seu jeito lá dentro. ✏️
             </p>
 
-            <button
-              onClick={() => navigate('/app/home', { replace: true })}
-              style={{
-                width: '100%',
-                padding: '15px',
-                background: GRAD,
-                color: 'white',
-                border: 'none',
-                borderRadius: '12px',
-                fontSize: '16px',
-                fontWeight: 700,
-                cursor: 'pointer'
-              }}
-            >
+            <Button variant="primary" size="lg" fullWidth onClick={() => navigate('/app/home', { replace: true })}>
               Ir para minha conta
-            </button>
+            </Button>
           </div>
-        </div>
-      )}
+        </Modal.Body>
+      </Modal>
 
       <div style={{
         width: '100%',
@@ -580,15 +549,11 @@ export default function Signup({ onCadastroIniciado }) {
       }}>
         {painelValor}
 
-        <div style={{
+        <Card padding="none" style={{
           order: isSmallScreen ? 1 : 2,
-          backgroundColor: 'white',
           // clamp encolhe o respiro no celular: com 40px fixos o botão "Criar conta"
           // nascia abaixo da dobra num iPhone SE
           padding: 'clamp(24px, 7vw, 36px)',
-          borderRadius: '16px',
-          boxShadow: '0 4px 24px rgba(0,0,0,0.06)',
-          border: '1px solid #eee',
           maxWidth: '440px',
           width: '100%',
           margin: '0 auto',
@@ -596,8 +561,8 @@ export default function Signup({ onCadastroIniciado }) {
         }}>
           <h2 style={{
             textAlign: 'center',
-            marginBottom: '8px',
-            color: '#1a1a1a',
+            margin: '0 0 8px',
+            color: 'var(--color-text-primary)',
             fontSize: '24px',
             fontWeight: '700'
           }}>
@@ -605,8 +570,8 @@ export default function Signup({ onCadastroIniciado }) {
           </h2>
           <p style={{
             textAlign: 'center',
-            marginBottom: '28px',
-            color: '#888',
+            margin: '0 0 24px',
+            color: 'var(--color-text-secondary)',
             fontSize: '14px',
             lineHeight: '1.5'
           }}>
@@ -614,157 +579,100 @@ export default function Signup({ onCadastroIniciado }) {
           </p>
 
           {erro && (
-            <div style={{
+            <div role="alert" style={{
               marginBottom: '20px',
-              padding: '12px 16px',
-              backgroundColor: '#fef2f2',
-              border: '1px solid #fecaca',
-              borderRadius: '10px',
-              color: '#dc2626',
+              padding: '12px 14px',
+              backgroundColor: 'var(--danger-50)',
+              border: '1px solid var(--danger-100)',
+              borderRadius: 'var(--radius-lg)',
+              color: 'var(--danger-700)',
               fontSize: '14px',
               display: 'flex',
               alignItems: 'center',
               gap: '8px'
             }}>
-              <span style={{ fontSize: '16px' }}>!</span>
+              <Icon icon="mdi:alert-circle" width="18" style={{ flexShrink: 0 }} />
               {erro}
             </div>
           )}
 
-          <form onSubmit={handleCadastro}>
-            <div style={{ marginBottom: '16px' }}>
-              <label style={{ display: 'block', marginBottom: '6px', color: '#444', fontSize: '13px', fontWeight: '600' }}>
-                Seu nome
-              </label>
-              <input
-                type="text"
-                value={nomeCompleto}
-                onChange={(e) => setNomeCompleto(e.target.value)}
-                placeholder="Como seus clientes te conhecem"
-                required
-                autoComplete="name"
-                onFocus={() => setFocusField('nome')}
-                onBlur={() => setFocusField(null)}
-                style={inputStyle('nome')}
-              />
-            </div>
+          <form onSubmit={handleCadastro} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+            <Input
+              label="Seu nome"
+              type="text"
+              value={nomeCompleto}
+              onChange={(e) => setNomeCompleto(e.target.value)}
+              placeholder="Nome"
+              required
+              autoComplete="name"
+              size="lg"
+              fullWidth
+            />
 
-            <div style={{ marginBottom: '16px' }}>
-              <label style={{ display: 'block', marginBottom: '6px', color: '#444', fontSize: '13px', fontWeight: '600' }}>
-                WhatsApp
-              </label>
-              <input
-                type="tel"
-                value={telefone}
-                onChange={(e) => setTelefone(formatarTelefone(e.target.value))}
-                placeholder="(11) 99999-9999"
-                required
-                autoComplete="tel-national"
-                inputMode="numeric"
-                onFocus={() => setFocusField('telefone')}
-                onBlur={() => setFocusField(null)}
-                style={inputStyle('telefone')}
-              />
-            </div>
+            <Input
+              label="WhatsApp"
+              type="tel"
+              value={telefone}
+              onChange={(e) => setTelefone(formatarTelefone(e.target.value))}
+              placeholder="(11) 99999-9999"
+              required
+              autoComplete="tel-national"
+              inputMode="numeric"
+              size="lg"
+              fullWidth
+            />
 
-            <div style={{ marginBottom: '16px' }}>
-              <label style={{ display: 'block', marginBottom: '6px', color: '#444', fontSize: '13px', fontWeight: '600' }}>
-                Email
-              </label>
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="seu@email.com"
-                required
-                autoComplete="email"
-                inputMode="email"
-                autoCapitalize="none"
-                autoCorrect="off"
-                onFocus={() => setFocusField('email')}
-                onBlur={() => setFocusField(null)}
-                style={inputStyle('email')}
-              />
-            </div>
+            <Input
+              label="E-mail"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="seu@email.com"
+              required
+              autoComplete="email"
+              inputMode="email"
+              autoCapitalize="none"
+              autoCorrect="off"
+              size="lg"
+              fullWidth
+            />
 
-            <div style={{ marginBottom: '24px' }}>
-              <label style={{ display: 'block', marginBottom: '6px', color: '#444', fontSize: '13px', fontWeight: '600' }}>
-                Senha
-              </label>
-              {/* Toggle de ver a senha: no celular, errar a senha aqui e só
-                  descobrir no primeiro login é motivo comum de abandono. */}
-              <div style={{ position: 'relative' }}>
-                <input
-                  type={mostrarSenha ? 'text' : 'password'}
-                  value={senha}
-                  onChange={(e) => setSenha(e.target.value)}
-                  placeholder="Mínimo 6 caracteres"
-                  required
-                  autoComplete="new-password"
-                  onFocus={() => setFocusField('senha')}
-                  onBlur={() => setFocusField(null)}
-                  style={{ ...inputStyle('senha'), paddingRight: '48px' }}
-                />
+            {/* Toggle de ver a senha: no celular, errar a senha aqui e só
+                descobrir no primeiro login é motivo comum de abandono. */}
+            <Input
+              label="Senha"
+              type={mostrarSenha ? 'text' : 'password'}
+              value={senha}
+              onChange={(e) => setSenha(e.target.value)}
+              placeholder="Mínimo 6 caracteres"
+              required
+              autoComplete="new-password"
+              size="lg"
+              fullWidth
+              iconRight={
                 <button
                   type="button"
+                  className="ds-input-clear"
                   onClick={() => setMostrarSenha(!mostrarSenha)}
                   aria-label={mostrarSenha ? 'Ocultar senha' : 'Mostrar senha'}
-                  style={{
-                    position: 'absolute',
-                    right: '14px',
-                    top: '50%',
-                    transform: 'translateY(-50%)',
-                    background: 'none',
-                    border: 'none',
-                    cursor: 'pointer',
-                    padding: '4px',
-                    color: '#999',
-                    display: 'flex',
-                    alignItems: 'center'
-                  }}
-                  // App.css pinta todo button de azul no hover; neutraliza aqui
-                  onMouseOver={(e) => { e.currentTarget.style.background = 'none' }}
+                  aria-pressed={mostrarSenha}
                 >
-                  <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
-                    {mostrarSenha ? (
-                      <path d="M10 4C5 4 1.73 7.11 1 10c.73 2.89 4 6 9 6s8.27-3.11 9-6c-.73-2.89-4-6-9-6zm0 10c-2.21 0-4-1.79-4-4s1.79-4 4-4 4 1.79 4 4-1.79 4-4 4zm0-6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/>
-                    ) : (
-                      <path d="M10 4C5 4 1.73 7.11 1 10c.73 2.89 4 6 9 6s8.27-3.11 9-6c-.73-2.89-4-6-9-6zM2 10c.7-2.24 3.39-5 8-5s7.3 2.76 8 5c-.7 2.24-3.39 5-8 5s-7.3-2.76-8-5zm8 3c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3z"/>
-                    )}
-                  </svg>
+                  <Icon icon={mostrarSenha ? 'mdi:eye-off-outline' : 'mdi:eye-outline'} width="20" />
                 </button>
-              </div>
-            </div>
+              }
+            />
 
-            <button
-              type="submit"
-              disabled={loading}
-              style={{
-                width: '100%',
-                padding: '15px',
-                backgroundColor: loading ? '#9ca3af' : '#25D366',
-                color: 'white',
-                border: 'none',
-                borderRadius: '10px',
-                fontSize: '16px',
-                fontWeight: '600',
-                cursor: loading ? 'not-allowed' : 'pointer',
-                transition: 'all 0.2s',
-                boxShadow: loading ? 'none' : '0 4px 14px rgba(37, 211, 102, 0.3)'
-              }}
-              onMouseOver={(e) => { if (!loading) { e.currentTarget.style.transform = 'translateY(-1px)'; e.currentTarget.style.boxShadow = '0 6px 20px rgba(37, 211, 102, 0.4)' } }}
-              onMouseOut={(e) => { if (!loading) { e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.boxShadow = '0 4px 14px rgba(37, 211, 102, 0.3)' } }}
-            >
-              {loading ? 'Criando conta...' : 'Criar conta'}
-            </button>
+            <Button type="submit" variant="primary" size="lg" fullWidth loading={loading} style={{ marginTop: '8px' }}>
+              Criar conta
+            </Button>
 
             {/* Acompanha o trial_fim de 3 dias gravado no handleCadastro */}
             <p style={{
               textAlign: 'center',
-              margin: '12px 0 0',
+              margin: '-4px 0 0',
               fontSize: '13px',
               fontWeight: '600',
-              color: GREEN
+              color: 'var(--color-brand-fill)'
             }}>
               ✓ Teste 3 dias grátis · Sem cartão
             </p>
@@ -772,9 +680,9 @@ export default function Signup({ onCadastroIniciado }) {
 
           <p style={{
             textAlign: 'center',
-            marginTop: '12px',
+            margin: '12px 0 0',
             fontSize: '12px',
-            color: '#aaa',
+            color: 'var(--color-text-muted)',
             lineHeight: '1.5'
           }}>
             Ao criar sua conta, você concorda com nossos Termos de Uso
@@ -783,26 +691,24 @@ export default function Signup({ onCadastroIniciado }) {
           <div style={{
             marginTop: '20px',
             paddingTop: '20px',
-            borderTop: '1px solid #f0f0f0',
+            borderTop: '1px solid var(--neutral-100)',
             textAlign: 'center'
           }}>
-            <p style={{ fontSize: '14px', color: '#666', margin: 0 }}>
+            <p style={{ fontSize: '14px', color: 'var(--color-text-secondary)', margin: 0 }}>
               Já tem uma conta?{' '}
               <a
                 href="/login"
                 style={{
-                  color: '#25D366',
+                  color: 'var(--color-brand-fill)',
                   fontWeight: '600',
                   textDecoration: 'none'
                 }}
-                onMouseOver={(e) => e.currentTarget.style.textDecoration = 'underline'}
-                onMouseOut={(e) => e.currentTarget.style.textDecoration = 'none'}
               >
                 Entrar
               </a>
             </p>
           </div>
-        </div>
+        </Card>
       </div>
 
       {/* Suporte no WhatsApp. zIndex abaixo do aviso de conta criada (1000)

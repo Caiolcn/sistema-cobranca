@@ -1131,7 +1131,7 @@ export default function CobrancasAvulsas({ embedded = false, buttonsPortal = nul
         title="Excluir cobrança"
         message={`Tem certeza que deseja excluir "${confirmDelete.cobranca?.descricao}"?\n\nEsta ação não pode ser desfeita.`}
         confirmText="Excluir"
-        cancelText="Cancelar"
+        cancelText="Voltar"
         type="danger"
       />
 
@@ -1142,7 +1142,7 @@ export default function CobrancasAvulsas({ embedded = false, buttonsPortal = nul
         title="Desfazer pagamento"
         message={`Deseja desfazer o pagamento de "${confirmDesfazerPago.cobranca?.descricao}"?\n\nO status voltará para pendente.`}
         confirmText="Desfazer"
-        cancelText="Cancelar"
+        cancelText="Voltar"
         type="warning"
       />
 

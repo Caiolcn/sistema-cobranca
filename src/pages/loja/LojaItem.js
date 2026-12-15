@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { Icon } from '@iconify/react'
 import { FUNCTIONS_URL } from '../../supabaseClient'
@@ -48,6 +48,9 @@ export default function LojaItem() {
   const [form, setForm] = useState({ nome: '', telefone: '', dataNascimento: '', cpf: '', email: '', responsavelNome: '', responsavelTelefone: '', responsavelCpf: '', website: '' })
   const [respostas, setRespostas] = useState({})
   const [erros, setErros] = useState({})
+  // Hora em que a página abriu: o servidor só trata a isca como robô se o envio
+  // vier rápido demais para uma pessoa (ver loja-comprar).
+  const abertaEm = useRef(Date.now())
   const [erroGeral, setErroGeral] = useState(null)
   const [enviando, setEnviando] = useState(false)
   const [alunoToken] = useState(query.get('aluno') || '')
@@ -149,6 +152,7 @@ export default function LojaItem() {
     try {
       const res = await lojaApi.comprar({
         slug, produto_id: produto.id, variacao: variacao || null, metodo, website: form.website,
+        tempo_ms: Date.now() - abertaEm.current,
         origem_link: query.get('o') || (alunoToken ? 'ficha' : 'direto'),
         aluno_token: alunoToken || undefined,
         ficha: {

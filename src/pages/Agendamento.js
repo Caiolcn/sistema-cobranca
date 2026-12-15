@@ -3,6 +3,13 @@ import { useParams, useSearchParams } from 'react-router-dom'
 import { Icon } from '@iconify/react'
 import { FUNCTIONS_URL, SUPABASE_ANON_KEY as ANON_KEY } from '../supabaseClient'
 import { mascaraData, dataNascimentoParaISO } from '../utils/validators'
+import PublicPage from '../design-system/components/PublicPage'
+import Card from '../design-system/components/Card'
+import Button from '../design-system/components/Button'
+import Input from '../design-system/components/Input'
+import Avatar from '../design-system/components/Avatar'
+import Badge from '../design-system/components/Badge'
+import Chips from '../design-system/components/Chips'
 
 const DIAS_SEMANA = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado']
 const DIAS_CURTO = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
@@ -458,269 +465,135 @@ export default function Agendamento() {
 
   // ===== RENDER =====
 
+  // Aviso rápido (erro/sucesso) — mesmo visual em todas as etapas
+  const toastEl = toast && (
+    <div role="status" style={{
+      position: 'fixed', bottom: etapa === 'grade' ? 72 : 24, left: '50%', transform: 'translateX(-50%)',
+      background: toast.tipo === 'error' ? 'var(--danger-700)' : 'var(--color-brand-fill)', color: 'var(--neutral-0)',
+      padding: '12px 24px', borderRadius: 'var(--radius-xl)', fontSize: 14, fontWeight: 600,
+      boxShadow: 'var(--shadow-lg)', zIndex: 999, maxWidth: 'calc(100% - 32px)', textAlign: 'center'
+    }}>
+      {toast.msg}
+    </div>
+  )
+
+  const voltarAoAgendamento = () => { setEtapaConfirmacao(false); window.history.replaceState({}, '', `/agendar/${slug}`) }
+
+  // Ícone redondo no topo dos cartões de aviso
+  const iconeRedondo = (icone, cor, fundo) => (
+    <div style={{
+      width: 64, height: 64, borderRadius: '50%', backgroundColor: fundo,
+      display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px'
+    }}>
+      <Icon icon={icone} width="36" style={{ color: cor }} />
+    </div>
+  )
+  const tituloAviso = { margin: '0 0 8px', fontSize: 20, fontWeight: 700, color: 'var(--color-text-primary)' }
+  const textoAviso = { margin: '0 0 24px', fontSize: 14, color: 'var(--color-text-muted)', lineHeight: 1.5 }
+
   // Tela de confirmação de vaga (veio pelo link do WhatsApp)
   if (etapaConfirmacao) {
     return (
-      <div style={{
-        minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-        background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)', padding: 20
-      }}>
-        {empresa?.logo_url && (
-          <img src={empresa.logo_url} alt="" style={{ width: 64, height: 64, borderRadius: 16, marginBottom: 16, objectFit: 'cover' }} />
-        )}
-        <div style={{
-          background: '#fff', borderRadius: 20, padding: '32px 24px', width: '100%', maxWidth: 380,
-          boxShadow: '0 8px 32px rgba(0,0,0,0.12)', textAlign: 'center'
-        }}>
+      <PublicPage maxWidth={400}>
+        {empresa && <PublicPage.Cabecalho nome={empresa.nome} logoUrl={empresa.logo_url} subtitulo="Agendamento de aulas" />}
+        <Card padding="spacious" style={{ textAlign: 'center' }}>
           {confirmacaoResultado === 'sucesso' ? (
             <>
-              <div style={{
-                width: 64, height: 64, borderRadius: '50%', backgroundColor: '#f0fdf4',
-                display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px'
-              }}>
-                <Icon icon="mdi:check-circle" width="40" style={{ color: '#22c55e' }} />
-              </div>
-              <h2 style={{ margin: '0 0 8px', fontSize: 20, fontWeight: 700, color: '#1e293b' }}>Vaga confirmada!</h2>
-              <p style={{ margin: '0 0 24px', fontSize: 14, color: '#64748b' }}>{confirmacaoMsg}</p>
-              <button onClick={() => { setEtapaConfirmacao(false); window.history.replaceState({}, '', `/agendar/${slug}`) }}
-                style={{
-                  padding: '12px 32px', backgroundColor: '#22c55e', color: '#fff', border: 'none',
-                  borderRadius: 10, fontSize: 15, fontWeight: 700, cursor: 'pointer', width: '100%'
-                }}>
+              {iconeRedondo('mdi:check-circle', 'var(--color-brand-fill)', 'var(--mensalli-green-50)')}
+              <h2 style={tituloAviso}>Vaga confirmada!</h2>
+              <p style={textoAviso}>{confirmacaoMsg}</p>
+              <Button variant="primary" size="lg" fullWidth onClick={voltarAoAgendamento}>
                 Ver meus agendamentos
-              </button>
+              </Button>
             </>
           ) : confirmacaoResultado === 'expirado' ? (
             <>
-              <div style={{
-                width: 64, height: 64, borderRadius: '50%', backgroundColor: '#fef3c7',
-                display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px'
-              }}>
-                <Icon icon="mdi:clock-alert" width="40" style={{ color: '#f59e0b' }} />
-              </div>
-              <h2 style={{ margin: '0 0 8px', fontSize: 20, fontWeight: 700, color: '#1e293b' }}>Prazo expirado</h2>
-              <p style={{ margin: '0 0 24px', fontSize: 14, color: '#64748b' }}>{confirmacaoMsg}</p>
-              <button onClick={() => { setEtapaConfirmacao(false); window.history.replaceState({}, '', `/agendar/${slug}`) }}
-                style={{
-                  padding: '12px 32px', backgroundColor: '#344848', color: '#fff', border: 'none',
-                  borderRadius: 10, fontSize: 15, fontWeight: 700, cursor: 'pointer', width: '100%'
-                }}>
+              {iconeRedondo('mdi:clock-alert', 'var(--warning-700)', 'var(--warning-50)')}
+              <h2 style={tituloAviso}>Prazo expirado</h2>
+              <p style={textoAviso}>{confirmacaoMsg}</p>
+              <Button variant="outline" size="lg" fullWidth onClick={voltarAoAgendamento}>
                 Voltar ao agendamento
-              </button>
+              </Button>
             </>
           ) : confirmacaoResultado === 'erro' ? (
             <>
-              <div style={{
-                width: 64, height: 64, borderRadius: '50%', backgroundColor: '#fef2f2',
-                display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px'
-              }}>
-                <Icon icon="mdi:alert-circle" width="40" style={{ color: '#ef4444' }} />
-              </div>
-              <h2 style={{ margin: '0 0 8px', fontSize: 20, fontWeight: 700, color: '#1e293b' }}>Erro</h2>
-              <p style={{ margin: '0 0 24px', fontSize: 14, color: '#64748b' }}>{confirmacaoMsg}</p>
-              <button onClick={() => { setEtapaConfirmacao(false); window.history.replaceState({}, '', `/agendar/${slug}`) }}
-                style={{
-                  padding: '12px 32px', backgroundColor: '#344848', color: '#fff', border: 'none',
-                  borderRadius: 10, fontSize: 15, fontWeight: 700, cursor: 'pointer', width: '100%'
-                }}>
+              {iconeRedondo('mdi:alert-circle', 'var(--danger-500)', 'var(--danger-50)')}
+              <h2 style={tituloAviso}>Não deu para confirmar</h2>
+              <p style={textoAviso}>{confirmacaoMsg}</p>
+              <Button variant="outline" size="lg" fullWidth onClick={voltarAoAgendamento}>
                 Voltar ao agendamento
-              </button>
+              </Button>
             </>
           ) : (
             <>
-              <div style={{
-                width: 64, height: 64, borderRadius: '50%', backgroundColor: '#fef3c7',
-                display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px'
-              }}>
-                <Icon icon="mdi:calendar-check" width="40" style={{ color: '#f59e0b' }} />
-              </div>
-              <h2 style={{ margin: '0 0 8px', fontSize: 20, fontWeight: 700, color: '#1e293b' }}>Vaga disponível!</h2>
-              <p style={{ margin: '0 0 8px', fontSize: 14, color: '#64748b' }}>
+              {iconeRedondo('mdi:calendar-check', 'var(--warning-700)', 'var(--warning-50)')}
+              <h2 style={tituloAviso}>Vaga disponível!</h2>
+              <p style={{ ...textoAviso, margin: '0 0 8px' }}>
                 Uma vaga abriu na aula que você estava esperando.
               </p>
-              <p style={{ margin: '0 0 24px', fontSize: 13, color: '#f59e0b', fontWeight: 600 }}>
+              <p style={{ margin: '0 0 24px', fontSize: 13, color: 'var(--warning-700)', fontWeight: 600 }}>
                 Confirme em até 1 hora para garantir sua vaga.
               </p>
-              <button onClick={confirmarVagaFila} disabled={confirmando}
-                style={{
-                  padding: '14px 32px', width: '100%',
-                  background: 'linear-gradient(135deg, #22c55e, #16a34a)',
-                  color: '#fff', border: 'none', borderRadius: 10,
-                  fontSize: 16, fontWeight: 700, cursor: confirmando ? 'wait' : 'pointer',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8
-                }}>
-                {confirmando ? (
-                  <div style={{ width: 20, height: 20, borderRadius: '50%', border: '2px solid rgba(255,255,255,0.3)', borderTopColor: '#fff', animation: 'spin 0.6s linear infinite' }} />
-                ) : (
-                  <>
-                    <Icon icon="mdi:check-bold" width="20" />
-                    Confirmar minha vaga
-                  </>
-                )}
-              </button>
-              <button onClick={() => { setEtapaConfirmacao(false); window.history.replaceState({}, '', `/agendar/${slug}`) }}
-                style={{
-                  marginTop: 12, padding: '10px', width: '100%', backgroundColor: 'transparent',
-                  border: 'none', cursor: 'pointer', fontSize: 13, color: '#94a3b8', fontWeight: 500
-                }}>
+              <Button variant="primary" size="lg" fullWidth icon="mdi:check-bold" loading={confirmando} onClick={confirmarVagaFila}>
+                Confirmar minha vaga
+              </Button>
+              <Button variant="ghost" fullWidth onClick={voltarAoAgendamento} style={{ marginTop: 8 }}>
                 Não quero mais
-              </button>
+              </Button>
             </>
           )}
-        </div>
-      </div>
+        </Card>
+        {toastEl}
+      </PublicPage>
     )
   }
 
-  // Loading
-  if (loading) {
-    return (
-      <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)' }}>
-        <div style={{ textAlign: 'center' }}>
-          <div style={{
-            width: 56, height: 56, borderRadius: '50%',
-            border: '3px solid rgba(255,255,255,0.1)', borderTopColor: '#22c55e',
-            animation: 'spin 0.8s linear infinite', margin: '0 auto 20px'
-          }} />
-          <p style={{ margin: 0, color: 'rgba(255,255,255,0.6)', fontSize: 14, fontWeight: 500 }}>Carregando...</p>
-          <style>{`@keyframes spin { to { transform: rotate(360deg) } }`}</style>
-        </div>
-      </div>
-    )
-  }
+  // Carregando e link indisponível: molde comum das páginas do aluno
+  if (loading) return <PublicPage.Carregando />
 
-  // Erro
-  if (erro) {
-    return (
-      <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)', padding: 20 }}>
-        <div style={{ textAlign: 'center', maxWidth: 400 }}>
-          <div style={{
-            width: 80, height: 80, borderRadius: '50%', background: 'rgba(239,68,68,0.15)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 24px'
-          }}>
-            <Icon icon="mdi:calendar-remove" width="40" style={{ color: '#ef4444' }} />
-          </div>
-          <h2 style={{ margin: '0 0 8px', fontSize: 24, fontWeight: 800, color: '#fff' }}>Link indisponível</h2>
-          <p style={{ margin: 0, color: 'rgba(255,255,255,0.5)', fontSize: 15, lineHeight: 1.5 }}>{erro}</p>
-        </div>
-      </div>
-    )
-  }
+  if (erro) return <PublicPage.Erro descricao={erro} icone="mdi:calendar-remove" />
 
   // Tela de identificacao (telefone)
   if (etapa === 'telefone') {
     return (
-      <div style={{ minHeight: '100vh', background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
-        <style>{`@keyframes fadeIn { from { opacity: 0; transform: translateY(12px) } to { opacity: 1; transform: translateY(0) } }`}</style>
-        <div style={{ width: '100%', maxWidth: 400, animation: 'fadeIn 0.4s ease both' }}>
-          {/* Logo */}
-          <div style={{ textAlign: 'center', marginBottom: 32 }}>
-            {empresa.logo_url ? (
-              <div style={{
-                width: 72, height: 72, borderRadius: 16, background: '#fff', overflow: 'hidden',
-                display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px'
-              }}>
-                <img src={empresa.logo_url} alt={empresa.nome} style={{ width: '100%', height: '100%', objectFit: 'contain', padding: 6 }} />
-              </div>
-            ) : (
-              <div style={{
-                width: 72, height: 72, borderRadius: 16,
-                background: 'linear-gradient(135deg, #22c55e, #16a34a)',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                fontSize: 28, fontWeight: 800, color: '#fff', margin: '0 auto 16px'
-              }}>
-                {(empresa.nome || 'E').charAt(0).toUpperCase()}
-              </div>
-            )}
-            <h1 style={{ margin: '0 0 4px', fontSize: 22, fontWeight: 800, color: '#fff' }}>{empresa.nome}</h1>
-            <p style={{ margin: 0, color: 'rgba(255,255,255,0.5)', fontSize: 14 }}>Agende sua aula</p>
-          </div>
-
-          {/* Card */}
-          <div style={{
-            background: '#fff', borderRadius: 16, padding: 24,
-            boxShadow: '0 4px 24px rgba(0,0,0,0.2)'
-          }}>
-            <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#64748b', marginBottom: 8 }}>
-              Seu telefone
-            </label>
-            <input
+      <PublicPage maxWidth={400}>
+        <PublicPage.Cabecalho nome={empresa.nome} logoUrl={empresa.logo_url} subtitulo="Agende sua aula" />
+        <Card padding="spacious">
+          <form onSubmit={e => { e.preventDefault(); if (!identificando) identificarAluno() }}>
+            <Input
+              label="Seu telefone"
               type="tel"
+              inputMode="tel"
+              autoComplete="tel"
               value={telefone}
               onChange={e => setTelefone(mascaraTelefone(e.target.value))}
-              onKeyDown={e => e.key === 'Enter' && identificarAluno()}
               placeholder="(00) 00000-0000"
-              style={{
-                width: '100%', padding: '14px 16px', fontSize: 18, fontWeight: 600,
-                border: '2px solid #e2e8f0', borderRadius: 12, outline: 'none',
-                transition: 'border-color 0.2s', textAlign: 'center',
-                boxSizing: 'border-box', letterSpacing: 1
-              }}
-              onFocus={e => e.target.style.borderColor = '#22c55e'}
-              onBlur={e => e.target.style.borderColor = '#e2e8f0'}
+              size="lg"
+              fullWidth
               autoFocus
             />
-            <button
-              onClick={identificarAluno}
-              disabled={identificando || telefone.replace(/\D/g, '').length < 10}
-              style={{
-                width: '100%', padding: '14px 24px', marginTop: 16,
-                background: telefone.replace(/\D/g, '').length >= 10 ? 'linear-gradient(135deg, #22c55e, #16a34a)' : '#e2e8f0',
-                color: telefone.replace(/\D/g, '').length >= 10 ? '#fff' : '#94a3b8',
-                border: 'none', borderRadius: 12, fontSize: 16, fontWeight: 700,
-                cursor: telefone.replace(/\D/g, '').length >= 10 ? 'pointer' : 'default',
-                display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
-                transition: 'all 0.2s'
-              }}
-            >
-              {identificando ? (
-                <div style={{ width: 20, height: 20, borderRadius: '50%', border: '2px solid rgba(255,255,255,0.3)', borderTopColor: '#fff', animation: 'spin 0.6s linear infinite' }} />
-              ) : (
-                <>
-                  <Icon icon="mdi:arrow-right" width="20" />
-                  Continuar
-                </>
-              )}
-            </button>
-          </div>
-        </div>
-
-        {/* Toast */}
-        {toast && (
-          <div style={{
-            position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)',
-            background: toast.tipo === 'error' ? '#ef4444' : '#22c55e', color: '#fff',
-            padding: '12px 24px', borderRadius: 12, fontSize: 14, fontWeight: 600,
-            boxShadow: '0 4px 16px rgba(0,0,0,0.3)', zIndex: 999,
-            animation: 'fadeIn 0.3s ease'
-          }}>
-            {toast.msg}
-          </div>
-        )}
-      </div>
+            <Button type="submit" variant="primary" size="lg" fullWidth icon="mdi:arrow-right"
+              loading={identificando} style={{ marginTop: 16 }}>
+              Continuar
+            </Button>
+          </form>
+        </Card>
+        {toastEl}
+      </PublicPage>
     )
   }
 
   // Tela de seleção (múltiplos alunos com mesmo telefone)
   if (etapa === 'selecionar') {
     return (
-      <div style={{
-        minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-        background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)', padding: 20
-      }}>
-        {empresa?.logo_url && (
-          <img src={empresa.logo_url} alt="" style={{ width: 64, height: 64, borderRadius: 16, marginBottom: 16, objectFit: 'cover' }} />
-        )}
-        <div style={{
-          background: '#fff', borderRadius: 20, padding: '32px 24px', width: '100%', maxWidth: 380,
-          boxShadow: '0 8px 32px rgba(0,0,0,0.12)'
-        }}>
-          <div style={{ textAlign: 'center', marginBottom: 24 }}>
-            <Icon icon="mdi:account-group" width="40" style={{ color: '#4338ca', marginBottom: 8 }} />
-            <h2 style={{ margin: '0 0 8px', fontSize: 20, fontWeight: 700, color: '#1e293b' }}>
+      <PublicPage maxWidth={400}>
+        <PublicPage.Cabecalho nome={empresa.nome} logoUrl={empresa.logo_url} subtitulo="Agende sua aula" />
+        <Card padding="spacious">
+          <div style={{ textAlign: 'center', marginBottom: 20 }}>
+            <h2 style={{ margin: '0 0 6px', fontSize: 20, fontWeight: 700, color: 'var(--color-text-primary)' }}>
               Quem vai agendar?
             </h2>
-            <p style={{ margin: 0, fontSize: 14, color: '#94a3b8' }}>
+            <p style={{ margin: 0, fontSize: 14, color: 'var(--color-text-muted)' }}>
               Encontramos mais de um cadastro com esse telefone
             </p>
           </div>
@@ -730,43 +603,40 @@ export default function Agendamento() {
               const bloqueado = alunoBloqueado === a.id
               return (
               <div key={a.id}>
-                <button onClick={() => !bloqueado && selecionarAluno(a)} disabled={identificando}
+                <button type="button" onClick={() => !bloqueado && selecionarAluno(a)} disabled={identificando}
+                  aria-disabled={bloqueado || undefined}
                   style={{
-                    width: '100%', padding: '14px 16px', borderRadius: 12,
-                    border: bloqueado ? '1px solid #fecaca' : '1px solid #e2e8f0',
-                    backgroundColor: bloqueado ? '#fef2f2' : '#f8fafc', cursor: bloqueado ? 'default' : 'pointer',
-                    display: 'flex', alignItems: 'center', gap: 12,
-                    transition: 'all 0.15s', textAlign: 'left', opacity: bloqueado ? 0.8 : 1
+                    width: '100%', padding: '12px 14px', borderRadius: 'var(--radius-xl)',
+                    border: `1px solid ${bloqueado ? 'var(--danger-100)' : 'var(--neutral-200)'}`,
+                    backgroundColor: bloqueado ? 'var(--danger-50)' : 'var(--neutral-0)', cursor: bloqueado ? 'default' : 'pointer',
+                    display: 'flex', alignItems: 'center', gap: 12, textAlign: 'left'
                   }}
-                  onMouseEnter={e => { if (!bloqueado) { e.currentTarget.style.backgroundColor = '#eef2ff'; e.currentTarget.style.borderColor = '#4338ca' } }}
-                  onMouseLeave={e => { if (!bloqueado) { e.currentTarget.style.backgroundColor = '#f8fafc'; e.currentTarget.style.borderColor = '#e2e8f0' } }}
                 >
-                  <div style={{
-                    width: 40, height: 40, borderRadius: '50%', flexShrink: 0,
-                    background: bloqueado ? '#fee2e2' : 'linear-gradient(135deg, #4338ca, #6366f1)',
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    fontSize: 14, fontWeight: 700, color: bloqueado ? '#ef4444' : '#fff'
-                  }}>
-                    {bloqueado ? <Icon icon="mdi:lock" width="20" /> : (a.nome || 'A').split(' ').map(n => n[0]).slice(0, 2).join('').toUpperCase()}
-                  </div>
+                  {bloqueado ? (
+                    <div style={{
+                      width: 40, height: 40, borderRadius: '50%', flexShrink: 0, background: 'var(--danger-100)',
+                      display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--danger-700)'
+                    }}>
+                      <Icon icon="mdi:lock" width="20" />
+                    </div>
+                  ) : (
+                    <Avatar name={a.nome || 'Aluno'} size="md" />
+                  )}
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 15, fontWeight: 600, color: bloqueado ? '#ef4444' : '#1e293b' }}>{a.nome}</div>
+                    <div style={{ fontSize: 15, fontWeight: 600, color: bloqueado ? 'var(--danger-700)' : 'var(--color-text-primary)' }}>{a.nome}</div>
                     {bloqueado ? (
-                      <div style={{ fontSize: 12, color: '#ef4444', marginTop: 2 }}>Mensalidade em atraso</div>
+                      <div style={{ fontSize: 12, color: 'var(--danger-700)', marginTop: 2 }}>Mensalidade em atraso</div>
                     ) : a.plano_nome ? (
-                      <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>{a.plano_nome}</div>
+                      <div style={{ fontSize: 12, color: 'var(--color-text-muted)', marginTop: 2 }}>{a.plano_nome}</div>
                     ) : null}
                   </div>
-                  {bloqueado ? (
-                    <Icon icon="mdi:alert-circle" width="20" style={{ color: '#ef4444', flexShrink: 0 }} />
-                  ) : (
-                    <Icon icon="mdi:chevron-right" width="20" style={{ color: '#94a3b8', flexShrink: 0 }} />
-                  )}
+                  <Icon icon={bloqueado ? 'mdi:alert-circle' : 'mdi:chevron-right'} width="20"
+                    style={{ color: bloqueado ? 'var(--danger-500)' : 'var(--neutral-400)', flexShrink: 0 }} />
                 </button>
                 {bloqueado && (
                   <div style={{
-                    marginTop: 4, padding: '8px 12px', borderRadius: 8, backgroundColor: '#fef2f2',
-                    fontSize: 12, color: '#dc2626', textAlign: 'center'
+                    marginTop: 4, padding: '8px 12px', borderRadius: 'var(--radius-lg)', backgroundColor: 'var(--danger-50)',
+                    fontSize: 12, color: 'var(--danger-700)', textAlign: 'center'
                   }}>
                     Regularize sua mensalidade para agendar aulas.
                   </div>
@@ -776,138 +646,78 @@ export default function Agendamento() {
             })}
           </div>
 
-          <button onClick={() => { setEtapa('telefone'); setMultiplosAlunos([]); setAlunoBloqueado(null) }}
-            style={{
-              marginTop: 16, padding: '10px', width: '100%', backgroundColor: 'transparent',
-              border: 'none', cursor: 'pointer', fontSize: 13, color: '#94a3b8', fontWeight: 500
-            }}>
-            <Icon icon="mdi:arrow-left" width="14" style={{ verticalAlign: 'middle', marginRight: 4 }} />
+          <Button variant="ghost" fullWidth icon="mdi:arrow-left" style={{ marginTop: 16 }}
+            onClick={() => { setEtapa('telefone'); setMultiplosAlunos([]); setAlunoBloqueado(null) }}>
             Voltar
-          </button>
-        </div>
-      </div>
+          </Button>
+        </Card>
+        {toastEl}
+      </PublicPage>
     )
   }
 
   // Tela de nome (novo aluno)
   if (etapa === 'nome') {
     return (
-      <div style={{ minHeight: '100vh', background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
-        <style>{`@keyframes fadeIn { from { opacity: 0; transform: translateY(12px) } to { opacity: 1; transform: translateY(0) } } @keyframes spin { to { transform: rotate(360deg) } }`}</style>
-        <div style={{ width: '100%', maxWidth: 400, animation: 'fadeIn 0.4s ease both' }}>
-          <div style={{ textAlign: 'center', marginBottom: 32 }}>
-            <div style={{
-              width: 64, height: 64, borderRadius: '50%', background: 'rgba(34,197,94,0.15)',
-              display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px'
-            }}>
-              <Icon icon="mdi:account-plus" width="32" style={{ color: '#22c55e' }} />
-            </div>
-            <h2 style={{ margin: '0 0 4px', fontSize: 20, fontWeight: 800, color: '#fff' }}>Primeira vez aqui?</h2>
-            <p style={{ margin: 0, color: 'rgba(255,255,255,0.5)', fontSize: 14 }}>
-              Preencha seus dados para agendar uma aula experimental
-            </p>
-          </div>
-
-          <div style={{
-            background: '#fff', borderRadius: 16, padding: 24,
-            boxShadow: '0 4px 24px rgba(0,0,0,0.2)'
-          }}>
-            <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#64748b', marginBottom: 8 }}>
-              Seu nome completo
-            </label>
-            <input
+      <PublicPage maxWidth={400}>
+        <PublicPage.Cabecalho nome={empresa.nome} logoUrl={empresa.logo_url} subtitulo="Primeira vez aqui?" />
+        <Card padding="spacious">
+          <p style={{ margin: '0 0 16px', fontSize: 14, color: 'var(--color-text-muted)', textAlign: 'center' }}>
+            Preencha seus dados para agendar uma aula experimental
+          </p>
+          <form onSubmit={e => { e.preventDefault(); if (!cadastrando) cadastrarAluno() }}>
+            <Input
+              label="Seu nome completo"
               type="text"
+              autoComplete="name"
               value={nome}
               onChange={e => setNome(e.target.value)}
-              onKeyDown={e => e.key === 'Enter' && cadastrarAluno()}
               placeholder="Ex: João Silva"
-              style={{
-                width: '100%', padding: '14px 16px', fontSize: 16, fontWeight: 600,
-                border: '2px solid #e2e8f0', borderRadius: 12, outline: 'none',
-                transition: 'border-color 0.2s', boxSizing: 'border-box'
-              }}
-              onFocus={e => e.target.style.borderColor = '#22c55e'}
-              onBlur={e => e.target.style.borderColor = '#e2e8f0'}
+              size="lg"
+              fullWidth
               autoFocus
             />
-
-            <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#64748b', margin: '16px 0 8px' }}>
-              Data de nascimento
-            </label>
-            <input
-              type="text"
-              inputMode="numeric"
-              value={dataNascimento}
-              onChange={e => setDataNascimento(mascaraData(e.target.value))}
-              onKeyDown={e => e.key === 'Enter' && cadastrarAluno()}
-              placeholder="DD/MM/AAAA"
-              style={{
-                width: '100%', padding: '14px 16px', fontSize: 16, fontWeight: 600,
-                border: '2px solid #e2e8f0', borderRadius: 12, outline: 'none',
-                transition: 'border-color 0.2s', boxSizing: 'border-box'
-              }}
-              onFocus={e => e.target.style.borderColor = '#22c55e'}
-              onBlur={e => e.target.style.borderColor = '#e2e8f0'}
-            />
-
-            <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
-              <button
-                onClick={() => setEtapa('telefone')}
-                style={{
-                  padding: '14px 20px', background: '#f1f5f9', color: '#475569',
-                  border: 'none', borderRadius: 12, fontSize: 14, fontWeight: 600, cursor: 'pointer'
-                }}
-              >
-                <Icon icon="mdi:arrow-left" width="18" />
-              </button>
-              <button
-                onClick={cadastrarAluno}
-                disabled={cadastrando || nome.trim().length < 2 || dataNascimento.length < 10}
-                style={{
-                  flex: 1, padding: '14px 24px',
-                  background: nome.trim().length >= 2 && dataNascimento.length === 10 ? 'linear-gradient(135deg, #22c55e, #16a34a)' : '#e2e8f0',
-                  color: nome.trim().length >= 2 && dataNascimento.length === 10 ? '#fff' : '#94a3b8',
-                  border: 'none', borderRadius: 12, fontSize: 16, fontWeight: 700,
-                  cursor: nome.trim().length >= 2 && dataNascimento.length === 10 ? 'pointer' : 'default',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8
-                }}
-              >
-                {cadastrando ? (
-                  <div style={{ width: 20, height: 20, borderRadius: '50%', border: '2px solid rgba(255,255,255,0.3)', borderTopColor: '#fff', animation: 'spin 0.6s linear infinite' }} />
-                ) : (
-                  'Cadastrar e agendar'
-                )}
-              </button>
+            <div style={{ marginTop: 16 }}>
+              <Input
+                label="Data de nascimento"
+                type="text"
+                inputMode="numeric"
+                autoComplete="bday"
+                value={dataNascimento}
+                onChange={e => setDataNascimento(mascaraData(e.target.value))}
+                placeholder="DD/MM/AAAA"
+                size="lg"
+                fullWidth
+              />
             </div>
-          </div>
-        </div>
-
-        {toast && (
-          <div style={{
-            position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)',
-            background: toast.tipo === 'error' ? '#ef4444' : '#22c55e', color: '#fff',
-            padding: '12px 24px', borderRadius: 12, fontSize: 14, fontWeight: 600,
-            boxShadow: '0 4px 16px rgba(0,0,0,0.3)', zIndex: 999
-          }}>
-            {toast.msg}
-          </div>
-        )}
-      </div>
+            <div style={{ display: 'flex', gap: 8, marginTop: 20 }}>
+              <Button type="button" variant="outline" size="lg" onClick={() => setEtapa('telefone')}>
+                Voltar
+              </Button>
+              <Button type="submit" variant="primary" size="lg" loading={cadastrando} style={{ flex: 1 }}>
+                Cadastrar e agendar
+              </Button>
+            </div>
+          </form>
+        </Card>
+        {toastEl}
+      </PublicPage>
     )
   }
 
   // ===== TELA PRINCIPAL: GRADE DE AGENDAMENTO =====
   return (
-    <div style={{ minHeight: '100vh', background: '#f1f5f9', paddingBottom: 80 }}>
+    <div style={{ minHeight: '100vh', background: 'var(--neutral-100)', paddingBottom: 80 }}>
       <style>{`
         @keyframes spin { to { transform: rotate(360deg) } }
         @keyframes fadeIn { from { opacity: 0; transform: translateY(8px) } to { opacity: 1; transform: translateY(0) } }
+        .agp-abas .ds-chip { flex: 1; justify-content: center; }
       `}</style>
 
       {/* Header */}
       <div style={{
         position: 'sticky', top: 0, zIndex: 50,
-        background: 'linear-gradient(135deg, #0f172a 0%, #1e3a5f 100%)',
+        background: 'linear-gradient(135deg, var(--neutral-900) 0%, var(--neutral-800) 100%)',
         padding: '12px 16px',
         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
         boxShadow: '0 2px 10px rgba(0,0,0,0.2)'
@@ -915,7 +725,7 @@ export default function Agendamento() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           {empresa.logo_url ? (
             <div style={{
-              width: 36, height: 36, borderRadius: 10, background: '#fff', overflow: 'hidden',
+              width: 36, height: 36, borderRadius: 10, background: 'var(--neutral-0)', overflow: 'hidden',
               display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0
             }}>
               <img src={empresa.logo_url} alt={empresa.nome} style={{ width: '100%', height: '100%', objectFit: 'contain', padding: 3 }} />
@@ -923,55 +733,41 @@ export default function Agendamento() {
           ) : (
             <div style={{
               width: 36, height: 36, borderRadius: 10,
-              background: 'linear-gradient(135deg, #22c55e, #16a34a)',
+              background: 'linear-gradient(135deg, var(--mensalli-green-500), var(--color-brand-fill))',
               display: 'flex', alignItems: 'center', justifyContent: 'center',
-              fontSize: 16, fontWeight: 800, color: '#fff', flexShrink: 0
+              fontSize: 16, fontWeight: 800, color: 'var(--neutral-0)', flexShrink: 0
             }}>
               {(empresa.nome || 'E').charAt(0).toUpperCase()}
             </div>
           )}
           <div>
-            <div style={{ fontSize: 15, fontWeight: 700, color: '#fff' }}>{empresa.nome}</div>
+            <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--neutral-0)' }}>{empresa.nome}</div>
             <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)' }}>Olá, {aluno?.nome?.split(' ')[0]}</div>
           </div>
         </div>
 
         {/* Creditos se for pacote */}
         {aluno?.aulas_restantes !== null && aluno?.aulas_restantes !== undefined && (
-          <div style={{
-            background: 'rgba(34,197,94,0.2)', padding: '6px 12px', borderRadius: 8,
-            fontSize: 12, fontWeight: 700, color: '#22c55e'
-          }}>
+          <Badge variant="success" solid size="sm">
             {aluno.aulas_restantes} crédito{aluno.aulas_restantes !== 1 ? 's' : ''}
-          </div>
+          </Badge>
         )}
       </div>
 
-      {/* Tabs */}
-      <div style={{
-        display: 'flex', background: '#fff', borderBottom: '1px solid #e2e8f0',
-        padding: '0 16px'
-      }}>
-        {[
-          { id: 'agendar', label: 'Agendar', icon: 'mdi:calendar-plus' },
-          { id: 'meus', label: `Meus (${meusAgendamentos.length})`, icon: 'mdi:calendar-check' },
-        ].map(t => (
-          <button
-            key={t.id}
-            onClick={() => setTab(t.id)}
-            style={{
-              flex: 1, padding: '12px 0', border: 'none', background: 'none',
-              fontSize: 13, fontWeight: 600, cursor: 'pointer',
-              color: tab === t.id ? '#22c55e' : '#94a3b8',
-              borderBottom: tab === t.id ? '2px solid #22c55e' : '2px solid transparent',
-              display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
-              transition: 'all 0.2s'
-            }}
-          >
-            <Icon icon={t.icon} width="18" />
-            {t.label}
-          </button>
-        ))}
+      {/* Abas — Chips (opções lado a lado dentro da tela) */}
+      <div style={{ background: 'var(--neutral-0)', borderBottom: '1px solid var(--neutral-200)', padding: '10px 16px' }}>
+        <div style={{ maxWidth: 480, margin: '0 auto' }}>
+          <Chips
+            className="agp-abas"
+            aria-label="Seção do agendamento"
+            value={tab}
+            onChange={setTab}
+            items={[
+              { value: 'agendar', label: 'Agendar' },
+              { value: 'meus', label: 'Meus agendamentos', count: meusAgendamentos.length }
+            ]}
+          />
+        </div>
       </div>
 
       {/* Content */}
@@ -983,10 +779,10 @@ export default function Agendamento() {
             {/* Limite de dias à frente (só aparece quando a empresa encurtou) */}
             {diasFrente < 14 && (
               <div style={{
-                fontSize: 13, color: '#475569', background: '#f1f5f9', borderRadius: 10,
+                fontSize: 13, color: 'var(--neutral-600)', background: 'var(--neutral-100)', borderRadius: 10,
                 padding: '8px 12px', marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6
               }}>
-                <Icon icon="mdi:calendar-clock" width="16" style={{ color: '#64748b', flexShrink: 0 }} />
+                <Icon icon="mdi:calendar-clock" width="16" style={{ color: 'var(--neutral-500)', flexShrink: 0 }} />
                 {diasFrente === 0
                   ? 'Agendamentos abertos só para hoje'
                   : `Agendamentos abertos até ${limiteAgendamento.toLocaleDateString('pt-BR', { weekday: 'long' })}, ${formatarDataCurta(limiteAgendamento)}`}
@@ -1005,12 +801,14 @@ export default function Agendamento() {
                 const sel = str === diaSelecionado
                 return (
                   <button
+                    type="button"
+                    aria-pressed={sel}
                     key={str}
                     onClick={() => setDiaSelecionado(str)}
                     style={{
                       minWidth: 56, padding: '8px 4px', border: 'none', borderRadius: 12,
-                      background: sel ? 'linear-gradient(135deg, #22c55e, #16a34a)' : '#fff',
-                      color: sel ? '#fff' : '#475569',
+                      background: sel ? 'linear-gradient(135deg, var(--mensalli-green-500), var(--color-brand-fill))' : 'var(--neutral-0)',
+                      color: sel ? 'var(--neutral-0)' : 'var(--neutral-600)',
                       cursor: 'pointer', textAlign: 'center', flexShrink: 0,
                       boxShadow: sel ? '0 2px 8px rgba(34,197,94,0.3)' : '0 1px 3px rgba(0,0,0,0.08)',
                       transition: 'all 0.2s'
@@ -1033,11 +831,11 @@ export default function Agendamento() {
             {/* Header do dia */}
             {diaSelecionado && (
               <div style={{ margin: '16px 0 12px', display: 'flex', alignItems: 'center', gap: 8 }}>
-                <Icon icon="mdi:calendar" width="18" style={{ color: '#22c55e' }} />
-                <span style={{ fontSize: 15, fontWeight: 700, color: '#1e293b' }}>
+                <Icon icon="mdi:calendar" width="18" style={{ color: 'var(--mensalli-green-500)' }} />
+                <span style={{ fontSize: 15, fontWeight: 700, color: 'var(--neutral-800)' }}>
                   {DIAS_SEMANA[new Date(diaSelecionado + 'T12:00:00').getDay()]}, {formatarDataCurta(new Date(diaSelecionado + 'T12:00:00'))}
                 </span>
-                <span style={{ fontSize: 13, color: '#94a3b8', fontWeight: 500 }}>
+                <span style={{ fontSize: 13, color: 'var(--neutral-400)', fontWeight: 500 }}>
                   {aulaDoDia.length} aula{aulaDoDia.length !== 1 ? 's' : ''}
                 </span>
               </div>
@@ -1046,11 +844,11 @@ export default function Agendamento() {
             {/* Lista de aulas do dia */}
             {aulaDoDia.length === 0 ? (
               <div style={{
-                textAlign: 'center', padding: 40, background: '#fff', borderRadius: 16,
+                textAlign: 'center', padding: 40, background: 'var(--neutral-0)', borderRadius: 16,
                 boxShadow: '0 1px 3px rgba(0,0,0,0.06)'
               }}>
-                <Icon icon="mdi:calendar-blank" width="48" style={{ color: '#cbd5e1' }} />
-                <p style={{ margin: '12px 0 0', color: '#94a3b8', fontSize: 14 }}>Sem aulas neste dia</p>
+                <Icon icon="mdi:calendar-blank" width="48" style={{ color: 'var(--neutral-300)' }} />
+                <p style={{ margin: '12px 0 0', color: 'var(--neutral-400)', fontSize: 14 }}>Sem aulas neste dia</p>
               </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -1069,9 +867,9 @@ export default function Agendamento() {
 
                   return (
                     <div key={aula.id} style={{
-                      background: '#fff', borderRadius: 14, padding: 16,
+                      background: 'var(--neutral-0)', borderRadius: 14, padding: 16,
                       boxShadow: '0 1px 4px rgba(0,0,0,0.06)',
-                      border: isFixo && !ausencia ? '2px solid #8b5cf6' : agendado ? '2px solid #22c55e' : filaAtiva ? '2px solid #f59e0b' : ausencia ? '2px solid #ef4444' : '1px solid #f1f5f9',
+                      border: isFixo && !ausencia ? '2px solid var(--info-500)' : agendado ? '2px solid var(--mensalli-green-500)' : filaAtiva ? '2px solid var(--warning-500)' : ausencia ? '2px solid var(--danger-500)' : '1px solid var(--neutral-100)',
                       opacity: (lotado && !agendado && !filaAtiva && !isFixo) || ausencia ? 0.7 : 1,
                       transition: 'all 0.2s'
                     }}>
@@ -1079,21 +877,21 @@ export default function Agendamento() {
                         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                           <div style={{
                             width: 44, height: 44, borderRadius: 12,
-                            background: isFixo && !ausencia ? 'linear-gradient(135deg, #8b5cf6, #7c3aed)' : ausencia ? '#fef2f2' : agendado ? 'linear-gradient(135deg, #22c55e, #16a34a)' : filaAtiva ? '#fef3c7' : lotado ? '#fef2f2' : '#f0fdf4',
+                            background: isFixo && !ausencia ? 'linear-gradient(135deg, var(--info-500), var(--info-700))' : ausencia ? 'var(--danger-50)' : agendado ? 'linear-gradient(135deg, var(--mensalli-green-500), var(--color-brand-fill))' : filaAtiva ? 'var(--warning-50)' : lotado ? 'var(--danger-50)' : 'var(--mensalli-green-50)',
                             display: 'flex', alignItems: 'center', justifyContent: 'center'
                           }}>
                             <Icon
                               icon={isFixo && !ausencia ? 'mdi:pin' : ausencia ? 'mdi:close' : agendado ? 'mdi:check' : filaAtiva ? 'mdi:clock-outline' : lotado ? 'mdi:account-group' : 'mdi:dumbbell'}
                               width="22"
-                              style={{ color: isFixo && !ausencia ? '#fff' : ausencia ? '#ef4444' : agendado ? '#fff' : filaAtiva ? '#f59e0b' : lotado ? '#ef4444' : '#22c55e' }}
+                              style={{ color: isFixo && !ausencia ? 'var(--neutral-0)' : ausencia ? 'var(--danger-500)' : agendado ? 'var(--neutral-0)' : filaAtiva ? 'var(--warning-500)' : lotado ? 'var(--danger-500)' : 'var(--mensalli-green-500)' }}
                             />
                           </div>
                           <div>
-                            <div style={{ fontSize: 16, fontWeight: 700, color: '#1e293b' }}>
+                            <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--neutral-800)' }}>
                               {formatarHorario(aula.horario)}
                             </div>
                             {aula.descricao && (
-                              <div style={{ fontSize: 13, color: '#64748b', fontWeight: 500 }}>
+                              <div style={{ fontSize: 13, color: 'var(--neutral-500)', fontWeight: 500 }}>
                                 {aula.descricao}
                               </div>
                             )}
@@ -1102,55 +900,30 @@ export default function Agendamento() {
 
                         <div style={{ textAlign: 'right' }}>
                           {isFixo && !ausencia ? (
-                            <div style={{
-                              background: '#f5f3ff', padding: '4px 10px', borderRadius: 8,
-                              fontSize: 11, fontWeight: 700, color: '#7c3aed'
-                            }}>
-                              Fixo
-                            </div>
+                            <Badge variant="info" size="sm" icon="mdi:pin">Fixo</Badge>
                           ) : ausencia ? (
-                            <div style={{
-                              background: '#fef2f2', padding: '4px 10px', borderRadius: 8,
-                              fontSize: 11, fontWeight: 700, color: '#ef4444'
-                            }}>
-                              Não vou
-                            </div>
+                            <Badge variant="danger" size="sm">Não vou</Badge>
                           ) : agendado ? (
                             <div>
-                              <div style={{
-                                background: '#f0fdf4', padding: '4px 10px', borderRadius: 8,
-                                fontSize: 11, fontWeight: 700, color: '#22c55e'
-                              }}>
-                                Agendado
-                              </div>
-                              <div style={{ fontSize: 10, color: '#94a3b8', marginTop: 2 }}>
+                              <Badge variant="success" size="sm">Agendado</Badge>
+                              <div style={{ fontSize: 10, color: 'var(--neutral-400)', marginTop: 2 }}>
                                 {aula.capacidade - vagas}/{aula.capacidade} agendados
                               </div>
                             </div>
                           ) : filaAtiva ? (
-                            <div style={{
-                              background: '#fef3c7', padding: '4px 10px', borderRadius: 8,
-                              fontSize: 11, fontWeight: 700, color: '#92400e'
-                            }}>
-                              Na fila ({filaAtiva.posicao}º)
-                            </div>
+                            <Badge variant="warning" size="sm">Na fila ({filaAtiva.posicao}º)</Badge>
                           ) : lotado ? (
                             <div>
-                              <div style={{
-                                background: '#fef2f2', padding: '4px 10px', borderRadius: 8,
-                                fontSize: 11, fontWeight: 700, color: '#ef4444'
-                              }}>
-                                Esgotado
-                              </div>
+                              <Badge variant="danger" size="sm">Esgotado</Badge>
                               {nFila > 0 && (
-                                <div style={{ fontSize: 10, color: '#94a3b8', marginTop: 2 }}>
+                                <div style={{ fontSize: 10, color: 'var(--neutral-400)', marginTop: 2 }}>
                                   {nFila} na fila
                                 </div>
                               )}
                             </div>
                           ) : (
                             <div style={{
-                              fontSize: 12, color: vagas <= 3 ? '#f59e0b' : '#94a3b8', fontWeight: 600
+                              fontSize: 12, color: vagas <= 3 ? 'var(--warning-500)' : 'var(--neutral-400)', fontWeight: 600
                             }}>
                               {aula.capacidade - vagas}/{aula.capacidade} agendados
                             </div>
@@ -1160,100 +933,48 @@ export default function Agendamento() {
 
                       {/* Botão fixo: cancelar ou desfazer */}
                       {isFixo && !ausencia && (
-                        <button onClick={() => cancelarAulaFixo(aula.id, diaSelecionado)} disabled={isCancelandoFixo}
-                          style={{
-                            width: '100%', marginTop: 12, padding: '10px 16px',
-                            background: '#fff', color: '#ef4444', border: '1px solid #fecaca', borderRadius: 10,
-                            fontSize: 14, fontWeight: 700, cursor: 'pointer',
-                            display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6
-                          }}>
-                          {isCancelandoFixo ? <div style={{ width: 18, height: 18, borderRadius: '50%', border: '2px solid #fecaca', borderTopColor: '#ef4444', animation: 'spin 0.6s linear infinite' }} /> : <><Icon icon="mdi:calendar-remove" width="18" /> Não irei nesta aula</>}
-                        </button>
+                        <Button variant="danger-outline" fullWidth icon="mdi:calendar-remove" loading={isCancelandoFixo}
+                          onClick={() => cancelarAulaFixo(aula.id, diaSelecionado)} style={{ marginTop: 12 }}>
+                          Não irei nesta aula
+                        </Button>
                       )}
 
                       {ausencia && (
-                        <button onClick={() => desfazerAusenciaFixo(aula.id, diaSelecionado)} disabled={isCancelandoFixo}
-                          style={{
-                            width: '100%', marginTop: 12, padding: '10px 16px',
-                            background: '#fff', color: '#7c3aed', border: '1px solid #ddd6fe', borderRadius: 10,
-                            fontSize: 14, fontWeight: 700, cursor: 'pointer',
-                            display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6
-                          }}>
-                          {isCancelandoFixo ? <div style={{ width: 18, height: 18, borderRadius: '50%', border: '2px solid #ddd6fe', borderTopColor: '#7c3aed', animation: 'spin 0.6s linear infinite' }} /> : <><Icon icon="mdi:calendar-check" width="18" /> Irei nesta aula</>}
-                        </button>
+                        <Button variant="outline" fullWidth icon="mdi:calendar-check" loading={isCancelandoFixo}
+                          onClick={() => desfazerAusenciaFixo(aula.id, diaSelecionado)} style={{ marginTop: 12 }}>
+                          Irei nesta aula
+                        </Button>
                       )}
 
                       {/* Botão agendar (tem vaga) */}
                       {!agendado && !lotado && !filaAtiva && !isFixo && !ausencia && (
-                        <button
-                          onClick={() => agendarAula(aula, diaSelecionado)}
-                          disabled={isAgendando}
-                          style={{
-                            width: '100%', marginTop: 12, padding: '10px 16px',
-                            background: 'linear-gradient(135deg, #22c55e, #16a34a)',
-                            color: '#fff', border: 'none', borderRadius: 10,
-                            fontSize: 14, fontWeight: 700, cursor: 'pointer',
-                            display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
-                            transition: 'all 0.2s'
-                          }}
-                        >
-                          {isAgendando ? (
-                            <div style={{ width: 18, height: 18, borderRadius: '50%', border: '2px solid rgba(255,255,255,0.3)', borderTopColor: '#fff', animation: 'spin 0.6s linear infinite' }} />
-                          ) : (
-                            <>
-                              <Icon icon="mdi:calendar-plus" width="18" />
-                              Agendar esta aula
-                            </>
-                          )}
-                        </button>
+                        <Button variant="primary" fullWidth icon="mdi:calendar-plus" loading={isAgendando}
+                          onClick={() => agendarAula(aula, diaSelecionado)} style={{ marginTop: 12 }}>
+                          Agendar esta aula
+                        </Button>
                       )}
 
                       {/* Botão entrar na fila (lotado, não está na fila) */}
                       {lotado && !agendado && !filaAtiva && (
-                        <button
-                          onClick={() => entrarNaFila(aula, diaSelecionado)}
-                          disabled={isEntrandoFila}
-                          style={{
-                            width: '100%', marginTop: 12, padding: '10px 16px',
-                            background: 'linear-gradient(135deg, #f59e0b, #d97706)',
-                            color: '#fff', border: 'none', borderRadius: 10,
-                            fontSize: 14, fontWeight: 700, cursor: 'pointer',
-                            display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
-                            transition: 'all 0.2s'
-                          }}
-                        >
-                          {isEntrandoFila ? (
-                            <div style={{ width: 18, height: 18, borderRadius: '50%', border: '2px solid rgba(255,255,255,0.3)', borderTopColor: '#fff', animation: 'spin 0.6s linear infinite' }} />
-                          ) : (
-                            <>
-                              <Icon icon="mdi:clock-plus-outline" width="18" />
-                              Entrar na lista de espera
-                            </>
-                          )}
-                        </button>
+                        <Button variant="outline" fullWidth icon="mdi:clock-plus-outline" loading={isEntrandoFila}
+                          onClick={() => entrarNaFila(aula, diaSelecionado)} style={{ marginTop: 12 }}>
+                          Entrar na lista de espera
+                        </Button>
                       )}
 
                       {/* Estado: na fila — botão sair */}
                       {filaAtiva && (
                         <div style={{ marginTop: 12 }}>
                           <div style={{
-                            padding: '10px 14px', borderRadius: 10, backgroundColor: '#fef3c7',
-                            fontSize: 13, color: '#92400e', textAlign: 'center', marginBottom: 8
+                            padding: '10px 14px', borderRadius: 10, backgroundColor: 'var(--warning-50)',
+                            fontSize: 13, color: 'var(--warning-700)', textAlign: 'center', marginBottom: 8
                           }}>
                             <Icon icon="mdi:clock-outline" width="14" style={{ verticalAlign: 'middle', marginRight: 4 }} />
                             Você é o <strong>{filaAtiva.posicao}º</strong> da fila. Avisaremos por WhatsApp quando abrir uma vaga!
                           </div>
-                          <button
-                            onClick={() => sairDaFila(filaAtiva)}
-                            disabled={isSaindoFila}
-                            style={{
-                              width: '100%', padding: '8px', backgroundColor: 'transparent',
-                              color: '#94a3b8', border: '1px solid #e2e8f0', borderRadius: 8,
-                              fontSize: 12, fontWeight: 600, cursor: 'pointer'
-                            }}
-                          >
-                            {isSaindoFila ? 'Saindo...' : 'Sair da fila'}
-                          </button>
+                          <Button variant="ghost" size="sm" fullWidth loading={isSaindoFila} onClick={() => sairDaFila(filaAtiva)}>
+                            Sair da fila
+                          </Button>
                         </div>
                       )}
                     </div>
@@ -1269,12 +990,12 @@ export default function Agendamento() {
           <div style={{ animation: 'fadeIn 0.3s ease both' }}>
             {meusAgendamentos.length === 0 ? (
               <div style={{
-                textAlign: 'center', padding: 48, background: '#fff', borderRadius: 16,
+                textAlign: 'center', padding: 48, background: 'var(--neutral-0)', borderRadius: 16,
                 boxShadow: '0 1px 3px rgba(0,0,0,0.06)'
               }}>
-                <Icon icon="mdi:calendar-blank-outline" width="56" style={{ color: '#cbd5e1' }} />
-                <p style={{ margin: '16px 0 4px', fontSize: 16, fontWeight: 700, color: '#475569' }}>Nenhum agendamento</p>
-                <p style={{ margin: 0, fontSize: 14, color: '#94a3b8' }}>Escolha um horário na aba "Agendar"</p>
+                <Icon icon="mdi:calendar-blank-outline" width="56" style={{ color: 'var(--neutral-300)' }} />
+                <p style={{ margin: '16px 0 4px', fontSize: 16, fontWeight: 700, color: 'var(--neutral-600)' }}>Nenhum agendamento</p>
+                <p style={{ margin: 0, fontSize: 14, color: 'var(--neutral-400)' }}>Escolha um horário na aba "Agendar"</p>
               </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -1284,51 +1005,34 @@ export default function Agendamento() {
 
                   return (
                     <div key={ag.id} style={{
-                      background: '#fff', borderRadius: 14, padding: 16,
+                      background: 'var(--neutral-0)', borderRadius: 14, padding: 16,
                       boxShadow: '0 1px 4px rgba(0,0,0,0.06)',
-                      border: '1px solid #f1f5f9'
+                      border: '1px solid var(--neutral-100)'
                     }}>
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                           <div style={{
                             width: 44, height: 44, borderRadius: 12,
-                            background: 'linear-gradient(135deg, #22c55e, #16a34a)',
+                            background: 'linear-gradient(135deg, var(--mensalli-green-500), var(--color-brand-fill))',
                             display: 'flex', alignItems: 'center', justifyContent: 'center'
                           }}>
-                            <Icon icon="mdi:check" width="22" style={{ color: '#fff' }} />
+                            <Icon icon="mdi:check" width="22" style={{ color: 'var(--neutral-0)' }} />
                           </div>
                           <div>
-                            <div style={{ fontSize: 15, fontWeight: 700, color: '#1e293b' }}>
+                            <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--neutral-800)' }}>
                               {ag.aula?.descricao || 'Aula'} - {formatarHorario(ag.aula?.horario)}
                             </div>
-                            <div style={{ fontSize: 13, color: '#64748b' }}>
+                            <div style={{ fontSize: 13, color: 'var(--neutral-500)' }}>
                               {DIAS_SEMANA[dataAula.getDay()]}, {formatarDataCurta(dataAula)}
                             </div>
                           </div>
                         </div>
                       </div>
 
-                      <button
-                        onClick={() => cancelarAgendamento(ag)}
-                        disabled={isCancelando}
-                        style={{
-                          width: '100%', marginTop: 12, padding: '10px 16px',
-                          background: '#fef2f2', color: '#ef4444',
-                          border: '1px solid #fecaca', borderRadius: 10,
-                          fontSize: 13, fontWeight: 600, cursor: 'pointer',
-                          display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
-                          transition: 'all 0.2s'
-                        }}
-                      >
-                        {isCancelando ? (
-                          <div style={{ width: 16, height: 16, borderRadius: '50%', border: '2px solid #fecaca', borderTopColor: '#ef4444', animation: 'spin 0.6s linear infinite' }} />
-                        ) : (
-                          <>
-                            <Icon icon="mdi:calendar-remove" width="16" />
-                            Cancelar agendamento
-                          </>
-                        )}
-                      </button>
+                      <Button variant="danger-outline" fullWidth icon="mdi:calendar-remove" loading={isCancelando}
+                        onClick={() => cancelarAgendamento(ag)} style={{ marginTop: 12 }}>
+                        Cancelar agendamento
+                      </Button>
                     </div>
                   )
                 })}
@@ -1341,35 +1045,18 @@ export default function Agendamento() {
       {/* Bottom nav */}
       <div style={{
         position: 'fixed', bottom: 0, left: 0, right: 0,
-        background: '#fff', borderTop: '1px solid #e2e8f0',
+        background: 'var(--neutral-0)', borderTop: '1px solid var(--neutral-200)',
         display: 'flex', justifyContent: 'center', padding: '8px 16px',
         paddingBottom: 'max(8px, env(safe-area-inset-bottom))'
       }}>
-        <button
-          onClick={() => { setEtapa('telefone'); setAluno(null); setMeusAgendamentos([]); setTelefone(''); setNome('') }}
-          style={{
-            background: 'none', border: 'none', color: '#94a3b8',
-            fontSize: 12, fontWeight: 600, cursor: 'pointer',
-            display: 'flex', alignItems: 'center', gap: 4, padding: '8px 16px'
-          }}
-        >
-          <Icon icon="mdi:logout" width="16" />
+        <Button variant="ghost" size="sm" icon="mdi:logout"
+          onClick={() => { setEtapa('telefone'); setAluno(null); setMeusAgendamentos([]); setTelefone(''); setNome('') }}>
           Trocar conta
-        </button>
+        </Button>
       </div>
 
-      {/* Toast */}
-      {toast && (
-        <div style={{
-          position: 'fixed', bottom: 72, left: '50%', transform: 'translateX(-50%)',
-          background: toast.tipo === 'error' ? '#ef4444' : '#22c55e', color: '#fff',
-          padding: '12px 24px', borderRadius: 12, fontSize: 14, fontWeight: 600,
-          boxShadow: '0 4px 16px rgba(0,0,0,0.3)', zIndex: 999,
-          animation: 'fadeIn 0.3s ease', whiteSpace: 'nowrap'
-        }}>
-          {toast.msg}
-        </div>
-      )}
+      {/* Toast (acima do menu de baixo) */}
+      {toastEl}
     </div>
   )
 }

@@ -441,7 +441,7 @@ export default function AgendaNovaContainer() {
         title="Excluir turma"
         message="Tem certeza que deseja excluir esta turma? Alunos fixos e agendamentos futuros serão removidos."
         confirmText="Excluir"
-        confirmColor="#ef4444"
+        confirmColor="var(--danger-500)"
       />
 
       <ConfirmModal
@@ -451,7 +451,7 @@ export default function AgendaNovaContainer() {
         title="Remover aluno fixo"
         message={`Tem certeza que deseja remover ${confirmRemoverFixo?.devedores?.nome?.split(' ')[0] || 'este aluno'} dos fixos desta aula?`}
         confirmText="Remover"
-        confirmColor="#ef4444"
+        confirmColor="var(--danger-500)"
       />
     </div>
   )

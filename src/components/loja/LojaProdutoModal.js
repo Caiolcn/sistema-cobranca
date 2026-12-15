@@ -4,14 +4,16 @@ import { supabase } from '../../supabaseClient'
 import { showToast } from '../../Toast'
 import { uploadPublico } from '../../utils/upload'
 import { formatarBRL } from '../../planosMensalli'
-import Modal from '../../design-system/components/Modal'
+import Modal, { ConfirmDialog } from '../../design-system/components/Modal'
 import Button from '../../design-system/components/Button'
 import Input from '../../design-system/components/Input'
 import Select from '../../design-system/components/Select'
 import Switch from '../../design-system/components/Switch'
 import Checkbox from '../../design-system/components/Checkbox'
 import Badge from '../../design-system/components/Badge'
-import { CATEGORIAS_PADRAO, TIPOS_ITEM, SELECT_PRODUTO, slugDoRotulo, erroDeSchema, MSG_SQL, titulo, dica, campo } from './lojaUtil'
+import Textarea from '../../design-system/components/Textarea'
+import Chips from '../../design-system/components/Chips'
+import { CATEGORIAS_PADRAO, TIPOS_ITEM, SELECT_PRODUTO, slugDoRotulo, erroDeSchema, MSG_SQL, titulo, dica } from './lojaUtil'
 
 // Modal de item da loja: escolha do tipo (4 cards) + formulário por tipo.
 // Grava direto em loja_produtos e devolve a linha salva (com join de planos)
@@ -87,17 +89,18 @@ const inteiroOuNulo = (s) => {
   return isNaN(n) ? null : Math.max(0, n)
 }
 
-const linhaCampo = { display: 'grid', gap: '12px', marginBottom: '14px' }
-const botaoTracejado = { display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 12px', borderRadius: '8px', border: '1px dashed #9ca3af', backgroundColor: '#fff', color: '#374151', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }
-const botaoX = { border: 'none', background: 'none', cursor: 'pointer', color: '#ef4444', padding: '4px', flexShrink: 0 }
+const TURMAS = [{ value: 1, label: '1 horário' }, { value: 2, label: '2 horários' }, { value: 3, label: '3 horários' }, { value: 0, label: 'Livre' }]
+const TIPOS_PERGUNTA = [{ value: 'texto', label: 'Texto livre' }, { value: 'opcao', label: 'Opções' }]
 
 export default function LojaProdutoModal({ isOpen, onClose, produto, planos, modalidades, contratos, userId, proximaOrdem, podeUpload, onSalvo }) {
   const [form, setForm] = useState(FORM_VAZIO)
   const [salvando, setSalvando] = useState(false)
   const [enviando, setEnviando] = useState(false)
+  // "Voltar" com algo preenchido abre um pop-up de confirmação antes de apagar
+  const [confirmarVoltar, setConfirmarVoltar] = useState(false)
 
   useEffect(() => {
-    if (isOpen) setForm(deProduto(produto))
+    if (isOpen) { setForm(deProduto(produto)); setConfirmarVoltar(false) }
   }, [isOpen, produto])
 
   const set = (patch) => setForm(prev => ({ ...prev, ...patch }))
@@ -139,6 +142,18 @@ export default function LojaProdutoModal({ isOpen, onClose, produto, planos, mod
     }
   }
 
+  // Algo foi preenchido além da escolha do tipo? (os valores padrão não contam)
+  const preencheu = !!(
+    form.plano_id || form.nome.trim() || form.descricao.trim() || String(form.valor).trim() || form.imagem_url ||
+    form.variacoes.length || form.campos_extras.length || String(form.estoque).trim() ||
+    form.categoria_avulsa !== 'outros' || form.retirada_presencial ||
+    (form.tipo === 'plano' && (!form.exigir_turma || Number(form.qtd_turmas) !== 1)) ||
+    form.modalidade_id || form.contrato_template_id || String(form.validade_dias).trim() ||
+    form.data_evento || String(form.vagas).trim() || form.local_evento.trim()
+  )
+  const voltarParaTipos = () => { setForm(FORM_VAZIO); setConfirmarVoltar(false) }
+  const pedirVoltar = () => (preencheu ? setConfirmarVoltar(true) : voltarParaTipos())
+
   // ---------- variações ----------
   const setVar = (i, patch) => set({ variacoes: form.variacoes.map((v, k) => (k === i ? { ...v, ...patch } : v)) })
   const temVariacoes = form.variacoes.some(v => v.nome.trim())
@@ -163,7 +178,7 @@ export default function LojaProdutoModal({ isOpen, onClose, produto, planos, mod
       if (new Date(form.data_evento).getTime() <= Date.now()) return 'A data do evento precisa ser no futuro.'
     }
     for (const c of form.campos_extras) {
-      if (!c.rotulo.trim()) return 'Todo campo extra precisa de um rótulo.'
+      if (!c.rotulo.trim()) return 'Escreva a pergunta de cada campo extra.'
       if (c.tipo === 'opcao' && !c.opcoes.split(',').map(s => s.trim()).filter(Boolean).length) return `Informe as opções do campo "${c.rotulo}".`
     }
     return null
@@ -230,16 +245,15 @@ export default function LojaProdutoModal({ isOpen, onClose, produto, planos, mod
   const escolhaTipo = (
     <div>
       <p style={{ ...dica, marginBottom: '14px' }}>O que você quer vender?</p>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: '10px' }}>
+      <div className="loja-tipos">
         {Object.entries(TIPOS_ITEM).map(([id, t]) => (
-          <button key={id} type="button" onClick={() => set({ tipo: id, exigir_turma: id === 'plano' })}
-            style={{ textAlign: 'left', padding: '14px', borderRadius: '12px', border: '1px solid #e5e7eb', backgroundColor: '#fff', cursor: 'pointer', display: 'flex', gap: '12px', alignItems: 'flex-start' }}>
-            <span style={{ width: '38px', height: '38px', borderRadius: '10px', backgroundColor: t.fundo, color: t.cor, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+          <button key={id} type="button" className="loja-tipo" onClick={() => set({ tipo: id, exigir_turma: id === 'plano' })}>
+            <span className="loja-tipo__icone" style={{ backgroundColor: t.fundo, color: t.cor }}>
               <Icon icon={t.icon} width="22" />
             </span>
             <span>
-              <span style={{ display: 'block', fontWeight: 700, fontSize: '14px', color: '#111827' }}>{t.label}</span>
-              <span style={{ display: 'block', fontSize: '12px', color: '#6b7280', lineHeight: 1.45, marginTop: '2px' }}>{t.descricao}</span>
+              <span className="loja-tipo__nome">{t.label}</span>
+              <span className="loja-tipo__desc">{t.descricao}</span>
             </span>
           </button>
         ))}
@@ -250,27 +264,24 @@ export default function LojaProdutoModal({ isOpen, onClose, produto, planos, mod
   const foto = (
     <div>
       <span style={titulo}>Foto</span>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
-        <label style={{
-          width: '96px', height: '96px', borderRadius: '12px', overflow: 'hidden', flexShrink: 0,
+      <div className="loja-foto">
+        <label className={`loja-foto__caixa${form.imagem_url ? ' loja-foto__caixa--com' : ''}`} style={{
           cursor: !podeUpload ? 'not-allowed' : enviando ? 'wait' : 'pointer',
-          border: form.imagem_url ? '1px solid #e5e7eb' : '2px dashed #cbd5e1', backgroundColor: '#f9fafb',
-          display: 'flex', alignItems: 'center', justifyContent: 'center', opacity: enviando || !podeUpload ? 0.6 : 1
+          opacity: enviando || !podeUpload ? 0.6 : 1
         }}>
           {form.imagem_url
-            ? <img src={form.imagem_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-            : <Icon icon={enviando ? 'eos-icons:loading' : 'mdi:image-plus-outline'} width="28" style={{ color: '#9ca3af' }} />}
+            ? <img src={form.imagem_url} alt="" />
+            : <Icon icon={enviando ? 'eos-icons:loading' : 'mdi:image-plus-outline'} width="28" />}
           <input type="file" accept="image/*" onChange={enviarFoto} disabled={enviando || !podeUpload} style={{ display: 'none' }} />
         </label>
-        <div style={{ fontSize: '12px', color: '#6b7280', lineHeight: 1.6 }}>
-          {!podeUpload
-            ? 'Upload desativado enquanto você visualiza a conta de um cliente.'
-            : form.imagem_url ? 'Clique na imagem para trocar.' : 'Quadrada fica melhor. Até 3MB.'}
+        <div className="loja-foto__textos">
+          <span>
+            {!podeUpload
+              ? 'Upload desativado enquanto você visualiza a conta de um cliente.'
+              : form.imagem_url ? 'Toque na imagem para trocar.' : 'Quadrada fica melhor. Até 3MB.'}
+          </span>
           {form.imagem_url && (
-            <div>
-              <button type="button" onClick={() => set({ imagem_url: '' })}
-                style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', padding: 0, fontSize: '12px', textDecoration: 'underline' }}>remover foto</button>
-            </div>
+            <Button variant="danger-soft" size="sm" icon="mdi:trash-can-outline" onClick={() => set({ imagem_url: '' })}>Remover foto</Button>
           )}
         </div>
       </div>
@@ -278,44 +289,37 @@ export default function LojaProdutoModal({ isOpen, onClose, produto, planos, mod
   )
 
   const descricao = (
-    <div>
-      <span style={titulo}>Descrição</span>
-      <textarea value={form.descricao} rows={3} maxLength={600} onChange={(e) => set({ descricao: e.target.value })}
-        placeholder="O que está incluso, para quem é, observações..." style={{ ...campo, resize: 'vertical' }} />
-    </div>
+    <Textarea label="Descrição" value={form.descricao} rows={3} maxLength={600} onChange={(e) => set({ descricao: e.target.value })}
+      placeholder="O que está incluso, para quem é, observações..." />
   )
 
   const camposExtras = (
-    <div style={{ borderTop: '1px solid #f1f5f9', paddingTop: '14px' }}>
+    <div className="loja-modal__secao">
       <span style={titulo}>Campos extras do cadastro</span>
       <p style={dica}>Perguntas a mais na hora da compra. Ex.: "Tamanho da camiseta", "Graduação", "Restrição alimentar".</p>
       {form.campos_extras.map((c, i) => (
-        <div key={i} style={{ padding: '10px', borderRadius: '10px', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', marginBottom: '8px' }}>
-          <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '8px' }}>
-            <input value={c.rotulo} maxLength={60} onChange={(e) => setExtra(i, { rotulo: e.target.value })} placeholder="Rótulo da pergunta" style={campo} />
-            <select value={c.tipo} onChange={(e) => setExtra(i, { tipo: e.target.value })} style={{ ...campo, width: 'auto', flex: '0 0 auto' }}>
-              <option value="texto">Texto livre</option>
-              <option value="opcao">Opções</option>
-            </select>
-            <button type="button" onClick={() => set({ campos_extras: form.campos_extras.filter((_, k) => k !== i) })} aria-label="Remover campo" style={botaoX}>
-              <Icon icon="mdi:close" width="20" />
-            </button>
+        <div key={i} className="loja-pergunta">
+          <div className="loja-pergunta__linha">
+            <Input value={c.rotulo} maxLength={60} onChange={(e) => setExtra(i, { rotulo: e.target.value })} placeholder="Pergunta" aria-label="Pergunta" />
+            <Button variant="ghost" size="sm" icon="mdi:close" iconOnly aria-label="Remover pergunta"
+              onClick={() => set({ campos_extras: form.campos_extras.filter((_, k) => k !== i) })} />
           </div>
+          <Chips aria-label="Tipo de resposta" items={TIPOS_PERGUNTA} value={c.tipo} onChange={(v) => setExtra(i, { tipo: v })} />
           {c.tipo === 'opcao' && (
-            <input value={c.opcoes} onChange={(e) => setExtra(i, { opcoes: e.target.value })} placeholder="Opções separadas por vírgula. Ex.: P, M, G, GG" style={{ ...campo, marginBottom: '8px' }} />
+            <Input value={c.opcoes} onChange={(e) => setExtra(i, { opcoes: e.target.value })} placeholder="Opções separadas por vírgula. Ex.: P, M, G, GG" aria-label="Opções" />
           )}
           <Checkbox checked={c.obrigatorio} onChange={(e) => setExtra(i, { obrigatorio: e.target.checked })} label="Obrigatório" />
         </div>
       ))}
-      <button type="button" style={botaoTracejado} onClick={() => set({ campos_extras: [...form.campos_extras, { rotulo: '', tipo: 'texto', opcoes: '', obrigatorio: false }] })}>
-        <Icon icon="mdi:plus" width="16" /> Adicionar pergunta
-      </button>
+      <Button variant="outline" size="sm" icon="mdi:plus" onClick={() => set({ campos_extras: [...form.campos_extras, { rotulo: '', tipo: 'texto', opcoes: '', obrigatorio: false }] })}>
+        Adicionar pergunta
+      </Button>
     </div>
   )
 
   const formPlanoOuPacote = (
     <>
-      <div style={linhaCampo}>
+      <div className="loja-modal__grupo">
         <Select
           label={form.tipo === 'plano' ? 'Plano vendido' : 'Pacote vendido'}
           placeholder={planosDoTipo.length ? 'Escolha...' : (form.tipo === 'plano' ? 'Nenhum plano recorrente ativo' : 'Nenhum pacote ativo')}
@@ -331,11 +335,11 @@ export default function LojaProdutoModal({ isOpen, onClose, produto, planos, mod
           helper={!planosDoTipo.length ? 'Cadastre em Configurações › Planos.' : undefined}
         />
         {planoSel && (
-          <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', padding: '10px 12px', borderRadius: '10px', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', fontSize: '13px', color: '#475569' }}>
-            <span><strong style={{ color: '#111827' }}>Preço:</strong> {formatarBRL(planoSel.valor)}</span>
-            {form.tipo === 'plano' && <span><strong style={{ color: '#111827' }}>Ciclo:</strong> {planoSel.ciclo_cobranca || 'mensal'}</span>}
-            {form.tipo === 'pacote' && <span><strong style={{ color: '#111827' }}>Aulas:</strong> {planoSel.numero_aulas || '—'}</span>}
-            <span style={{ color: '#94a3b8' }}>Vem do plano; para mudar, edite em Planos.</span>
+          <div className="loja-plano-info">
+            <span><strong>Preço:</strong> {formatarBRL(planoSel.valor)}</span>
+            {form.tipo === 'plano' && <span><strong>Ciclo:</strong> {planoSel.ciclo_cobranca || 'mensal'}</span>}
+            {form.tipo === 'pacote' && <span><strong>Aulas:</strong> {planoSel.numero_aulas || '—'}</span>}
+            <span className="loja-plano-info__nota">Vem do plano; para mudar, edite em Planos.</span>
           </div>
         )}
         <Input label="Nome de exibição na loja" value={form.nome} maxLength={80} onChange={(e) => set({ nome: e.target.value })} placeholder={planoSel?.nome || 'Ex.: Plano Mensal Muay Thai'} />
@@ -344,24 +348,14 @@ export default function LojaProdutoModal({ isOpen, onClose, produto, planos, mod
       </div>
 
       {form.tipo === 'plano' && (
-        <div style={{ ...linhaCampo, borderTop: '1px solid #f1f5f9', paddingTop: '14px' }}>
+        <div className="loja-modal__grupo loja-modal__secao">
           <Switch checked={form.exigir_turma} onChange={(e) => set({ exigir_turma: e.target.checked })}
             label="Aluno escolhe turma depois de pagar" description="Ele vê os horários com vaga e já entra na turma fixa." labelPosition="left" />
           {form.exigir_turma && (
             <>
               <div>
                 <span style={titulo}>Quantas turmas ele escolhe</span>
-                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                  {[[1, '1 horário'], [2, '2 horários'], [3, '3 horários'], [0, 'Livre']].map(([n, label]) => {
-                    const ativo = Number(form.qtd_turmas) === n
-                    return (
-                      <button key={n} type="button" onClick={() => set({ qtd_turmas: n })}
-                        style={{ padding: '8px 14px', borderRadius: '10px', cursor: 'pointer', fontSize: '13px', fontWeight: 600, border: ativo ? '2px solid #111827' : '1px solid #d1d5db', backgroundColor: ativo ? '#111827' : '#fff', color: ativo ? '#fff' : '#374151' }}>
-                        {label}
-                      </button>
-                    )
-                  })}
-                </div>
+                <Chips aria-label="Quantas turmas ele escolhe" items={TURMAS} value={Number(form.qtd_turmas)} onChange={(n) => set({ qtd_turmas: n })} />
               </div>
               <Select label="Modalidade das turmas (opcional)" placeholder="Todas as modalidades" clearable
                 options={(modalidades || []).map(m => ({ value: m.id, label: m.nome }))}
@@ -377,7 +371,7 @@ export default function LojaProdutoModal({ isOpen, onClose, produto, planos, mod
       )}
 
       {form.tipo === 'pacote' && (
-        <div style={{ ...linhaCampo, borderTop: '1px solid #f1f5f9', paddingTop: '14px' }}>
+        <div className="loja-modal__grupo loja-modal__secao">
           <Input label="Validade em dias (opcional)" type="number" min="1" value={form.validade_dias} onChange={(e) => set({ validade_dias: e.target.value })} placeholder="Ex.: 90" helper="Só informativo na vitrine." />
         </div>
       )}
@@ -386,7 +380,7 @@ export default function LojaProdutoModal({ isOpen, onClose, produto, planos, mod
 
   const formProduto = (
     <>
-      <div style={linhaCampo}>
+      <div className="loja-modal__grupo">
         <Input label="Nome" value={form.nome} maxLength={80} onChange={(e) => set({ nome: e.target.value })} placeholder="Ex.: Camiseta oficial" />
         <Input label="Preço" prefix="R$" inputMode="decimal" value={form.valor} onChange={(e) => set({ valor: e.target.value })} placeholder="0,00" />
         {descricao}
@@ -396,22 +390,21 @@ export default function LojaProdutoModal({ isOpen, onClose, produto, planos, mod
           helper="Vai para a cobrança avulsa quando vender." />
       </div>
 
-      <div style={{ ...linhaCampo, borderTop: '1px solid #f1f5f9', paddingTop: '14px' }}>
+      <div className="loja-modal__grupo loja-modal__secao">
         <div>
           <span style={titulo}>Variações</span>
           <p style={dica}>Tamanho, cor, sabor... Estoque em branco = ilimitado.</p>
           {form.variacoes.map((v, i) => (
-            <div key={i} style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '8px' }}>
-              <input value={v.nome} maxLength={40} onChange={(e) => setVar(i, { nome: e.target.value })} placeholder="Ex.: M" style={campo} />
-              <input value={v.estoque} type="number" min="0" onChange={(e) => setVar(i, { estoque: e.target.value })} placeholder="Estoque" style={{ ...campo, flex: '0 0 110px' }} />
-              <button type="button" onClick={() => set({ variacoes: form.variacoes.filter((_, k) => k !== i) })} aria-label="Remover variação" style={botaoX}>
-                <Icon icon="mdi:close" width="20" />
-              </button>
+            <div key={i} className="loja-variacao">
+              <Input value={v.nome} maxLength={40} onChange={(e) => setVar(i, { nome: e.target.value })} placeholder="Ex.: M" aria-label="Variação" />
+              <Input className="loja-variacao__estoque" value={v.estoque} type="number" min="0" inputMode="numeric" onChange={(e) => setVar(i, { estoque: e.target.value })} placeholder="Estoque" aria-label="Estoque" />
+              <Button variant="ghost" size="sm" icon="mdi:close" iconOnly aria-label="Remover variação"
+                onClick={() => set({ variacoes: form.variacoes.filter((_, k) => k !== i) })} />
             </div>
           ))}
-          <button type="button" style={botaoTracejado} onClick={() => set({ variacoes: [...form.variacoes, { nome: '', estoque: '' }] })}>
-            <Icon icon="mdi:plus" width="16" /> Adicionar variação
-          </button>
+          <Button variant="outline" size="sm" icon="mdi:plus" onClick={() => set({ variacoes: [...form.variacoes, { nome: '', estoque: '' }] })}>
+            Adicionar variação
+          </Button>
         </div>
         {!temVariacoes && (
           <Input label="Estoque geral (opcional)" type="number" min="0" value={form.estoque} onChange={(e) => set({ estoque: e.target.value })} placeholder="Em branco = ilimitado" />
@@ -423,12 +416,12 @@ export default function LojaProdutoModal({ isOpen, onClose, produto, planos, mod
   )
 
   const formEvento = (
-    <div style={linhaCampo}>
+    <div className="loja-modal__grupo">
       <Input label="Nome" value={form.nome} maxLength={80} onChange={(e) => set({ nome: e.target.value })} placeholder="Ex.: Aulão de Carnaval" />
       <Input label="Preço" prefix="R$" inputMode="decimal" value={form.valor} onChange={(e) => set({ valor: e.target.value })} placeholder="0,00" />
       {descricao}
       {foto}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px' }}>
+      <div className="loja-modal__dupla">
         <Input label="Data e hora" type="datetime-local" value={form.data_evento} onChange={(e) => set({ data_evento: e.target.value })} />
         <Input label="Vagas (opcional)" type="number" min="1" value={form.vagas} onChange={(e) => set({ vagas: e.target.value })} placeholder="Em branco = ilimitado" />
       </div>
@@ -437,18 +430,14 @@ export default function LojaProdutoModal({ isOpen, onClose, produto, planos, mod
   )
 
   return (
-    <Modal isOpen={isOpen} onClose={salvando ? undefined : onClose} size="lg"
+    <Modal isOpen={isOpen} onClose={salvando ? undefined : onClose} size="lg" closeOnEsc={!confirmarVoltar}
       title={editando ? 'Editar item' : 'Novo item'}
       subtitle={tipoInfo ? tipoInfo.descricao : 'Escolha o tipo e preencha os dados.'}>
       <Modal.Body>
         {!form.tipo ? escolhaTipo : (
           <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '14px' }}>
+            <div className="loja-modal__tipo">
               <Badge customColor={tipoInfo.fundo} customTextColor={tipoInfo.cor} icon={tipoInfo.icon} size="md">{tipoInfo.label}</Badge>
-              {!editando && (
-                <button type="button" onClick={() => set({ tipo: null })}
-                  style={{ background: 'none', border: 'none', color: '#2563eb', cursor: 'pointer', padding: 0, fontSize: '12px', textDecoration: 'underline' }}>trocar tipo</button>
-              )}
             </div>
             {(form.tipo === 'plano' || form.tipo === 'pacote') && formPlanoOuPacote}
             {form.tipo === 'produto' && formProduto}
@@ -457,10 +446,27 @@ export default function LojaProdutoModal({ isOpen, onClose, produto, planos, mod
           </div>
         )}
       </Modal.Body>
+      {/* Item novo com tipo escolhido: "Voltar" leva de volta à escolha do tipo
+          e começa do zero (perguntas, variações e campos de um tipo não passam
+          para o outro); se algo foi preenchido, confirma antes num pop-up.
+          Fechar fica no X do topo. Na escolha do tipo e na edição: "Cancelar". */}
       <Modal.Footer>
-        <Button variant="outline" onClick={onClose} disabled={salvando}>Cancelar</Button>
+        {form.tipo && !editando
+          ? <Button variant="outline" icon="mdi:arrow-left" onClick={pedirVoltar} disabled={salvando}>Voltar</Button>
+          : <Button variant="outline" onClick={onClose} disabled={salvando}>Cancelar</Button>}
         {form.tipo && <Button variant="primary" onClick={salvar} loading={salvando}>{editando ? 'Salvar' : 'Adicionar à loja'}</Button>}
       </Modal.Footer>
+
+      <ConfirmDialog
+        isOpen={confirmarVoltar}
+        onClose={() => setConfirmarVoltar(false)}
+        onConfirm={voltarParaTipos}
+        variant="danger"
+        title="Voltar e perder o que preencheu?"
+        description="Tudo o que você preencheu neste item vai ser apagado."
+        confirmLabel="Voltar"
+        cancelLabel="Continuar editando"
+      />
     </Modal>
   )
 }

@@ -3,42 +3,50 @@ import { useUser } from './contexts/UserContext'
 import { useUserPlan } from './hooks/useUserPlan'
 import { supabase } from './supabaseClient'
 import useWindowSize from './hooks/useWindowSize'
-import { Icon } from '@iconify/react'
 import whatsappService from './services/whatsappService'
 import { showToast } from './Toast'
 import ConfirmModal from './ConfirmModal'
 import Button from './design-system/components/Button'
 import Checkbox from './design-system/components/Checkbox'
 import Select from './design-system/components/Select'
+import Modal from './design-system/components/Modal'
+import Tabs from './design-system/components/Tabs'
+import Chips from './design-system/components/Chips'
+import SearchInput from './design-system/components/SearchInput'
+import Input from './design-system/components/Input'
+import Textarea from './design-system/components/Textarea'
+import Badge from './design-system/components/Badge'
+import Alert from './design-system/components/Alert'
+import EmptyState from './design-system/components/EmptyState'
 import DateField from './components/DateField'
-import './design-system/components/Input.css' // .ds-input-label usado na seção de boas-vindas
+import './CRM.css'
 
 // Colunas do CRM de Leads (fluxo manual/bot/landing)
 const COLUNAS_LEADS = [
-  { id: 'novo', titulo: 'Novo', cor: '#3b82f6', bg: '#eff6ff' },
-  { id: 'em_contato', titulo: 'Em contato', cor: '#f59e0b', bg: '#fffbeb' },
-  { id: 'convertido', titulo: 'Convertido', cor: '#10b981', bg: '#ecfdf5' },
-  { id: 'perdido', titulo: 'Perdido', cor: '#6b7280', bg: '#f3f4f6' }
+  { id: 'novo', titulo: 'Novo', cor: 'var(--info-500)' },
+  { id: 'em_contato', titulo: 'Em contato', cor: 'var(--warning-500)' },
+  { id: 'convertido', titulo: 'Convertido', cor: 'var(--mensalli-green-500)' },
+  { id: 'perdido', titulo: 'Perdido', cor: 'var(--neutral-400)' }
 ]
 
 // Colunas do CRM de Experimentais (fluxo do link de agendamento)
 // "nao_marcou / agendado / compareceu" são derivadas de agendamentos (read-only)
 // "convertido / perdido" são ações manuais (drag habilita)
 const COLUNAS_EXP = [
-  { id: 'nao_marcou', titulo: 'Não marcou', cor: '#6b7280', bg: '#f3f4f6', derivada: true },
-  { id: 'agendado', titulo: 'Agendado', cor: '#3b82f6', bg: '#eff6ff', derivada: true },
-  { id: 'compareceu', titulo: 'Compareceu', cor: '#8b5cf6', bg: '#f5f3ff', derivada: true },
-  { id: 'convertido', titulo: 'Convertido', cor: '#10b981', bg: '#ecfdf5', derivada: false },
-  { id: 'perdido', titulo: 'Perdido', cor: '#6b7280', bg: '#f3f4f6', derivada: false }
+  { id: 'nao_marcou', titulo: 'Não marcou', cor: 'var(--neutral-400)', derivada: true },
+  { id: 'agendado', titulo: 'Agendado', cor: 'var(--info-500)', derivada: true },
+  { id: 'compareceu', titulo: 'Compareceu', cor: 'var(--info-700)', derivada: true },
+  { id: 'convertido', titulo: 'Convertido', cor: 'var(--mensalli-green-500)', derivada: false },
+  { id: 'perdido', titulo: 'Perdido', cor: 'var(--neutral-400)', derivada: false }
 ]
 
 // Colunas do CRM de Alunos (alunos ativos — pipeline de retenção/frequência)
 // Todas derivadas (read-only): classificadas por agendamentos + mensalidade vencida.
 // Precedência: em_risco > agendado > nao_retorno (atraso nunca fica escondido)
 const COLUNAS_ALUNOS = [
-  { id: 'agendado', titulo: 'Agendados', cor: '#3b82f6', bg: '#eff6ff' },
-  { id: 'nao_retorno', titulo: 'Não retorno', cor: '#f59e0b', bg: '#fffbeb' },
-  { id: 'em_risco', titulo: 'Em risco / Atrasado', cor: '#ef4444', bg: '#fef2f2' }
+  { id: 'agendado', titulo: 'Agendados', cor: 'var(--info-500)' },
+  { id: 'nao_retorno', titulo: 'Não retorno', cor: 'var(--warning-500)' },
+  { id: 'em_risco', titulo: 'Em atraso', cor: 'var(--danger-500)' }
 ]
 
 // Dias sem aula a partir dos quais um aluno em "Não retorno" vira alerta (vermelho)
@@ -50,14 +58,6 @@ const ORIGEM_LABEL = {
   landing_page: 'Landing Page',
   agendamento: 'Link de Agendamento',
   indicacao: 'Indicação'
-}
-
-const ORIGEM_ICON = {
-  manual: 'mdi:account-plus',
-  whatsapp_bot: 'mdi:robot-happy',
-  landing_page: 'mdi:web',
-  agendamento: 'mdi:calendar-plus',
-  indicacao: 'mdi:account-arrow-right'
 }
 
 function formatarData(dataIso) {
@@ -78,7 +78,7 @@ function diasAtras(dataIso) {
 export default function CRM() {
   const { userId } = useUser()
   const { isLocked } = useUserPlan()
-  const { isSmallScreen } = useWindowSize()
+  const { isMobile } = useWindowSize()
   const crmLocked = isLocked('premium')
 
   const [activeTab, setActiveTab] = useState('leads') // 'leads' | 'experimentais' | 'alunos'
@@ -206,8 +206,6 @@ export default function CRM() {
       const futuros = confirmados.filter(a => new Date(a.data + 'T00:00:00') >= hoje)
       const passados = confirmados.filter(a => new Date(a.data + 'T00:00:00') < hoje)
 
-      const corBadge = '#6b7280'
-      const bgBadge = '#f3f4f6'
       let badge = null
       let colunaDerivada = 'nao_marcou'
 
@@ -216,7 +214,7 @@ export default function CRM() {
         const dias = Math.floor((new Date(proxima.data + 'T00:00:00') - hoje) / (1000 * 60 * 60 * 24))
         badge = {
           texto: dias === 0 ? 'Aula hoje' : dias === 1 ? 'Aula amanhã' : `Aula em ${dias}d`,
-          cor: corBadge, bg: bgBadge, data: proxima.data, aula_id: proxima.aula_id
+          tom: 'info', data: proxima.data, aula_id: proxima.aula_id
         }
         colunaDerivada = 'agendado'
       } else if (passados.length > 0) {
@@ -224,14 +222,14 @@ export default function CRM() {
         const dias = diasAtras(ultima.data)
         badge = {
           texto: dias === 0 ? 'Fez aula hoje' : `Fez aula há ${dias}d`,
-          cor: corBadge, bg: bgBadge, data: ultima.data, aula_id: ultima.aula_id
+          tom: 'default', data: ultima.data, aula_id: ultima.aula_id
         }
         colunaDerivada = 'compareceu'
       } else {
         const dias = diasAtras(lead.created_at?.substring(0, 10))
         badge = {
           texto: dias > 0 ? `Não marcou aula • há ${dias}d` : 'Não marcou aula • hoje',
-          cor: corBadge, bg: bgBadge, icone: 'mdi:calendar-remove'
+          tom: 'default', icone: 'mdi:calendar-remove'
         }
         colunaDerivada = 'nao_marcou'
       }
@@ -273,7 +271,7 @@ export default function CRM() {
         const dias = diasAtras(m.data_vencimento.substring(0, 10))
         badge = {
           texto: dias > 0 ? `Vencido há ${dias}d` : 'Vence hoje',
-          cor: '#b91c1c', bg: '#fee2e2', icone: 'mdi:cash-remove'
+          tom: 'danger', icone: 'mdi:cash-remove'
         }
       } else if (futuros.length > 0) {
         coluna = 'agendado'
@@ -281,7 +279,7 @@ export default function CRM() {
         const dias = Math.floor((new Date(proxima.data + 'T00:00:00') - hoje) / (1000 * 60 * 60 * 24))
         badge = {
           texto: dias === 0 ? 'Aula hoje' : dias === 1 ? 'Aula amanhã' : `Aula em ${dias}d`,
-          cor: '#1d4ed8', bg: '#eff6ff', data: proxima.data, aula_id: proxima.aula_id
+          tom: 'info', data: proxima.data, aula_id: proxima.aula_id
         }
       } else {
         coluna = 'nao_retorno'
@@ -291,11 +289,11 @@ export default function CRM() {
           const alerta = dias > DIAS_ALERTA_RETORNO
           badge = {
             texto: dias === 0 ? 'Fez aula hoje' : `Fez aula há ${dias}d`,
-            cor: alerta ? '#b45309' : '#6b7280', bg: alerta ? '#fffbeb' : '#f3f4f6',
+            tom: alerta ? 'warning' : 'default',
             data: ultima.data, aula_id: ultima.aula_id, icone: alerta ? 'mdi:alert' : 'mdi:calendar-check'
           }
         } else {
-          badge = { texto: 'Sem aula agendada', cor: '#b45309', bg: '#fffbeb', icone: 'mdi:calendar-remove' }
+          badge = { texto: 'Sem aula agendada', tom: 'warning', icone: 'mdi:calendar-remove' }
         }
       }
 
@@ -539,21 +537,14 @@ export default function CRM() {
 
   if (crmLocked) {
     return (
-      <div style={{ padding: isSmallScreen ? '16px' : '24px', flex: 1, width: '100%', backgroundColor: '#ffffff', minHeight: '100vh', boxSizing: 'border-box' }}>
-        <div style={{ backgroundColor: 'white', borderRadius: '12px', padding: '60px 40px', textAlign: 'center', border: '1px solid #e5e7eb', maxWidth: '500px', margin: '40px auto' }}>
-          <div style={{ width: '64px', height: '64px', borderRadius: '50%', backgroundColor: '#fff3e0', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 20px auto' }}>
-            <Icon icon="mdi:lock" width="32" style={{ color: '#ff9800' }} />
-          </div>
-          <h2 style={{ margin: '0 0 12px', fontSize: '22px', fontWeight: '600', color: '#1a1a1a' }}>CRM</h2>
-          <p style={{ margin: '0 0 24px', fontSize: '15px', color: '#666', lineHeight: '1.6' }}>
-            Capture leads do bot e experimentais do link de agendamento em um funil visual.
-            Disponível no plano <strong>Premium</strong>.
-          </p>
-          <button onClick={() => window.location.href = '/app/configuracao?aba=assinatura'}
-            style={{ padding: '12px 32px', backgroundColor: '#ff9800', color: 'white', border: 'none', borderRadius: '8px', fontSize: '15px', fontWeight: '600', cursor: 'pointer' }}>
-            Fazer Upgrade
-          </button>
-        </div>
+      <div className="crm-pagina">
+        <EmptyState
+          variant="forbidden"
+          size="large"
+          title="CRM"
+          description={<>Capture leads do bot e experimentais do link de agendamento em um funil visual. Disponível no plano <strong>Premium</strong>.</>}
+          action={<Button variant="primary" onClick={() => { window.location.href = '/app/configuracao?aba=assinatura' }}>Fazer upgrade</Button>}
+        />
       </div>
     )
   }
@@ -563,86 +554,61 @@ export default function CRM() {
   const countExp = leadsExperimental.length
   const countAlunos = alunos.length
 
+  const TITULOS = {
+    leads: { titulo: 'Leads', sub: `${countLeads} ${countLeads === 1 ? 'lead' : 'leads'} do bot do WhatsApp, landing page ou cadastro manual` },
+    experimentais: { titulo: 'Experimentais', sub: `${countExp} ${countExp === 1 ? 'pessoa veio' : 'pessoas vieram'} pelo link de agendamento e ainda não ${countExp === 1 ? 'virou' : 'viraram'} aluno` },
+    alunos: { titulo: 'Alunos', sub: `${countAlunos} ${countAlunos === 1 ? 'aluno ativo' : 'alunos ativos'}: quem tem aula marcada, quem sumiu e quem está com pagamento atrasado` }
+  }
+
+  const situLeadModal = leadEditando?.id && leadEditando.origem === 'agendamento' ? situacaoExperimental[leadEditando.id] : null
+  const aulaLeadModal = situLeadModal?.badge?.aula_id ? aulasMap[situLeadModal.badge.aula_id] : null
+  const experimentalAberto = leadEditando?.id && leadEditando.origem === 'agendamento' && leadEditando.status !== 'convertido' && leadEditando.status !== 'perdido'
+
   return (
-    <div style={{ padding: isSmallScreen ? '16px' : '24px', flex: 1, width: '100%', backgroundColor: '#ffffff', minHeight: '100vh', boxSizing: 'border-box' }}>
-      {/* Tabs Leads / Experimentais */}
-      <div style={{ marginBottom: '20px' }}>
-        {isSmallScreen ? (
-          <select
-            value={activeTab}
-            onChange={e => setActiveTab(e.target.value)}
-            style={{
-              width: '100%',
-              padding: '12px 40px 12px 16px',
-              borderRadius: '10px',
-              border: '1px solid #e5e7eb',
-              fontSize: '14px',
-              fontWeight: '600',
-              color: '#1a1a1a',
-              backgroundColor: 'white',
-              cursor: 'pointer',
-              appearance: 'none',
-              WebkitAppearance: 'none',
-              backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24'%3E%3Cpath fill='%23666' d='M7 10l5 5 5-5z'/%3E%3C/svg%3E")`,
-              backgroundRepeat: 'no-repeat',
-              backgroundPosition: 'right 12px center',
-              backgroundSize: '20px',
-              boxSizing: 'border-box'
-            }}
-          >
-            <option value="leads">Leads ({countLeads})</option>
-            <option value="experimentais">Experimentais ({countExp})</option>
-            <option value="alunos">Alunos ({countAlunos})</option>
-          </select>
-        ) : (
-          <div style={{ display: 'inline-flex', gap: '4px', backgroundColor: '#f3f4f6', borderRadius: '10px', padding: '4px' }}>
-            {[
-              { id: 'leads', label: `Leads (${countLeads})`, icon: 'mdi:account-multiple' },
-              { id: 'experimentais', label: `Experimentais (${countExp})`, icon: 'mdi:calendar-account' },
-              { id: 'alunos', label: `Alunos (${countAlunos})`, icon: 'mdi:account-school' }
-            ].map(tab => (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                style={{
-                  padding: '8px 20px',
-                  backgroundColor: activeTab === tab.id ? 'white' : 'transparent',
-                  color: activeTab === tab.id ? '#1a1a1a' : '#555',
-                  border: 'none',
-                  borderRadius: '8px',
-                  cursor: 'pointer',
-                  fontSize: '14px',
-                  fontWeight: activeTab === tab.id ? '600' : '400',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  whiteSpace: 'nowrap',
-                  transition: 'all 0.2s',
-                  boxShadow: activeTab === tab.id ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
-                  opacity: activeTab === tab.id ? 1 : 0.75
-                }}
-              >
-                <Icon icon={tab.icon} width={18} />
-                {tab.label}
-              </button>
-            ))}
-          </div>
-        )}
+    <div className="crm-pagina">
+      <div className="crm-cabecalho">
+        <h2>{TITULOS[activeTab].titulo}</h2>
+        <p>{TITULOS[activeTab].sub}</p>
+      </div>
+
+      <div className="crm-barra">
+        <Tabs
+          variant="segmented"
+          value={activeTab}
+          onChange={setActiveTab}
+          fullWidth={isMobile}
+          items={[
+            { value: 'leads', label: 'Leads', icon: isMobile ? undefined : 'mdi:account-multiple-outline' },
+            { value: 'experimentais', label: 'Experimentais', icon: isMobile ? undefined : 'mdi:calendar-account-outline' },
+            { value: 'alunos', label: 'Alunos', icon: isMobile ? undefined : 'mdi:account-school-outline' }
+          ]}
+        />
+        <div className="crm-acoes">
+          <SearchInput
+            className="crm-busca"
+            placeholder="Buscar nome ou telefone..."
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
+          />
+          {activeTab === 'leads' && (
+            <Button variant="primary" icon="mdi:plus" onClick={abrirNovo}>Novo lead</Button>
+          )}
+        </div>
       </div>
 
       {activeTab === 'leads' && (
         <AbaLeads
           leads={filtrarPorBusca(leadsManual)}
-          busca={busca} setBusca={setBusca}
+          buscando={!!busca}
           abrirNovo={abrirNovo} abrirLead={abrirLead}
           moverLead={moverLeadManual} loading={loading}
-          isSmallScreen={isSmallScreen}
+          isMobile={isMobile}
         />
       )}
       {activeTab === 'experimentais' && (
         <AbaExperimentais
           leads={filtrarPorBusca(leadsExperimental)}
-          busca={busca} setBusca={setBusca}
+          buscando={!!busca}
           abrirLead={abrirLead}
           moverLead={moverExperimental}
           situacao={situacaoExperimental}
@@ -650,318 +616,202 @@ export default function CRM() {
           abrirWhatsApp={abrirWhatsApp}
           abrirConverter={abrirConverter}
           loading={loading}
-          isSmallScreen={isSmallScreen}
+          isMobile={isMobile}
         />
       )}
       {activeTab === 'alunos' && (
         <AbaAlunos
           alunos={filtrarPorBusca(alunos)}
-          busca={busca} setBusca={setBusca}
+          buscando={!!busca}
           situacao={situacaoAluno}
           aulasMap={aulasMap}
           abrirWhatsApp={abrirWhatsAppAluno}
           loading={loading}
-          isSmallScreen={isSmallScreen}
+          isMobile={isMobile}
         />
       )}
 
       {/* Modal de edição do lead */}
-      {modalAberto && leadEditando && (
-        <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: '16px' }}
-          onClick={() => setModalAberto(false)}>
-          <div onClick={(e) => e.stopPropagation()}
-            style={{ backgroundColor: 'white', borderRadius: '12px', padding: '24px', maxWidth: '500px', width: '100%', maxHeight: '90vh', overflowY: 'auto' }}>
-            <h3 style={{ margin: '0 0 16px', fontSize: '18px', fontWeight: '600', color: '#1a1a1a' }}>
-              {leadEditando.id ? 'Editar lead' : 'Novo lead'}
-            </h3>
-
-            {leadEditando.id && leadEditando.origem === 'agendamento' && situacaoExperimental[leadEditando.id]?.badge && (() => {
-              const situ = situacaoExperimental[leadEditando.id]
-              const aula = situ.badge.aula_id ? aulasMap[situ.badge.aula_id] : null
-              return (
-                <div style={{ backgroundColor: situ.badge.bg, borderLeft: `3px solid ${situ.badge.cor}`, padding: '12px', borderRadius: '6px', marginBottom: '16px' }}>
-                  <div style={{ fontSize: '13px', fontWeight: '600', color: situ.badge.cor, marginBottom: '4px' }}>
-                    {situ.badge.texto}
+      <Modal
+        isOpen={modalAberto && !!leadEditando}
+        onClose={() => setModalAberto(false)}
+        title={leadEditando?.id ? 'Editar lead' : 'Novo lead'}
+        size="md"
+      >
+        {leadEditando && (
+          <>
+            <Modal.Body>
+              <div className="crm-form">
+                {situLeadModal?.badge && (
+                  <div className="crm-situacao">
+                    <Badge variant={situLeadModal.badge.tom || 'default'} icon={situLeadModal.badge.icone || 'mdi:calendar-clock'}>
+                      {situLeadModal.badge.texto}
+                    </Badge>
+                    {situLeadModal.badge.data && aulaLeadModal && (
+                      <span>{formatarData(situLeadModal.badge.data)} · {aulaLeadModal.horario?.substring(0, 5)} · {aulaLeadModal.descricao || 'Aula'}</span>
+                    )}
+                    <span>{situLeadModal.passados} {situLeadModal.passados === 1 ? 'aula feita' : 'aulas feitas'} · {situLeadModal.futuros} {situLeadModal.futuros === 1 ? 'agendada' : 'agendadas'}</span>
                   </div>
-                  {situ.badge.data && aula && (
-                    <div style={{ fontSize: '12px', color: '#444' }}>
-                      {formatarData(situ.badge.data)} • {aula.horario?.substring(0, 5)} • {aula.descricao || 'Aula'}
-                    </div>
-                  )}
-                  <div style={{ fontSize: '11px', color: '#666', marginTop: '4px' }}>
-                    Total: {situ.passados} realizadas, {situ.futuros} agendadas
+                )}
+
+                <Input label="Nome" required value={leadEditando.nome || ''}
+                  onChange={(e) => setLeadEditando({ ...leadEditando, nome: e.target.value })} />
+                <Input label="Telefone" type="tel" value={leadEditando.telefone || ''}
+                  onChange={(e) => setLeadEditando({ ...leadEditando, telefone: e.target.value })} />
+                <Input label="E-mail" type="email" value={leadEditando.email || ''}
+                  onChange={(e) => setLeadEditando({ ...leadEditando, email: e.target.value })} />
+                <Input label="Interesse" value={leadEditando.interesse || ''}
+                  placeholder="Ex.: aula experimental, valores..."
+                  onChange={(e) => setLeadEditando({ ...leadEditando, interesse: e.target.value })} />
+                {leadEditando.origem !== 'agendamento' && (
+                  <Select
+                    label="Etapa"
+                    value={leadEditando.status === 'experimental' ? 'em_contato' : (leadEditando.status || 'novo')}
+                    onChange={(v) => setLeadEditando({ ...leadEditando, status: v })}
+                    options={COLUNAS_LEADS.map(c => ({ value: c.id, label: c.titulo }))}
+                  />
+                )}
+                <Textarea label="Observações" rows={3} value={leadEditando.observacoes || ''}
+                  onChange={(e) => setLeadEditando({ ...leadEditando, observacoes: e.target.value })} />
+
+                {experimentalAberto && (
+                  <div className="crm-form__acoes">
+                    {leadEditando.telefone && (
+                      <Button variant="whatsapp" icon="ic:baseline-whatsapp" onClick={() => abrirWhatsApp(leadEditando)}>WhatsApp</Button>
+                    )}
+                    {leadEditando.convertido_em_devedor_id && (
+                      <Button variant="outline" icon="mdi:check-circle-outline" onClick={() => abrirConverter(leadEditando)}>Converter em aluno</Button>
+                    )}
+                    <Button variant="ghost" icon="mdi:close-circle-outline" onClick={() => descartarLead(leadEditando)}>Descartar</Button>
                   </div>
-                </div>
-              )
-            })()}
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              <div>
-                <label style={{ fontSize: '13px', color: '#666', display: 'block', marginBottom: '4px' }}>Nome *</label>
-                <input type="text" value={leadEditando.nome || ''}
-                  onChange={(e) => setLeadEditando({ ...leadEditando, nome: e.target.value })}
-                  style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '14px', boxSizing: 'border-box' }} />
-              </div>
-              <div>
-                <label style={{ fontSize: '13px', color: '#666', display: 'block', marginBottom: '4px' }}>Telefone</label>
-                <input type="text" value={leadEditando.telefone || ''}
-                  onChange={(e) => setLeadEditando({ ...leadEditando, telefone: e.target.value })}
-                  style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '14px', boxSizing: 'border-box' }} />
-              </div>
-              <div>
-                <label style={{ fontSize: '13px', color: '#666', display: 'block', marginBottom: '4px' }}>Email</label>
-                <input type="email" value={leadEditando.email || ''}
-                  onChange={(e) => setLeadEditando({ ...leadEditando, email: e.target.value })}
-                  style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '14px', boxSizing: 'border-box' }} />
-              </div>
-              <div>
-                <label style={{ fontSize: '13px', color: '#666', display: 'block', marginBottom: '4px' }}>Interesse</label>
-                <input type="text" value={leadEditando.interesse || ''}
-                  onChange={(e) => setLeadEditando({ ...leadEditando, interesse: e.target.value })}
-                  placeholder="Ex: Aula experimental, valores..."
-                  style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '14px', boxSizing: 'border-box' }} />
-              </div>
-              {leadEditando.origem !== 'agendamento' && (
-                <div>
-                  <label style={{ fontSize: '13px', color: '#666', display: 'block', marginBottom: '4px' }}>Status</label>
-                  <select value={leadEditando.status || 'novo'}
-                    onChange={(e) => setLeadEditando({ ...leadEditando, status: e.target.value })}
-                    style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '14px', boxSizing: 'border-box' }}>
-                    {COLUNAS_LEADS.map(c => <option key={c.id} value={c.id}>{c.titulo}</option>)}
-                  </select>
-                </div>
-              )}
-              <div>
-                <label style={{ fontSize: '13px', color: '#666', display: 'block', marginBottom: '4px' }}>Observações</label>
-                <textarea value={leadEditando.observacoes || ''}
-                  onChange={(e) => setLeadEditando({ ...leadEditando, observacoes: e.target.value })}
-                  rows={3}
-                  style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '14px', resize: 'vertical', fontFamily: 'inherit', boxSizing: 'border-box' }} />
-              </div>
-            </div>
-
-            {leadEditando.id && leadEditando.origem === 'agendamento' && leadEditando.status !== 'convertido' && leadEditando.status !== 'perdido' && (
-              <div style={{ display: 'flex', gap: '8px', marginTop: '16px', flexWrap: 'wrap' }}>
-                {leadEditando.telefone && (
-                  <button onClick={() => abrirWhatsApp(leadEditando)}
-                    style={{ flex: 1, padding: '10px', backgroundColor: '#25d366', color: 'white', border: 'none', borderRadius: '8px', fontSize: '13px', fontWeight: '600', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
-                    <Icon icon="mdi:whatsapp" width="16" />
-                    WhatsApp
-                  </button>
                 )}
-                {leadEditando.convertido_em_devedor_id && (
-                  <button onClick={() => abrirConverter(leadEditando)}
-                    style={{ flex: 1, padding: '10px', backgroundColor: '#10b981', color: 'white', border: 'none', borderRadius: '8px', fontSize: '13px', fontWeight: '600', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
-                    <Icon icon="mdi:check-circle" width="16" />
-                    Converter em aluno
-                  </button>
+                {leadEditando.id && leadEditando.status === 'convertido' && (
+                  <Alert variant="success">Já convertido em aluno pagante. Gerencie pela tela de Alunos.</Alert>
                 )}
-                <button onClick={() => descartarLead(leadEditando)}
-                  style={{ flex: 1, padding: '10px', backgroundColor: '#fef2f2', color: '#dc2626', border: '1px solid #fecaca', borderRadius: '8px', fontSize: '13px', fontWeight: '600', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
-                  <Icon icon="mdi:close-circle" width="16" />
-                  Descartar
-                </button>
+                {leadEditando.id && leadEditando.origem === 'agendamento' && leadEditando.status === 'perdido' && (
+                  <Alert variant="neutral" icon="mdi:close-circle-outline">Descartado. O aluno experimental foi arquivado.</Alert>
+                )}
               </div>
-            )}
-            {leadEditando.id && leadEditando.status === 'convertido' && (
-              <div style={{ marginTop: '16px', padding: '12px', backgroundColor: '#ecfdf5', borderRadius: '8px', border: '1px solid #a7f3d0', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Icon icon="mdi:check-circle" width="18" style={{ color: '#10b981' }} />
-                <span style={{ fontSize: '13px', color: '#065f46', fontWeight: '500' }}>
-                  Já convertido em aluno pagante. Gerencie pela tela de Alunos.
-                </span>
-              </div>
-            )}
-            {leadEditando.id && leadEditando.status === 'perdido' && (
-              <div style={{ marginTop: '16px', padding: '12px', backgroundColor: '#f3f4f6', borderRadius: '8px', border: '1px solid #e5e7eb', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Icon icon="mdi:close-circle" width="18" style={{ color: '#6b7280' }} />
-                <span style={{ fontSize: '13px', color: '#374151', fontWeight: '500' }}>
-                  Descartado. O aluno experimental foi arquivado.
-                </span>
-              </div>
-            )}
-
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '20px', gap: '8px' }}>
+            </Modal.Body>
+            <Modal.Footer align="between">
               {leadEditando.id ? (
-                <button onClick={excluirLead}
-                  style={{ padding: '10px 16px', backgroundColor: 'white', color: '#9ca3af', border: '1px solid #e5e7eb', borderRadius: '8px', fontSize: '13px', fontWeight: '500', cursor: 'pointer' }}>
-                  Excluir permanentemente
-                </button>
-              ) : <div />}
-              <div style={{ display: 'flex', gap: '8px' }}>
-                <button onClick={() => setModalAberto(false)}
-                  style={{ padding: '10px 16px', backgroundColor: 'white', color: '#666', border: '1px solid #d1d5db', borderRadius: '8px', fontSize: '14px', fontWeight: '500', cursor: 'pointer' }}>
-                  Cancelar
-                </button>
-                <button onClick={salvarLead}
-                  style={{ padding: '10px 20px', backgroundColor: '#7c3aed', color: 'white', border: 'none', borderRadius: '8px', fontSize: '14px', fontWeight: '600', cursor: 'pointer' }}>
-                  Salvar
-                </button>
+                <Button variant="ghost" icon="mdi:delete-outline" onClick={excluirLead}>Excluir</Button>
+              ) : <span />}
+              <div className="crm-rodape-botoes">
+                <Button variant="outline" onClick={() => setModalAberto(false)}>Cancelar</Button>
+                <Button variant="primary" onClick={salvarLead}>Salvar</Button>
               </div>
-            </div>
-          </div>
-        </div>
-      )}
+            </Modal.Footer>
+          </>
+        )}
+      </Modal>
 
       {/* Modal de conversão */}
-      {modalConverter && (
-        <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1001, padding: '16px' }}
-          onClick={() => !convertendo && setModalConverter(null)}>
-          <div onClick={e => e.stopPropagation()}
-            style={{ backgroundColor: 'white', borderRadius: '12px', padding: '24px', maxWidth: '480px', width: '100%' }}>
-            <h3 style={{ margin: '0 0 8px', fontSize: '18px', fontWeight: '600', color: '#1a1a1a' }}>
-              Converter em aluno pagante
-            </h3>
-            <p style={{ margin: '0 0 20px', fontSize: '13px', color: '#666' }}>
-              <strong>{modalConverter.lead.nome}</strong> vai sair do CRM e virar aluno ativo com mensalidade.
-            </p>
-
-            {planos.length === 0 ? (
-              <div style={{ padding: '16px', backgroundColor: '#fef3c7', borderRadius: '8px', fontSize: '13px', color: '#92400e', marginBottom: '16px' }}>
-                Você ainda não tem planos cadastrados. Vá em Configuração → Planos para criar um antes de converter.
-              </div>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', marginBottom: '20px' }}>
-                <Select
-                  label="Plano"
-                  required
-                  portal
-                  value={convPlanoId}
-                  onChange={(v) => setConvPlanoId(v)}
-                  options={planos.map(p => ({
-                    value: p.id,
-                    label: `${p.nome} — R$ ${Number(p.valor).toFixed(2)} ${p.tipo === 'pacote' ? `(${p.numero_aulas} aulas)` : `(${p.ciclo_cobranca || 'mensal'})`}`
-                  }))}
-                />
-                <div style={{ display: 'flex', gap: '10px' }}>
-                  <DateField label="Início" required value={convDataInicio} onChange={(v) => atualizarDataInicio(v)} />
-                  <DateField label="Vencimento 1ª mensalidade" required value={convDataVenc} onChange={(v) => setConvDataVenc(v)} />
-                </div>
-
-                {/* Boas-vindas */}
-                <div style={{ padding: '14px', backgroundColor: '#f0f7ff', borderRadius: '8px', border: '1px solid #bbdefb' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
-                    <Checkbox
-                      checked={convEnviarBoasVindas}
-                      onChange={(e) => setConvEnviarBoasVindas(e.target.checked)}
-                      label={
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                          <Icon icon="mdi:whatsapp" width="16" style={{ color: '#25D366' }} />
-                          Enviar mensagem de boas-vindas
-                        </span>
-                      }
-                    />
-                    {convEnviarBoasVindas && (
-                      <Button
-                        variant="ghost"
-                        size="xs"
-                        icon={convMostrarEdicaoBoasVindas ? 'mdi:chevron-up' : 'mdi:pencil'}
-                        onClick={() => setConvMostrarEdicaoBoasVindas(!convMostrarEdicaoBoasVindas)}
-                      >
-                        {convMostrarEdicaoBoasVindas ? 'Fechar' : 'Editar'}
-                      </Button>
-                    )}
+      <Modal
+        isOpen={!!modalConverter}
+        onClose={() => !convertendo && setModalConverter(null)}
+        closeOnBackdrop={!convertendo}
+        title="Converter em aluno pagante"
+        subtitle={modalConverter ? `${modalConverter.lead.nome} vai sair do CRM e virar aluno ativo com mensalidade.` : undefined}
+        size="md"
+      >
+        {modalConverter && (
+          <>
+            <Modal.Body>
+              {planos.length === 0 ? (
+                <Alert variant="warning">Você ainda não tem planos cadastrados. Vá em Configuração → Planos para criar um antes de converter.</Alert>
+              ) : (
+                <div className="crm-form">
+                  <Select
+                    label="Plano"
+                    required
+                    value={convPlanoId}
+                    onChange={(v) => setConvPlanoId(v)}
+                    options={planos.map(p => ({
+                      value: p.id,
+                      label: `${p.nome} — R$ ${Number(p.valor).toFixed(2)} ${p.tipo === 'pacote' ? `(${p.numero_aulas} aulas)` : `(${p.ciclo_cobranca || 'mensal'})`}`
+                    }))}
+                  />
+                  <div className="crm-datas">
+                    <DateField label="Início" required value={convDataInicio} onChange={(v) => atualizarDataInicio(v)} />
+                    <DateField label="Vencimento da 1ª mensalidade" required value={convDataVenc} onChange={(v) => setConvDataVenc(v)} />
                   </div>
-                  {convEnviarBoasVindas && convMostrarEdicaoBoasVindas && (
-                    <div style={{ marginTop: '12px' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                        <label className="ds-input-label" style={{ fontSize: '12px' }}>Personalizar mensagem:</label>
+
+                  {/* Boas-vindas */}
+                  <div className="crm-boasvindas">
+                    <div className="crm-boasvindas__topo">
+                      <Checkbox
+                        checked={convEnviarBoasVindas}
+                        onChange={(e) => setConvEnviarBoasVindas(e.target.checked)}
+                        label="Enviar mensagem de boas-vindas no WhatsApp"
+                      />
+                      {convEnviarBoasVindas && (
+                        <Button
+                          variant="ghost"
+                          size="xs"
+                          icon={convMostrarEdicaoBoasVindas ? 'mdi:chevron-up' : 'mdi:pencil-outline'}
+                          onClick={() => setConvMostrarEdicaoBoasVindas(!convMostrarEdicaoBoasVindas)}
+                        >
+                          {convMostrarEdicaoBoasVindas ? 'Fechar' : 'Editar'}
+                        </Button>
+                      )}
+                    </div>
+                    {convEnviarBoasVindas && convMostrarEdicaoBoasVindas && (
+                      <>
+                        <Textarea
+                          label="Mensagem"
+                          rows={8}
+                          value={convMensagemBoasVindasCustom || `Olá, ${(modalConverter.lead.nome || '').trim().split(' ')[0] || '[Nome]'}! 👋\n\nSeja muito bem-vindo(a)!\n\nEste é nosso canal oficial de comunicação pelo WhatsApp. Por aqui você receberá:\n\n✅ Lembretes de vencimento\n✅ Confirmações de pagamento\n✅ Comunicados importantes\n\n*Salve nosso número* para não perder nenhuma mensagem!\n\nQualquer dúvida, estamos à disposição.`}
+                          onChange={(e) => setConvMensagemBoasVindasCustom(e.target.value)}
+                        />
                         {convMensagemBoasVindasCustom && (
                           <Button variant="ghost" size="xs" onClick={() => setConvMensagemBoasVindasCustom('')}>
                             Restaurar padrão
                           </Button>
                         )}
-                      </div>
-                      <textarea
-                        value={convMensagemBoasVindasCustom || `Olá, ${(modalConverter.lead.nome || '').trim().split(' ')[0] || '[Nome]'}! 👋\n\nSeja muito bem-vindo(a)!\n\nEste é nosso canal oficial de comunicação pelo WhatsApp. Por aqui você receberá:\n\n✅ Lembretes de vencimento\n✅ Confirmações de pagamento\n✅ Comunicados importantes\n\n*Salve nosso número* para não perder nenhuma mensagem!\n\nQualquer dúvida, estamos à disposição.`}
-                        onChange={(e) => setConvMensagemBoasVindasCustom(e.target.value)}
-                        style={{ width: '100%', minHeight: '120px', padding: '10px 12px', border: '1px solid var(--neutral-300, #CBD5E1)', borderRadius: 'var(--radius-lg, 8px)', fontSize: '13px', fontFamily: 'inherit', resize: 'vertical', backgroundColor: 'white', boxSizing: 'border-box', lineHeight: '1.5', outline: 'none' }}
-                        onFocus={(e) => { e.target.style.borderColor = 'var(--mensalli-green-500, #4CAF50)'; e.target.style.boxShadow = '0 0 0 3px rgba(76,175,80,0.15)' }}
-                        onBlur={(e) => { e.target.style.borderColor = 'var(--neutral-300, #CBD5E1)'; e.target.style.boxShadow = 'none' }} />
-                    </div>
-                  )}
+                      </>
+                    )}
+                  </div>
                 </div>
-              </div>
-            )}
-
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
-              <Button variant="outline" disabled={convertendo} onClick={() => setModalConverter(null)}>
-                Cancelar
-              </Button>
-              <Button
-                variant="primary"
-                loading={convertendo}
-                disabled={planos.length === 0}
-                onClick={confirmarConversao}
-              >
+              )}
+            </Modal.Body>
+            <Modal.Footer>
+              <Button variant="outline" disabled={convertendo} onClick={() => setModalConverter(null)}>Cancelar</Button>
+              <Button variant="primary" loading={convertendo} disabled={planos.length === 0} onClick={confirmarConversao}>
                 Confirmar conversão
               </Button>
-            </div>
-          </div>
-        </div>
-      )}
+            </Modal.Footer>
+          </>
+        )}
+      </Modal>
 
       {/* Modal de envio de WhatsApp */}
-      {modalMsg.aberto && (
-        <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1002, padding: '16px' }}
-          onClick={() => !modalMsg.enviando && setModalMsg(prev => ({ ...prev, aberto: false }))}>
-          <div onClick={e => e.stopPropagation()}
-            style={{ backgroundColor: 'white', borderRadius: '12px', padding: '24px', maxWidth: '520px', width: '100%', maxHeight: '90vh', overflowY: 'auto' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '16px', gap: '10px' }}>
-              <div>
-                <h3 style={{ margin: '0 0 4px', fontSize: '18px', fontWeight: '600', color: '#1a1a1a', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <Icon icon="mdi:whatsapp" width="22" style={{ color: '#25d366' }} />
-                  Enviar mensagem
-                </h3>
-                <div style={{ fontSize: '13px', color: '#666' }}>
-                  Para: <strong>{modalMsg.lead?.nome}</strong> · {modalMsg.lead?.telefone}
-                </div>
-              </div>
-              <button onClick={() => setModalMsg(prev => ({ ...prev, aberto: false }))} disabled={modalMsg.enviando}
-                style={{ background: 'transparent', border: 'none', cursor: modalMsg.enviando ? 'wait' : 'pointer', padding: '4px', color: '#666' }}>
-                <Icon icon="mdi:close" width="20" />
-              </button>
-            </div>
-
-            <textarea
-              value={modalMsg.texto}
-              onChange={e => setModalMsg(prev => ({ ...prev, texto: e.target.value }))}
-              disabled={modalMsg.enviando}
-              rows={6}
-              placeholder="Digite sua mensagem..."
-              style={{
-                width: '100%', padding: '12px', borderRadius: '8px', border: '1px solid #d1d5db',
-                fontSize: '14px', fontFamily: 'inherit', resize: 'vertical', boxSizing: 'border-box',
-                backgroundColor: modalMsg.enviando ? '#f9fafb' : 'white'
-              }}
-            />
-            <div style={{ fontSize: '11px', color: '#9ca3af', marginTop: '4px', textAlign: 'right' }}>
-              {modalMsg.texto.length} caracteres
-            </div>
-
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '16px' }}>
-              <button onClick={() => setModalMsg(prev => ({ ...prev, aberto: false }))} disabled={modalMsg.enviando}
-                style={{ padding: '10px 16px', backgroundColor: 'white', color: '#666', border: '1px solid #d1d5db', borderRadius: '8px', fontSize: '14px', fontWeight: '500', cursor: modalMsg.enviando ? 'wait' : 'pointer' }}>
-                Cancelar
-              </button>
-              <button onClick={enviarMensagemWhatsApp} disabled={modalMsg.enviando || !modalMsg.texto.trim()}
-                style={{
-                  padding: '10px 20px',
-                  backgroundColor: modalMsg.enviando ? '#86efac' : '#25d366',
-                  color: 'white', border: 'none', borderRadius: '8px', fontSize: '14px', fontWeight: '600',
-                  cursor: modalMsg.enviando ? 'not-allowed' : 'pointer',
-                  display: 'flex', alignItems: 'center', gap: '6px',
-                  opacity: !modalMsg.texto.trim() ? 0.6 : 1
-                }}>
-                {modalMsg.enviando ? (
-                  <><Icon icon="mdi:loading" width="16" className="spin" />Enviando...</>
-                ) : (
-                  <><Icon icon="mdi:send" width="16" />Enviar</>
-                )}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <Modal
+        isOpen={modalMsg.aberto}
+        onClose={() => !modalMsg.enviando && setModalMsg(prev => ({ ...prev, aberto: false }))}
+        closeOnBackdrop={!modalMsg.enviando}
+        title="Enviar mensagem"
+        subtitle={modalMsg.lead ? `Para: ${modalMsg.lead.nome} · ${modalMsg.lead.telefone}` : undefined}
+        size="md"
+      >
+        <Modal.Body>
+          <Textarea
+            label="Mensagem"
+            rows={6}
+            value={modalMsg.texto}
+            disabled={modalMsg.enviando}
+            placeholder="Digite sua mensagem..."
+            onChange={e => setModalMsg(prev => ({ ...prev, texto: e.target.value }))}
+          />
+        </Modal.Body>
+        <Modal.Footer>
+          <Button variant="outline" disabled={modalMsg.enviando} onClick={() => setModalMsg(prev => ({ ...prev, aberto: false }))}>Cancelar</Button>
+          <Button variant="whatsapp" icon="ic:baseline-whatsapp" loading={modalMsg.enviando}
+            disabled={!modalMsg.texto.trim()} onClick={enviarMensagemWhatsApp}>
+            Enviar
+          </Button>
+        </Modal.Footer>
+      </Modal>
 
       <ConfirmModal
         isOpen={!!confirm}
@@ -977,219 +827,189 @@ export default function CRM() {
 }
 
 // ============================================================
-// Aba: CRM de Leads (manual / bot / landing)
+// Quadro de etapas — o mesmo para as três abas.
+//   Computador: colunas lado a lado (arrastar onde a coluna aceita).
+//   Celular: uma etapa por vez, escolhida nas abas de cima (decidido
+//   pelo dono em 02/12/2026: as colunas lado a lado ficavam cortadas).
 // ============================================================
-function AbaLeads({ leads, busca, setBusca, abrirNovo, abrirLead, moverLead, loading, isSmallScreen }) {
-  // Leads antigos com status 'experimental' caem em 'em_contato' pra não ficarem órfãos
-  const normalizarStatus = (s) => s === 'experimental' ? 'em_contato' : s
-  const leadsPorColuna = (colId) => leads.filter(l => normalizarStatus(l.status) === colId)
+function Quadro({ colunas, itens, colunaDe, renderCard, aceitaDrop, onDrop, isMobile, vazio }) {
+  const contagem = useMemo(() => {
+    const c = {}
+    colunas.forEach(col => { c[col.id] = 0 })
+    itens.forEach(i => { const k = colunaDe(i); if (k in c) c[k] += 1 })
+    return c
+  }, [colunas, itens, colunaDe])
+
+  // No celular abre na primeira etapa que tem alguém
+  const primeiraComItem = colunas.find(col => contagem[col.id] > 0)?.id || colunas[0].id
+  const [etapa, setEtapa] = useState(null)
+  const etapaAtual = etapa && colunas.some(c => c.id === etapa) ? etapa : primeiraComItem
+
+  if (isMobile) {
+    const lista = itens.filter(i => colunaDe(i) === etapaAtual)
+    return (
+      <div className="crm-etapas">
+        <Chips
+          aria-label="Etapa"
+          className="crm-chips"
+          value={etapaAtual}
+          onChange={setEtapa}
+          items={colunas.map(col => ({ value: col.id, label: col.titulo, count: contagem[col.id] }))}
+        />
+        {lista.length === 0 ? (
+          <p className="crm-vazio">{vazio}</p>
+        ) : (
+          <div className="crm-lista">{lista.map(renderCard)}</div>
+        )}
+      </div>
+    )
+  }
 
   return (
-    <>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', gap: '12px', flexWrap: 'wrap' }}>
-        <div>
-          <h2 style={{ margin: 0, fontSize: '18px', fontWeight: '600', color: '#344848' }}>CRM de Leads</h2>
-          <p style={{ margin: '4px 0 0', fontSize: '13px', color: '#666' }}>
-            Capturados pelo bot do WhatsApp, landing page ou cadastro manual
-          </p>
-        </div>
-        <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-          <input type="text" placeholder="Buscar nome ou telefone..." value={busca}
-            onChange={(e) => setBusca(e.target.value)}
-            style={{ padding: '8px 14px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '14px', width: isSmallScreen ? '100%' : '240px' }} />
-          <button onClick={abrirNovo}
-            style={{ padding: '10px 18px', backgroundColor: '#7c3aed', color: 'white', border: 'none', borderRadius: '8px', fontSize: '14px', fontWeight: '600', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <Icon icon="mdi:plus" width="18" />
-            Novo lead
-          </button>
-        </div>
-      </div>
+    <div className="crm-quadro">
+      {colunas.map(col => {
+        const lista = itens.filter(i => colunaDe(i) === col.id)
+        const recebe = aceitaDrop ? aceitaDrop(col) : false
+        return (
+          <section key={col.id} className="crm-coluna"
+            onDragOver={(e) => { if (recebe) e.preventDefault() }}
+            onDrop={(e) => {
+              if (!recebe) return
+              e.preventDefault()
+              const id = e.dataTransfer.getData('leadId')
+              if (id) onDrop(id, col.id)
+            }}>
+            <header className="crm-coluna__topo">
+              <span className="crm-coluna__ponto" style={{ backgroundColor: col.cor }} />
+              <h3>{col.titulo}</h3>
+              <span className="crm-coluna__conta">{lista.length}</span>
+            </header>
+            <div className="crm-lista">
+              {lista.map(renderCard)}
+              {lista.length === 0 && <p className="crm-vazio crm-vazio--coluna">{recebe ? 'Arraste cards aqui' : 'Vazio'}</p>}
+            </div>
+          </section>
+        )
+      })}
+    </div>
+  )
+}
 
-      {loading ? (
-        <div style={{ textAlign: 'center', padding: '40px', color: '#666' }}>Carregando...</div>
-      ) : (
-        <div style={{ display: 'flex', gap: '12px', overflowX: 'auto', paddingBottom: '12px' }}>
-          {COLUNAS_LEADS.map(col => {
-            const leadsCol = leadsPorColuna(col.id)
-            return (
-              <div key={col.id}
-                style={{ flex: '1 1 240px', minWidth: '240px', backgroundColor: col.bg, borderRadius: '12px', padding: '12px', minHeight: '400px' }}
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={(e) => {
-                  e.preventDefault()
-                  const leadId = e.dataTransfer.getData('leadId')
-                  if (leadId) moverLead(leadId, col.id)
-                }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', padding: '0 4px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <div style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: col.cor }} />
-                    <span style={{ fontSize: '14px', fontWeight: '600', color: '#1a1a1a' }}>{col.titulo}</span>
-                  </div>
-                  <span style={{ fontSize: '12px', color: '#666', fontWeight: '600' }}>{leadsCol.length}</span>
-                </div>
+function Carregando() {
+  return <p className="crm-vazio">Carregando...</p>
+}
 
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                  {leadsCol.map(lead => (
-                    <div key={lead.id}
-                      draggable
-                      onDragStart={(e) => e.dataTransfer.setData('leadId', lead.id)}
-                      onClick={() => abrirLead(lead)}
-                      style={{ backgroundColor: 'white', borderRadius: '10px', padding: '12px', cursor: 'pointer', border: '1px solid #e5e7eb', boxShadow: '0 1px 2px rgba(0,0,0,0.04)' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '6px' }}>
-                        <Icon icon={ORIGEM_ICON[lead.origem] || 'mdi:account'} width="14" style={{ color: col.cor, flexShrink: 0 }} />
-                        <span style={{ fontSize: '14px', fontWeight: '600', color: '#1a1a1a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                          {lead.nome}
-                        </span>
-                      </div>
-                      {lead.telefone && (
-                        <div style={{ fontSize: '12px', color: '#666', marginBottom: '4px' }}>
-                          📱 {lead.telefone}
-                        </div>
-                      )}
-                      {lead.interesse && (
-                        <div style={{ fontSize: '12px', color: '#888', fontStyle: 'italic' }}>
-                          {lead.interesse}
-                        </div>
-                      )}
-                      <div style={{ fontSize: '11px', color: '#9ca3af', marginTop: '6px' }}>
-                        {ORIGEM_LABEL[lead.origem] || lead.origem}
-                      </div>
-                    </div>
-                  ))}
-                  {leadsCol.length === 0 && (
-                    <div style={{ textAlign: 'center', padding: '20px 10px', color: '#9ca3af', fontSize: '12px' }}>
-                      Vazio
-                    </div>
-                  )}
-                </div>
-              </div>
-            )
-          })}
+// Linha de apoio do card: telefone · origem
+function Sub({ partes }) {
+  const texto = partes.filter(Boolean).join(' · ')
+  return texto ? <span className="crm-card__sub">{texto}</span> : null
+}
+
+function SituacaoCard({ badge, aula }) {
+  if (!badge) return null
+  return (
+    <div className="crm-card__situacao">
+      <Badge variant={badge.tom || 'default'} icon={badge.icone || 'mdi:calendar-clock'}>{badge.texto}</Badge>
+      {badge.data && (
+        <span className="crm-card__sub">
+          {formatarData(badge.data)}
+          {aula?.horario && ` · ${aula.horario.substring(0, 5)}`}
+          {aula?.descricao && ` · ${aula.descricao}`}
+        </span>
+      )}
+    </div>
+  )
+}
+
+// ============================================================
+// Aba: CRM de Leads (manual / bot / landing)
+// ============================================================
+function AbaLeads({ leads, buscando, abrirNovo, abrirLead, moverLead, loading, isMobile }) {
+  // Leads antigos com status 'experimental' caem em 'em_contato' pra não ficarem órfãos
+  const colunaDe = useMemo(() => (l) => (l.status === 'experimental' ? 'em_contato' : l.status), [])
+
+  if (loading) return <Carregando />
+  if (leads.length === 0) {
+    return buscando
+      ? <EmptyState variant="no-results" size="compact" title="Nenhum lead com essa busca" />
+      : <EmptyState variant="first-use" title="Nenhum lead ainda"
+          description="Os contatos do bot do WhatsApp e da landing page aparecem aqui. Você também pode cadastrar na mão."
+          action={<Button variant="primary" icon="mdi:plus" onClick={abrirNovo}>Novo lead</Button>} />
+  }
+
+  return (
+    <Quadro
+      colunas={COLUNAS_LEADS}
+      itens={leads}
+      colunaDe={colunaDe}
+      aceitaDrop={() => true}
+      onDrop={moverLead}
+      isMobile={isMobile}
+      vazio="Nenhum lead nesta etapa."
+      renderCard={(lead) => (
+        <div key={lead.id} className="crm-card" role="button" tabIndex={0}
+          draggable={!isMobile}
+          onDragStart={(e) => e.dataTransfer.setData('leadId', lead.id)}
+          onClick={() => abrirLead(lead)}
+          onKeyDown={(e) => { if (e.key === 'Enter') abrirLead(lead) }}>
+          <span className="crm-card__nome">{lead.nome}</span>
+          <Sub partes={[lead.telefone, ORIGEM_LABEL[lead.origem] || lead.origem]} />
+          {lead.interesse && <span className="crm-card__nota">{lead.interesse}</span>}
         </div>
       )}
-    </>
+    />
   )
 }
 
 // ============================================================
 // Aba: CRM de Experimentais (origem=agendamento)
 // ============================================================
-function AbaExperimentais({ leads, busca, setBusca, abrirLead, moverLead, situacao, aulasMap, abrirWhatsApp, abrirConverter, loading, isSmallScreen }) {
-  const leadsPorColuna = (colId) => leads.filter(l => situacao[l.id]?.colunaDerivada === colId)
+function AbaExperimentais({ leads, buscando, abrirLead, moverLead, situacao, aulasMap, abrirWhatsApp, abrirConverter, loading, isMobile }) {
+  const colunaDe = useMemo(() => (l) => situacao[l.id]?.colunaDerivada, [situacao])
+
+  if (loading) return <Carregando />
+  if (leads.length === 0) {
+    return buscando
+      ? <EmptyState variant="no-results" size="compact" title="Ninguém com essa busca" />
+      : <EmptyState variant="first-use" icon="mdi:calendar-blank-outline" title="Nenhum experimental por aqui"
+          description="Quando alguém usar seu link de agendamento, aparece aqui." />
+  }
 
   return (
-    <>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', gap: '12px', flexWrap: 'wrap' }}>
-        <div>
-          <h2 style={{ margin: 0, fontSize: '18px', fontWeight: '600', color: '#344848' }}>CRM de Experimentais</h2>
-          <p style={{ margin: '4px 0 0', fontSize: '13px', color: '#666' }}>
-            Alunos que entraram pelo link de agendamento e ainda não viraram aluno pagante
-          </p>
-        </div>
-        <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-          <input type="text" placeholder="Buscar nome ou telefone..." value={busca}
-            onChange={(e) => setBusca(e.target.value)}
-            style={{ padding: '8px 14px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '14px', width: isSmallScreen ? '100%' : '240px' }} />
-        </div>
-      </div>
-
-      {loading ? (
-        <div style={{ textAlign: 'center', padding: '40px', color: '#666' }}>Carregando...</div>
-      ) : leads.length === 0 ? (
-        <div style={{ textAlign: 'center', padding: '60px 20px', color: '#666' }}>
-          <Icon icon="mdi:calendar-blank" width="48" style={{ color: '#d1d5db', marginBottom: '12px' }} />
-          <div style={{ fontSize: '15px', fontWeight: '600', color: '#374151', marginBottom: '4px' }}>Nenhum experimental por aqui</div>
-          <div style={{ fontSize: '13px', color: '#9ca3af' }}>Quando alguém usar seu link de agendamento, aparece aqui.</div>
-        </div>
-      ) : (
-        <div style={{ display: 'flex', gap: '12px', overflowX: 'auto', paddingBottom: '12px' }}>
-          {COLUNAS_EXP.map(col => {
-            const leadsCol = leadsPorColuna(col.id)
-            return (
-              <div key={col.id}
-                style={{ flex: '1 1 220px', minWidth: '220px', backgroundColor: col.bg, borderRadius: '12px', padding: '12px', minHeight: '400px', opacity: col.derivada ? 0.95 : 1 }}
-                onDragOver={(e) => { if (!col.derivada) e.preventDefault() }}
-                onDrop={(e) => {
-                  if (col.derivada) return
-                  e.preventDefault()
-                  const leadId = e.dataTransfer.getData('leadId')
-                  if (leadId) moverLead(leadId, col.id)
-                }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', padding: '0 4px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <div style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: col.cor }} />
-                    <span style={{ fontSize: '14px', fontWeight: '600', color: '#1a1a1a' }}>{col.titulo}</span>
-                  </div>
-                  <span style={{ fontSize: '12px', color: '#666', fontWeight: '600' }}>{leadsCol.length}</span>
-                </div>
-
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                  {leadsCol.map(lead => {
-                    const situ = situacao[lead.id]
-                    const aula = situ?.badge?.aula_id ? aulasMap[situ.badge.aula_id] : null
-                    return (
-                      <div key={lead.id}
-                        draggable
-                        onDragStart={(e) => e.dataTransfer.setData('leadId', lead.id)}
-                        onClick={() => abrirLead(lead)}
-                        style={{ backgroundColor: 'white', borderRadius: '10px', padding: '12px', cursor: 'pointer', border: '1px solid #e5e7eb', boxShadow: '0 1px 2px rgba(0,0,0,0.04)' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '6px' }}>
-                          <Icon icon={ORIGEM_ICON[lead.origem] || 'mdi:account'} width="14" style={{ color: col.cor, flexShrink: 0 }} />
-                          <span style={{ fontSize: '14px', fontWeight: '600', color: '#1a1a1a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                            {lead.nome}
-                          </span>
-                        </div>
-                        {lead.telefone && (
-                          <div style={{ fontSize: '12px', color: '#666', marginBottom: '4px' }}>
-                            📱 {lead.telefone}
-                          </div>
-                        )}
-                        {situ?.badge && (
-                          <div style={{ marginTop: '4px', marginBottom: '4px' }}>
-                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '3px 8px', borderRadius: '6px', backgroundColor: situ.badge.bg, color: situ.badge.cor, fontSize: '11px', fontWeight: '600' }}>
-                              <Icon icon={situ.badge.icone || 'mdi:calendar-clock'} width="12" />
-                              {situ.badge.texto}
-                            </div>
-                            {situ.badge.data && (
-                              <div style={{ fontSize: '11px', color: '#666', marginTop: '4px' }}>
-                                {formatarData(situ.badge.data)}
-                                {aula?.horario && ` • ${aula.horario.substring(0, 5)}`}
-                                {aula?.descricao && ` • ${aula.descricao}`}
-                              </div>
-                            )}
-                          </div>
-                        )}
-                        {col.id !== 'convertido' && col.id !== 'perdido' && lead.telefone && (
-                          <div style={{ display: 'flex', gap: '6px', marginTop: '8px' }} onClick={e => e.stopPropagation()}>
-                            <button onClick={() => abrirWhatsApp(lead)} title="Enviar WhatsApp"
-                              style={{ flex: 1, padding: '6px', backgroundColor: '#25d366', color: 'white', border: 'none', borderRadius: '6px', fontSize: '11px', fontWeight: '600', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '3px' }}>
-                              <Icon icon="mdi:whatsapp" width="13" />
-                              WhatsApp
-                            </button>
-                            {lead.convertido_em_devedor_id && (
-                              <button onClick={() => abrirConverter(lead)} title="Converter em aluno"
-                                style={{ flex: 1, padding: '6px', backgroundColor: '#10b981', color: 'white', border: 'none', borderRadius: '6px', fontSize: '11px', fontWeight: '600', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '3px' }}>
-                                <Icon icon="mdi:check-circle" width="13" />
-                                Converter
-                              </button>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    )
-                  })}
-                  {leadsCol.length === 0 && (
-                    <div style={{ textAlign: 'center', padding: '20px 10px', color: '#9ca3af', fontSize: '12px' }}>
-                      {col.derivada ? 'Vazio' : 'Arraste cards aqui'}
-                    </div>
-                  )}
-                </div>
+    <Quadro
+      colunas={COLUNAS_EXP}
+      itens={leads}
+      colunaDe={colunaDe}
+      aceitaDrop={(col) => !col.derivada}
+      onDrop={moverLead}
+      isMobile={isMobile}
+      vazio="Ninguém nesta etapa."
+      renderCard={(lead) => {
+        const situ = situacao[lead.id]
+        const aula = situ?.badge?.aula_id ? aulasMap[situ.badge.aula_id] : null
+        const coluna = situ?.colunaDerivada
+        const emAberto = coluna !== 'convertido' && coluna !== 'perdido'
+        return (
+          <div key={lead.id} className="crm-card" role="button" tabIndex={0}
+            draggable={!isMobile}
+            onDragStart={(e) => e.dataTransfer.setData('leadId', lead.id)}
+            onClick={() => abrirLead(lead)}
+            onKeyDown={(e) => { if (e.key === 'Enter') abrirLead(lead) }}>
+            <span className="crm-card__nome">{lead.nome}</span>
+            <Sub partes={[lead.telefone]} />
+            <SituacaoCard badge={situ?.badge} aula={aula} />
+            {emAberto && lead.telefone && (
+              <div className="crm-card__acoes" onClick={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()}>
+                <Button variant="whatsapp" size="sm" icon="ic:baseline-whatsapp" onClick={() => abrirWhatsApp(lead)}>WhatsApp</Button>
+                {lead.convertido_em_devedor_id && (
+                  <Button variant="outline" size="sm" onClick={() => abrirConverter(lead)}>Converter</Button>
+                )}
               </div>
-            )
-          })}
-        </div>
-      )}
-    </>
+            )}
+          </div>
+        )
+      }}
+    />
   )
 }
 
@@ -1197,109 +1017,41 @@ function AbaExperimentais({ leads, busca, setBusca, abrirLead, moverLead, situac
 // Aba: CRM de Alunos (alunos ativos — pipeline de retenção/frequência)
 // Tudo derivado (read-only). Classificação em situacaoAluno.
 // ============================================================
-function AbaAlunos({ alunos, busca, setBusca, situacao, aulasMap, abrirWhatsApp, loading, isSmallScreen }) {
-  const alunosPorColuna = (colId) => alunos.filter(a => situacao[a.id]?.coluna === colId)
+function AbaAlunos({ alunos, buscando, situacao, aulasMap, abrirWhatsApp, loading, isMobile }) {
+  const colunaDe = useMemo(() => (a) => situacao[a.id]?.coluna, [situacao])
+
+  if (loading) return <Carregando />
+  if (alunos.length === 0) {
+    return buscando
+      ? <EmptyState variant="no-results" size="compact" title="Nenhum aluno com essa busca" />
+      : <EmptyState variant="first-use" icon="mdi:account-school-outline" title="Nenhum aluno ativo"
+          description="Converta experimentais ou cadastre alunos para acompanhá-los aqui." />
+  }
 
   return (
-    <>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', gap: '12px', flexWrap: 'wrap' }}>
-        <div>
-          <h2 style={{ margin: 0, fontSize: '18px', fontWeight: '600', color: '#344848' }}>CRM de Alunos</h2>
-          <p style={{ margin: '4px 0 0', fontSize: '13px', color: '#666' }}>
-            Acompanhe a frequência dos alunos ativos: quem tem aula marcada, quem sumiu e quem está com pagamento atrasado
-          </p>
-        </div>
-        <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-          <input type="text" placeholder="Buscar nome ou telefone..." value={busca}
-            onChange={(e) => setBusca(e.target.value)}
-            style={{ padding: '8px 14px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '14px', width: isSmallScreen ? '100%' : '240px' }} />
-        </div>
-      </div>
-
-      {loading ? (
-        <div style={{ textAlign: 'center', padding: '40px', color: '#666' }}>Carregando...</div>
-      ) : alunos.length === 0 ? (
-        <div style={{ textAlign: 'center', padding: '60px 20px', color: '#666' }}>
-          <Icon icon="mdi:account-school" width="48" style={{ color: '#d1d5db', marginBottom: '12px' }} />
-          <div style={{ fontSize: '15px', fontWeight: '600', color: '#374151', marginBottom: '4px' }}>Nenhum aluno ativo</div>
-          <div style={{ fontSize: '13px', color: '#9ca3af' }}>Converta experimentais ou cadastre alunos pra acompanhá-los aqui.</div>
-        </div>
-      ) : (
-        <div style={{ display: 'flex', gap: '12px', overflowX: 'auto', paddingBottom: '12px' }}>
-          {COLUNAS_ALUNOS.map(col => {
-            const alunosCol = alunosPorColuna(col.id)
-            return (
-              <div key={col.id}
-                style={{ flex: '1 1 240px', minWidth: '240px', backgroundColor: col.bg, borderRadius: '12px', padding: '12px', minHeight: '400px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', padding: '0 4px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <div style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: col.cor }} />
-                    <span style={{ fontSize: '14px', fontWeight: '600', color: '#1a1a1a' }}>{col.titulo}</span>
-                  </div>
-                  <span style={{ fontSize: '12px', color: '#666', fontWeight: '600' }}>{alunosCol.length}</span>
-                </div>
-
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                  {alunosCol.map(aluno => {
-                    const situ = situacao[aluno.id]
-                    const aula = situ?.badge?.aula_id ? aulasMap[situ.badge.aula_id] : null
-                    return (
-                      <div key={aluno.id}
-                        style={{ backgroundColor: 'white', borderRadius: '10px', padding: '12px', border: '1px solid #e5e7eb', boxShadow: '0 1px 2px rgba(0,0,0,0.04)' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '6px' }}>
-                          <Icon icon="mdi:account" width="14" style={{ color: col.cor, flexShrink: 0 }} />
-                          <span style={{ fontSize: '14px', fontWeight: '600', color: '#1a1a1a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                            {aluno.nome}
-                          </span>
-                        </div>
-                        {aluno.telefone && (
-                          <div style={{ fontSize: '12px', color: '#666', marginBottom: '4px' }}>
-                            📱 {aluno.telefone}
-                          </div>
-                        )}
-                        {situ?.badge && (
-                          <div style={{ marginTop: '4px', marginBottom: '4px' }}>
-                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '3px 8px', borderRadius: '6px', backgroundColor: situ.badge.bg, color: situ.badge.cor, fontSize: '11px', fontWeight: '600' }}>
-                              <Icon icon={situ.badge.icone || 'mdi:calendar-clock'} width="12" />
-                              {situ.badge.texto}
-                            </div>
-                            {situ.badge.data && (
-                              <div style={{ fontSize: '11px', color: '#666', marginTop: '4px' }}>
-                                {formatarData(situ.badge.data)}
-                                {aula?.horario && ` • ${aula.horario.substring(0, 5)}`}
-                                {aula?.descricao && ` • ${aula.descricao}`}
-                              </div>
-                            )}
-                          </div>
-                        )}
-                        <div style={{ display: 'flex', gap: '6px', marginTop: '8px' }}>
-                          {aluno.telefone && (
-                            <button onClick={() => abrirWhatsApp(aluno)} title="Enviar WhatsApp"
-                              style={{ flex: 1, padding: '6px', backgroundColor: '#25d366', color: 'white', border: 'none', borderRadius: '6px', fontSize: '11px', fontWeight: '600', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '3px' }}>
-                              <Icon icon="mdi:whatsapp" width="13" />
-                              WhatsApp
-                            </button>
-                          )}
-                          <button onClick={() => { window.location.href = `/app/clientes?abrir=${aluno.id}` }} title="Ver ficha do aluno"
-                            style={{ flex: 1, padding: '6px', backgroundColor: '#f3f4f6', color: '#374151', border: '1px solid #e5e7eb', borderRadius: '6px', fontSize: '11px', fontWeight: '600', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '3px' }}>
-                            <Icon icon="mdi:account-details" width="13" />
-                            Ver ficha
-                          </button>
-                        </div>
-                      </div>
-                    )
-                  })}
-                  {alunosCol.length === 0 && (
-                    <div style={{ textAlign: 'center', padding: '20px 10px', color: '#9ca3af', fontSize: '12px' }}>
-                      Vazio
-                    </div>
-                  )}
-                </div>
-              </div>
-            )
-          })}
-        </div>
-      )}
-    </>
+    <Quadro
+      colunas={COLUNAS_ALUNOS}
+      itens={alunos}
+      colunaDe={colunaDe}
+      isMobile={isMobile}
+      vazio="Nenhum aluno nesta etapa."
+      renderCard={(aluno) => {
+        const situ = situacao[aluno.id]
+        const aula = situ?.badge?.aula_id ? aulasMap[situ.badge.aula_id] : null
+        return (
+          <div key={aluno.id} className="crm-card crm-card--estatico">
+            <span className="crm-card__nome">{aluno.nome}</span>
+            <Sub partes={[aluno.telefone]} />
+            <SituacaoCard badge={situ?.badge} aula={aula} />
+            <div className="crm-card__acoes">
+              {aluno.telefone && (
+                <Button variant="whatsapp" size="sm" icon="ic:baseline-whatsapp" onClick={() => abrirWhatsApp(aluno)}>WhatsApp</Button>
+              )}
+              <Button variant="outline" size="sm" onClick={() => { window.location.href = `/app/clientes?abrir=${aluno.id}` }}>Ver ficha</Button>
+            </div>
+          </div>
+        )
+      }}
+    />
   )
 }

@@ -3,7 +3,14 @@ import { useNavigate } from 'react-router-dom';
 import { supabase } from './supabaseClient';
 import { Icon } from '@iconify/react';
 import DateRangePicker from './DateRangePicker';
-import { LineChart, Line, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
+import { BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
+import useWindowSize from './hooks/useWindowSize';
+import Card from './design-system/components/Card';
+import StatCard from './design-system/components/StatCard';
+import Button from './design-system/components/Button';
+import Badge from './design-system/components/Badge';
+import Modal from './design-system/components/Modal';
+import Input from './design-system/components/Input';
 import { useUserPlan } from './hooks/useUserPlan';
 import { useUser } from './contexts/UserContext';
 import FeatureLocked from './FeatureLocked';
@@ -22,6 +29,7 @@ function Relatorios() {
   const navigate = useNavigate();
   const { userId } = useUser();
   const { isLocked, loading: loadingPlan } = useUserPlan();
+  const { isMobile } = useWindowSize();
   const [loading, setLoading] = useState(true);
   const [periodo, setPeriodo] = useState('mes_atual');
 
@@ -34,7 +42,6 @@ function Relatorios() {
     receitaProjetadaMes: 0,
     taxaCancelamento: 0,
     mensalidadesVencer7Dias: 0,
-    mensagensEnviadasAuto: 0,
     statusAcesso: {
       emDia: { valor: 0, clientes: 0 },
       atrasoRecente: { valor: 0, clientes: 0 },
@@ -43,8 +50,6 @@ function Relatorios() {
     },
     graficoRecebimentoVsVencimento: [],
     distribuicaoStatus: { emDia: 0, aVencer: 0, atrasadas: 0, canceladas: 0 },
-    pagamentosHoje: 0,
-    valorPagamentosHoje: 0,
     despesasPagoMes: 0,
     despesasPendenteMes: 0,
     despesasTotalMes: 0,
@@ -120,7 +125,6 @@ function Relatorios() {
       const [
         { data: todasMensalidades },
         { data: todosClientes },
-        { count: countMensagensEnviadas },
         { data: todasDespesas, error: erroDespesas },
         { data: todasVendas },
         { data: dadosUsuario }
@@ -138,12 +142,6 @@ function Relatorios() {
           .select('id, assinatura_ativa, bolsista, lixo, plano:planos(valor)')
           .eq('user_id', userId)
           .or('lixo.is.null,lixo.eq.false'),
-
-        supabase
-          .from('logs_mensagens')
-          .select('id', { count: 'exact', head: true })
-          .eq('user_id', userId)
-          .eq('status', 'enviado'),
 
         supabase
           .from('despesas')
@@ -174,7 +172,6 @@ function Relatorios() {
       const recebidosPorMes = {};
       const vencidosPorMes = {};
       let emDia = 0, aVencer = 0, atrasadas = 0, canceladas = 0;
-      let pagamentosHojeCount = 0, valorPagamentosHojeTotal = 0;
       const mensalidadesPorCliente = {};
 
       todasMensalidades?.forEach(p => {
@@ -223,13 +220,6 @@ function Relatorios() {
           aVencer++;
         }
 
-        // Conta pela data da baixa (data_pagamento), não por updated_at: qualquer
-        // edicao posterior numa mensalidade ja paga a traria de volta como "paga hoje"
-        if (p.status === 'pago' && p.data_pagamento?.substring(0, 10) === hoje) {
-          pagamentosHojeCount++;
-          valorPagamentosHojeTotal += recebido;
-        }
-
         if (p.is_mensalidade) {
           if (!mensalidadesPorCliente[p.devedor_id] ||
               new Date(dataVenc) > new Date(mensalidadesPorCliente[p.devedor_id].data_vencimento)) {
@@ -276,11 +266,6 @@ function Relatorios() {
         else if (v.status === 'cancelado') canceladas++;
         else if (v.status === 'pendente' && dataVenc && dataVenc < hoje) atrasadas++;
         else if (v.status === 'pendente') aVencer++;
-
-        if (v.status === 'pago' && dataPgto === hoje) {
-          pagamentosHojeCount++;
-          valorPagamentosHojeTotal += valor;
-        }
       });
 
       // Despesas
@@ -379,7 +364,6 @@ function Relatorios() {
         receitaProjetadaMes: recebidoMes + aReceberMes,
         taxaCancelamento: taxaCancel,
         mensalidadesVencer7Dias: vencer7Dias,
-        mensagensEnviadasAuto: countMensagensEnviadas || 0,
         statusAcesso: {
           emDia: { valor: statusData.emDia.valor, clientes: statusData.emDia.clientes.size },
           atrasoRecente: { valor: statusData.atrasoRecente.valor, clientes: statusData.atrasoRecente.clientes.size },
@@ -388,8 +372,6 @@ function Relatorios() {
         },
         graficoRecebimentoVsVencimento: graficoMeses,
         distribuicaoStatus: { emDia, aVencer, atrasadas, canceladas },
-        pagamentosHoje: pagamentosHojeCount,
-        valorPagamentosHoje: valorPagamentosHojeTotal,
         despesasPagoMes: despPagoMes,
         despesasPendenteMes: despPendenteMes,
         despesasTotalMes: despTotalMes,
@@ -412,6 +394,12 @@ function Relatorios() {
     return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(valor);
   };
 
+  // Eixo do gráfico: "R$ 1,2 mil" em vez de "R$ 1.234,56"
+  const formatarMoedaCurta = (valor) => {
+    if (Math.abs(valor) >= 1000) return `R$ ${(valor / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mil`;
+    return `R$ ${Math.round(valor)}`;
+  };
+
   const calcularDiasAtraso = (dataVencimento) => {
     const hoje = new Date();
     const vencimento = new Date(dataVencimento);
@@ -429,9 +417,8 @@ function Relatorios() {
 
   const {
     mrr, assinaturasAtivas, recebimentosMes, valorEmAtraso, clientesInadimplentes,
-    receitaProjetadaMes, taxaCancelamento, mensalidadesVencer7Dias, mensagensEnviadasAuto,
+    receitaProjetadaMes, taxaCancelamento, mensalidadesVencer7Dias,
     statusAcesso, graficoRecebimentoVsVencimento, distribuicaoStatus,
-    pagamentosHoje, valorPagamentosHoje,
     despesasPagoMes, despesasPendenteMes,
     saldoAtual, saldoInicial, saldoInicialData, saldoEntradas, saldoSaidas
   } = dados;
@@ -482,548 +469,306 @@ function Relatorios() {
     return `${d}/${m}/${y}`;
   };
 
+  const resultado = recebimentosMes - despesasPagoMes;
+  const aReceber = Math.max(receitaProjetadaMes - recebimentosMes, 0);
+  const pctRecebido = receitaProjetadaMes > 0 ? Math.round((recebimentosMes / receitaProjetadaMes) * 100) : null;
+  const ticketMedio = assinaturasAtivas > 0 ? mrr / assinaturasAtivas : 0;
+  const tamanho = isMobile ? 'sm' : 'md';
+  const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+
+  // Cores dos gráficos = tokens do DS (recharts não lê variável CSS)
+  const COR = { recebido: '#4CAF50', vencido: '#FF9800', aVencer: '#2196F3', atrasada: '#F44336', cancelada: '#94A3B8' };
+
+  const FAIXAS_ATRASO = [
+    { chave: 'emDia', titulo: 'Em dia', desc: 'Última mensalidade paga', tom: 'success' },
+    { chave: 'atrasoRecente', titulo: '1 a 7 dias de atraso', desc: 'Ainda dá para cobrar com leveza', tom: 'warning' },
+    { chave: 'bloqueado', titulo: '8 a 30 dias de atraso', desc: 'Hora de conversar', tom: 'danger' },
+    { chave: 'inativo', titulo: 'Mais de 30 dias', desc: 'Risco de perder o aluno', tom: 'neutral' }
+  ];
+
   return (
-    <div className="relatorios-container">
-      {/* Header */}
-      <div className="relatorios-header">
+    <div className="relatorios-container rl">
+      {/* ============================================================
+          Relatórios — repaginada de dezembro/2026. A ordem segue as
+          perguntas do dono de academia/estúdio:
+            1. Quanto tenho em conta?            (Saldo)
+            2. Quanto sobrou no período?         (Resultado)
+            3. O que ainda falta entrar?         (Cobrança)
+            4. Como está minha base de alunos?   (Alunos)
+            5. Estou melhorando ou piorando?     (Gráficos)
+            6. Quem está atrasado e há quanto?   (Atraso por faixa)
+          + Frequência e NPS (componentes próprios).
+          Saíram: "Recebimentos do Mês" (repetia a Receita), "Pagamentos de
+          Hoje" (não segue o período; a Home mostra) e "Mensagens Enviadas"
+          (total desde sempre, não é relatório do período).
+          ============================================================ */}
+      <div className="rl-topo">
         <div>
-          <h2 style={{ margin: 0, fontSize: '18px', fontWeight: '600', color: '#344848' }}>Relatórios</h2>
-          <p style={{ margin: '5px 0 0 0', fontSize: '14px', color: '#666' }}>Analise o desempenho do seu negócio</p>
+          <h2>Relatórios</h2>
+          <p>Como está o dinheiro e a base de alunos no período</p>
         </div>
         <DateRangePicker value={periodo} onChange={setPeriodo} />
       </div>
 
-      {/* Saldo em conta */}
+      {/* 1. Saldo em conta */}
       <FeatureLocked locked={proLocked} requiredPlan="Pro" featureName="Saldo em conta">
-        <div className="home-section" style={{ marginBottom: '24px' }}>
-          <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '16px',
-            padding: '20px 24px',
-            background: 'linear-gradient(135deg, #344848 0%, #4a6363 100%)',
-            borderRadius: '12px',
-            color: 'white',
-            flexWrap: 'wrap'
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '16px', flex: 1, minWidth: 0 }}>
-              <div style={{
-                width: '48px',
-                height: '48px',
-                borderRadius: '12px',
-                background: 'rgba(255,255,255,0.15)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0
-              }}>
-                <Icon icon="mdi:wallet-outline" width="26" height="26" />
-              </div>
-              <div style={{ minWidth: 0 }}>
-                <div style={{ fontSize: '13px', opacity: 0.85, marginBottom: '4px' }}>
-                  Saldo em conta
-                </div>
-                <div style={{ fontSize: '28px', fontWeight: '700', lineHeight: 1.1 }}>
-                  {formatarMoeda(saldoAtual)}
-                </div>
-                <div style={{ fontSize: '12px', opacity: 0.75, marginTop: '6px' }}>
-                  +{formatarMoeda(saldoEntradas)} recebido · −{formatarMoeda(saldoSaidas)} despesas pagas
-                  {saldoInicial !== 0 && (
-                    <> · {saldoInicial > 0 ? '+' : '−'}{formatarMoeda(Math.abs(saldoInicial))} ajuste</>
-                  )}
-                  {saldoInicialData && (
-                    <> · ajustado em {formatarDataExtensa(saldoInicialData)}</>
-                  )}
-                </div>
-              </div>
-            </div>
-            <button
-              onClick={abrirModalSaldo}
-              style={{
-                background: 'white',
-                color: '#344848',
-                border: 'none',
-                borderRadius: '8px',
-                padding: '10px 16px',
-                fontSize: '14px',
-                fontWeight: '600',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px',
-                whiteSpace: 'nowrap'
-              }}
-            >
-              <Icon icon="mdi:pencil-outline" width="18" height="18" />
-              {saldoInicialData ? 'Ajustar saldo' : 'Configurar saldo'}
-            </button>
+        <Card padding="none" className="rl-saldo">
+          <span className="rl-saldo__icone" aria-hidden="true"><Icon icon="mdi:wallet-outline" width="26" height="26" /></span>
+          <div className="rl-saldo__info">
+            <span className="rl-saldo__rotulo">Saldo em conta</span>
+            <span className={`rl-saldo__valor card-value${saldoAtual < 0 ? ' rl-negativo' : ''}`}>{formatarMoeda(saldoAtual)}</span>
+            <span className="rl-saldo__conta card-value">
+              +{formatarMoeda(saldoEntradas)} recebido · −{formatarMoeda(saldoSaidas)} em despesas pagas
+              {saldoInicial !== 0 && <> · {saldoInicial > 0 ? '+' : '−'}{formatarMoeda(Math.abs(saldoInicial))} de ajuste</>}
+              {saldoInicialData && <> · ajustado em {formatarDataExtensa(saldoInicialData)}</>}
+            </span>
           </div>
-        </div>
+          <Button variant="outline" icon="mdi:pencil-outline" onClick={abrirModalSaldo} className="rl-saldo__botao">
+            {saldoInicialData ? 'Ajustar saldo' : 'Configurar saldo'}
+          </Button>
+        </Card>
       </FeatureLocked>
 
-      {/* Resultado Financeiro */}
-      <FeatureLocked locked={proLocked} requiredPlan="Pro" featureName="Resultado Financeiro">
-        <div className="home-section" style={{ marginBottom: '24px' }}>
-          <div className="section-header">
-            <Icon icon="material-symbols:account-balance-wallet-outline" width="24" />
-            <h2>Resultado Financeiro</h2>
-          </div>
-          <div className="home-cards-tertiary">
-            <div className="home-card" style={{ borderLeft: '4px solid #2196F3' }}>
-              <div className="card-header">
-                <span className="card-label">Receita</span>
-                <div className="card-icon" style={{ background: '#E3F2FD', color: '#2196F3' }}>
-                  <Icon icon="material-symbols:trending-up" width="20" />
-                </div>
-              </div>
-              <div className="card-body">
-                <span className="card-value" style={{ color: '#2196F3' }}>{formatarMoeda(recebimentosMes)}</span>
-                <span className="card-subtitle">Pagamentos recebidos</span>
-              </div>
-            </div>
-
-            <div className="home-card" style={{ borderLeft: '4px solid #f44336' }}>
-              <div className="card-header">
-                <span className="card-label">Despesas</span>
-                <div className="card-icon" style={{ background: '#FFEBEE', color: '#f44336' }}>
-                  <Icon icon="material-symbols:receipt-long-outline" width="20" />
-                </div>
-              </div>
-              <div className="card-body">
-                <span className="card-value" style={{ color: '#f44336' }}>{formatarMoeda(despesasPagoMes)}</span>
-                <span className="card-subtitle">
-                  {despesasPendenteMes > 0
-                    ? `+ ${formatarMoeda(despesasPendenteMes)} pendente`
-                    : 'Despesas pagas no periodo'}
-                </span>
-              </div>
-            </div>
-
-            <div className="home-card" style={{
-              borderLeft: `4px solid ${(recebimentosMes - despesasPagoMes) >= 0 ? '#4CAF50' : '#f44336'}`
-            }}>
-              <div className="card-header">
-                <span className="card-label">Resultado</span>
-                <div className="card-icon" style={{
-                  background: (recebimentosMes - despesasPagoMes) >= 0 ? '#E8F5E9' : '#FFEBEE',
-                  color: (recebimentosMes - despesasPagoMes) >= 0 ? '#4CAF50' : '#f44336'
-                }}>
-                  <Icon icon={(recebimentosMes - despesasPagoMes) >= 0
-                    ? 'material-symbols:thumb-up-outline'
-                    : 'material-symbols:thumb-down-outline'}
-                    width="20" />
-                </div>
-              </div>
-              <div className="card-body">
-                <span className="card-value" style={{
-                  color: (recebimentosMes - despesasPagoMes) >= 0 ? '#4CAF50' : '#f44336'
-                }}>
-                  {formatarMoeda(recebimentosMes - despesasPagoMes)}
-                </span>
-                <span className="card-subtitle">
-                  {(recebimentosMes - despesasPagoMes) >= 0 ? 'Lucro no periodo' : 'Prejuizo no periodo'}
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </FeatureLocked>
-
-      {/* Cards Principais */}
-      <div className="home-cards-grid">
-        <div className="home-card card-mrr">
-          <div className="card-header">
-            <span className="card-label">Receita Mensal Recorrente</span>
-            <div className="card-icon"><Icon icon="material-symbols:trending-up" width="20" /></div>
-          </div>
-          <div className="card-body">
-            <span className="card-value">{formatarMoeda(mrr)}</span>
-            <span className="card-subtitle">{assinaturasAtivas} assinaturas ativas</span>
-          </div>
-          <div className="card-footer">
-            <button className="btn-ver" onClick={() => navigate('/app/clientes?status=ativo')}>Ver</button>
-          </div>
-        </div>
-
-        <div className="home-card card-recebimentos">
-          <div className="card-header">
-            <span className="card-label">Recebimentos do Mes</span>
-            <div className="card-icon"><Icon icon="material-symbols:attach-money" width="20" /></div>
-          </div>
-          <div className="card-body">
-            <span className="card-value">{formatarMoeda(recebimentosMes)}</span>
-            <span className="card-subtitle">&nbsp;</span>
-          </div>
-          <div className="card-footer">
-            <button className="btn-ver" onClick={() => navigate('/app/financeiro?status=pago')}>Ver</button>
-          </div>
-        </div>
-
-        <div className="home-card card-atraso">
-          <div className="card-header">
-            <span className="card-label">Valor em Atraso</span>
-            <div className="card-icon"><Icon icon="material-symbols:warning-outline" width="20" /></div>
-          </div>
-          <div className="card-body">
-            <span className="card-value" style={{ color: valorEmAtraso > 0 ? '#f44336' : '#4CAF50' }}>
-              {formatarMoeda(valorEmAtraso)}
-            </span>
-            <span className="card-subtitle">&nbsp;</span>
-          </div>
-          <div className="card-footer">
-            <button className="btn-ver" onClick={() => navigate('/app/financeiro?status=atrasado')}>Ver</button>
-          </div>
-        </div>
-
-        <div className="home-card card-taxa-cancelamento">
-          <div className="card-header">
-            <span className="card-label">Taxa de Cancelamento</span>
-            <div className="card-icon"><Icon icon="material-symbols:cancel-outline" width="20" /></div>
-          </div>
-          <div className="card-body">
-            <span className="card-value" style={{ color: taxaCancelamento > 10 ? '#f44336' : '#4CAF50' }}>
-              {taxaCancelamento.toFixed(1)}%
-            </span>
-            <span className={`card-status ${taxaCancelamento < 5 ? 'success' : taxaCancelamento < 10 ? 'warning' : 'danger'}`}>
-              {taxaCancelamento < 5 ? 'Excelente' : taxaCancelamento < 10 ? 'Atencao' : 'Critico'}
-            </span>
-          </div>
-          <div className="card-footer">
-            <button className="btn-ver" onClick={() => navigate('/app/clientes?assinatura=desativada')}>Ver</button>
-          </div>
-        </div>
-
-        <div className="home-card card-ticket-medio">
-          <div className="card-header">
-            <span className="card-label">Ticket Medio</span>
-            <div className="card-icon"><Icon icon="material-symbols:person-pin-circle-outline" width="20" /></div>
-          </div>
-          <div className="card-body">
-            <span className="card-value">{formatarMoeda(assinaturasAtivas > 0 ? mrr / assinaturasAtivas : 0)}</span>
-            <span className="card-subtitle">Por aluno ativo</span>
-          </div>
-        </div>
-      </div>
-
-      {/* Cards Secundarios */}
-      <div className="home-cards-secondary">
-        <div className="home-card card-pagamentos-hoje">
-          <div className="card-header">
-            <span className="card-label">Pagamentos de Hoje</span>
-            <div className="card-icon"><Icon icon="material-symbols:payments-outline" width="20" /></div>
-          </div>
-          <div className="card-body">
-            <span className="card-value positive">{formatarMoeda(valorPagamentosHoje)}</span>
-            <span className="card-subtitle">{pagamentosHoje} pagamento{pagamentosHoje !== 1 ? 's' : ''} confirmado{pagamentosHoje !== 1 ? 's' : ''}</span>
-          </div>
-          <div className="card-footer">
-            <button
-              className="btn-ver"
-              onClick={() => {
-                const hoje = paraISOLocal(new Date());
-                navigate(`/app/financeiro?status=pago&tipoData=pagamento&dataInicio=${hoje}&dataFim=${hoje}`);
-              }}
-            >
-              Ver
-            </button>
-          </div>
-        </div>
-
-        <FeatureLocked locked={proLocked} requiredPlan="Pro" featureName="Mensalidades a Vencer">
-          <div className="home-card card-vencer-7-dias">
-            <div className="card-header">
-              <span className="card-label">Mensalidades a Vencer</span>
-              <div className="card-icon"><Icon icon="material-symbols:calendar-clock" width="20" /></div>
-            </div>
-            <div className="card-body">
-              <span className="card-value">{formatarMoeda(mensalidadesVencer7Dias)}</span>
-              <span className="card-subtitle">Proximos 7 dias</span>
-            </div>
-          </div>
+      {/* 2. Resultado do período */}
+      <h3 className="rl-secao">Resultado do período</h3>
+      <div className="rl-grade rl-grade--3">
+        <StatCard
+          size={tamanho}
+          label="Recebido"
+          value={formatarMoeda(recebimentosMes)}
+          icon="mdi:cash-check"
+          accent="success"
+          hint="Mensalidades e vendas pagas"
+          onClick={() => navigate('/app/financeiro?status=pago')}
+        />
+        <FeatureLocked locked={proLocked} requiredPlan="Pro" featureName="Despesas do período">
+          <StatCard
+            size={tamanho}
+            label="Despesas"
+            value={formatarMoeda(despesasPagoMes)}
+            icon="mdi:receipt-text-outline"
+            accent="danger"
+            hint={despesasPendenteMes > 0 ? `+ ${formatarMoeda(despesasPendenteMes)} ainda a pagar` : 'Pagas no período'}
+            onClick={proLocked ? undefined : () => navigate('/app/financeiro?aba=despesas')}
+          />
         </FeatureLocked>
-
-        <FeatureLocked locked={proLocked} requiredPlan="Pro" featureName="Alunos Inadimplentes">
-          <div className="home-card card-inadimplentes">
-            <div className="card-header">
-              <span className="card-label">Alunos Inadimplentes</span>
-              <div className="card-icon"><Icon icon="material-symbols:person-alert-outline" width="20" /></div>
-            </div>
-            <div className="card-body">
-              <span className="card-value">{clientesInadimplentes}</span>
-              <span className="card-subtitle">Com mensalidades atrasadas</span>
-            </div>
-            <div className="card-footer">
-              <button className="btn-ver" onClick={() => navigate('/app/clientes?inadimplente=true')}>Ver</button>
-            </div>
-          </div>
-        </FeatureLocked>
-
-        <FeatureLocked locked={proLocked} requiredPlan="Pro" featureName="Receita Projetada">
-          <div className="home-card card-receita-projetada">
-            <div className="card-header">
-              <span className="card-label">Receita Projetada do Mes</span>
-              <div className="card-icon"><Icon icon="material-symbols:analytics-outline" width="20" /></div>
-            </div>
-            <div className="card-body">
-              <span className="card-value">{formatarMoeda(receitaProjetadaMes)}</span>
-              <span className="card-subtitle">Recebido + A receber</span>
-            </div>
-          </div>
-        </FeatureLocked>
-
-        <FeatureLocked locked={proLocked} requiredPlan="Pro" featureName="Mensagens Enviadas">
-          <div className="home-card card-mensagens-auto">
-            <div className="card-header">
-              <span className="card-label">Mensagens Enviadas</span>
-              <div className="card-icon"><Icon icon="material-symbols:send-outline" width="20" /></div>
-            </div>
-            <div className="card-body">
-              <span className="card-value">{mensagensEnviadasAuto}</span>
-              <span className="card-subtitle">Automaticas pelo sistema</span>
-            </div>
-          </div>
+        <FeatureLocked locked={proLocked} requiredPlan="Pro" featureName="Resultado do período">
+          <StatCard
+            size={tamanho}
+            label="Resultado"
+            value={<span className={resultado < 0 ? 'rl-negativo' : resultado > 0 ? 'rl-positivo' : undefined}>{formatarMoeda(resultado)}</span>}
+            icon="mdi:wallet-outline"
+            accent={resultado < 0 ? 'danger' : 'primary'}
+            hint={resultado >= 0 ? 'Lucro: recebido menos despesas' : 'Prejuízo: despesas maiores que o recebido'}
+          />
         </FeatureLocked>
       </div>
 
-      {/* Graficos em 2 Colunas */}
-      <div className="home-two-columns">
-        <FeatureLocked locked={proLocked} requiredPlan="Pro" featureName="Grafico de Recebimento vs Vencimento">
-          <div className="home-section">
-            <div className="section-header">
-              <Icon icon="material-symbols:show-chart" width="24" />
-              <h2>Recebimento vs Vencimento</h2>
+      {/* 3. Cobrança */}
+      <h3 className="rl-secao">Cobrança</h3>
+      <div className="rl-grade rl-grade--3">
+        <FeatureLocked locked={proLocked} requiredPlan="Pro" featureName="Previsto no período">
+          <StatCard
+            size={tamanho}
+            label="Previsto no período"
+            value={formatarMoeda(receitaProjetadaMes)}
+            icon="mdi:chart-timeline-variant"
+            accent="info"
+            hint={pctRecebido === null ? 'Nada previsto no período' : `${pctRecebido}% já entrou · ${formatarMoeda(aReceber)} a receber`}
+          />
+        </FeatureLocked>
+        <StatCard
+          size={tamanho}
+          label="Em atraso"
+          value={formatarMoeda(valorEmAtraso)}
+          icon="mdi:alert-outline"
+          accent={valorEmAtraso > 0 ? 'danger' : 'success'}
+          hint={proLocked ? 'Vencidas e não pagas' : (clientesInadimplentes === 0 ? 'Nenhum aluno atrasado' : `${plural(clientesInadimplentes, 'aluno atrasado', 'alunos atrasados')}`)}
+          onClick={() => navigate('/app/financeiro?status=atrasado')}
+        />
+        <FeatureLocked locked={proLocked} requiredPlan="Pro" featureName="A vencer em 7 dias">
+          <StatCard
+            size={tamanho}
+            label="Vence nos próximos 7 dias"
+            value={formatarMoeda(mensalidadesVencer7Dias)}
+            icon="mdi:calendar-clock"
+            accent="warning"
+            hint="Ainda dentro do prazo"
+          />
+        </FeatureLocked>
+      </div>
+
+      {/* 4. Alunos */}
+      <h3 className="rl-secao">Alunos</h3>
+      <div className="rl-grade rl-grade--3">
+        <StatCard
+          size={tamanho}
+          label="Receita recorrente"
+          value={formatarMoeda(mrr)}
+          icon="mdi:trending-up"
+          accent="primary"
+          hint={plural(assinaturasAtivas, 'assinatura ativa', 'assinaturas ativas')}
+          onClick={() => navigate('/app/clientes?status=ativo')}
+        />
+        <StatCard
+          size={tamanho}
+          label="Ticket médio"
+          value={formatarMoeda(ticketMedio)}
+          icon="mdi:account-cash-outline"
+          accent="neutral"
+          hint="Por aluno com assinatura ativa"
+        />
+        <StatCard
+          size={tamanho}
+          label="Cancelamento"
+          value={`${taxaCancelamento.toFixed(1).replace('.', ',')}%`}
+          icon="mdi:account-off-outline"
+          accent={taxaCancelamento < 5 ? 'success' : taxaCancelamento < 10 ? 'warning' : 'danger'}
+          hint={taxaCancelamento < 5 ? 'Excelente: alunos com assinatura desativada' : taxaCancelamento < 10 ? 'Atenção: alunos com assinatura desativada' : 'Crítico: alunos com assinatura desativada'}
+          onClick={() => navigate('/app/clientes?assinatura=desativada')}
+        />
+      </div>
+
+      {/* 5. Gráficos */}
+      <div className="rl-duas">
+        <FeatureLocked locked={proLocked} requiredPlan="Pro" featureName="Gráfico de recebido x vencido">
+          <Card padding="none" className="rl-bloco">
+            <div className="rl-bloco__topo">
+              <h3>Recebido x vencido</h3>
+              <p>Últimos 3 meses</p>
             </div>
-            <div className="home-grafico-recharts">
+            <div className="home-grafico-recharts rl-grafico">
               {graficoRecebimentoVsVencimento.length === 0 ? (
-                <div className="empty-state">Sem dados para exibir</div>
+                <p className="rl-vazio">Sem dados para mostrar</p>
               ) : (
-                <ResponsiveContainer width="100%" height={300}>
-                  <LineChart data={graficoRecebimentoVsVencimento} margin={{ top: 5, right: 30, left: 20, bottom: 5 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-                    <XAxis dataKey="mes" tick={{ fill: '#666', fontSize: 12 }} stroke="#d1d5db" />
-                    <YAxis tick={{ fill: '#666', fontSize: 12 }} stroke="#d1d5db" tickFormatter={(value) => formatarMoeda(value)} />
+                <ResponsiveContainer width="100%" height={260}>
+                  <BarChart data={graficoRecebimentoVsVencimento} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} barGap={4}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                    <XAxis dataKey="mes" tick={{ fill: '#64748B', fontSize: 12 }} stroke="#CBD5E1" />
+                    <YAxis tick={{ fill: '#64748B', fontSize: 11 }} stroke="#CBD5E1" width={64} tickFormatter={formatarMoedaCurta} />
                     <Tooltip
-                      contentStyle={{ backgroundColor: 'white', border: '1px solid #e5e7eb', borderRadius: '8px', boxShadow: '0 4px 6px rgba(0,0,0,0.1)' }}
+                      cursor={{ fill: 'rgba(148,163,184,0.12)' }}
+                      contentStyle={{ backgroundColor: 'white', border: '1px solid #E2E8F0', borderRadius: '8px', fontSize: '13px' }}
                       formatter={(value) => formatarMoeda(value)}
-                      labelStyle={{ color: '#333', fontWeight: 600 }}
                     />
-                    <Legend wrapperStyle={{ paddingTop: '10px' }} iconType="circle" />
-                    <Line type="monotone" dataKey="recebido" stroke="#10b981" strokeWidth={3} dot={{ fill: '#10b981', r: 5 }} activeDot={{ r: 7 }} name="Recebido" />
-                    <Line type="monotone" dataKey="vencido" stroke="#f59e0b" strokeWidth={3} dot={{ fill: '#f59e0b', r: 5 }} activeDot={{ r: 7 }} name="Vencido" />
-                  </LineChart>
+                    <Legend iconType="circle" wrapperStyle={{ fontSize: '13px', paddingTop: '8px' }} />
+                    <Bar dataKey="vencido" name="Vencido" fill={COR.vencido} radius={[4, 4, 0, 0]} maxBarSize={36} />
+                    <Bar dataKey="recebido" name="Recebido" fill={COR.recebido} radius={[4, 4, 0, 0]} maxBarSize={36} />
+                  </BarChart>
                 </ResponsiveContainer>
               )}
             </div>
-          </div>
+          </Card>
         </FeatureLocked>
 
-        <FeatureLocked locked={proLocked} requiredPlan="Pro" featureName="Grafico de Status das Mensalidades">
-          <div className="home-section">
-            <div className="section-header">
-              <Icon icon="material-symbols:pie-chart" width="24" />
-              <h2>Status das Mensalidades</h2>
+        <FeatureLocked locked={proLocked} requiredPlan="Pro" featureName="Gráfico de situação das mensalidades">
+          <Card padding="none" className="rl-bloco">
+            <div className="rl-bloco__topo">
+              <h3>Situação das mensalidades</h3>
+              <p>Todas as cobranças cadastradas</p>
             </div>
-            <div className="home-grafico-recharts">
+            <div className="home-grafico-recharts rl-grafico">
               {(() => {
-                const total = (distribuicaoStatus.emDia || 0) + (distribuicaoStatus.aVencer || 0) +
-                             (distribuicaoStatus.atrasadas || 0) + (distribuicaoStatus.canceladas || 0);
-
-                if (total === 0) {
-                  return <div className="empty-state"><p>Nenhuma mensalidade no periodo</p></div>;
-                }
-
                 const dadosGrafico = [
-                  { name: 'Em dia', value: distribuicaoStatus.emDia || 0, color: '#10b981' },
-                  { name: 'A vencer', value: distribuicaoStatus.aVencer || 0, color: '#3b82f6' },
-                  { name: 'Atrasadas', value: distribuicaoStatus.atrasadas || 0, color: '#ef4444' },
-                  { name: 'Canceladas', value: distribuicaoStatus.canceladas || 0, color: '#6b7280' }
+                  { name: 'Pagas', value: distribuicaoStatus.emDia || 0, color: COR.recebido },
+                  { name: 'A vencer', value: distribuicaoStatus.aVencer || 0, color: COR.aVencer },
+                  { name: 'Atrasadas', value: distribuicaoStatus.atrasadas || 0, color: COR.atrasada },
+                  { name: 'Canceladas', value: distribuicaoStatus.canceladas || 0, color: COR.cancelada }
                 ].filter(d => d.value > 0);
 
-                const COLORS = dadosGrafico.map(d => d.color);
-
-                const renderCustomLabel = ({ cx, cy, midAngle, innerRadius, outerRadius, percent }) => {
-                  const radius = innerRadius + (outerRadius - innerRadius) * 0.5;
-                  const x = cx + radius * Math.cos(-midAngle * Math.PI / 180);
-                  const y = cy + radius * Math.sin(-midAngle * Math.PI / 180);
-                  if (percent < 0.05) return null;
-                  return (
-                    <text x={x} y={y} fill="white" textAnchor="middle" dominantBaseline="central" fontSize="12" fontWeight="600">
-                      {`${(percent * 100).toFixed(0)}%`}
-                    </text>
-                  );
-                };
+                if (dadosGrafico.length === 0) return <p className="rl-vazio">Nenhuma mensalidade cadastrada</p>;
+                const total = dadosGrafico.reduce((s, d) => s + d.value, 0);
 
                 return (
-                  <ResponsiveContainer width="100%" height={300}>
-                    <PieChart>
-                      <Pie data={dadosGrafico} cx="50%" cy="50%" labelLine={false} label={renderCustomLabel}
-                        outerRadius={100} innerRadius={60} fill="#8884d8" dataKey="value" paddingAngle={2}>
-                        {dadosGrafico.map((entry, index) => (
-                          <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                        ))}
-                      </Pie>
-                      <Tooltip
-                        contentStyle={{ backgroundColor: 'white', border: '1px solid #e5e7eb', borderRadius: '8px', boxShadow: '0 4px 6px rgba(0,0,0,0.1)' }}
-                        formatter={(value, name) => [`${value} mensalidades`, name]}
-                      />
-                      <Legend verticalAlign="bottom" height={36} iconType="circle" />
-                    </PieChart>
-                  </ResponsiveContainer>
+                  <div className="rl-pizza">
+                    <ResponsiveContainer width="100%" height={200}>
+                      <PieChart>
+                        <Pie data={dadosGrafico} dataKey="value" cx="50%" cy="50%" innerRadius={58} outerRadius={88} paddingAngle={2} stroke="none">
+                          {dadosGrafico.map((d) => <Cell key={d.name} fill={d.color} />)}
+                        </Pie>
+                        <Tooltip
+                          contentStyle={{ backgroundColor: 'white', border: '1px solid #E2E8F0', borderRadius: '8px', fontSize: '13px' }}
+                          formatter={(value, name) => [plural(value, 'cobrança', 'cobranças'), name]}
+                        />
+                      </PieChart>
+                    </ResponsiveContainer>
+                    <ul className="rl-legenda">
+                      {dadosGrafico.map(d => (
+                        <li key={d.name}>
+                          <span className="rl-legenda__ponto" style={{ backgroundColor: d.color }} />
+                          <span className="rl-legenda__nome">{d.name}</span>
+                          <span className="rl-legenda__valor">{d.value} · {Math.round((d.value / total) * 100)}%</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 );
               })()}
             </div>
-          </div>
+          </Card>
         </FeatureLocked>
       </div>
 
-      {/* Status de Acesso */}
-      <FeatureLocked locked={proLocked} requiredPlan="Pro" featureName="Status de Acesso dos Alunos">
-        <div className="home-section aging-section">
-          <div className="section-header">
-            <Icon icon="material-symbols:lock-person-outline" width="24" />
-            <h2>Status de Acesso dos Alunos</h2>
+      {/* 6. Atraso por faixa (antigo "Status de acesso") */}
+      <FeatureLocked locked={proLocked} requiredPlan="Pro" featureName="Atraso por faixa">
+        <Card padding="none" className="rl-bloco rl-bloco--faixas">
+          <div className="rl-bloco__topo">
+            <h3>Alunos por tempo de atraso</h3>
+            <p>Pela última mensalidade de cada aluno</p>
           </div>
-          <div className="aging-container">
-            <div className="aging-card status-em-dia">
-              <div className="aging-header">
-                <span className="aging-label">Em dia</span>
-                <div className="card-icon"><Icon icon="material-symbols:check-circle-outline" width="20" /></div>
+          <div className="aging-container rl-faixas">
+            {FAIXAS_ATRASO.map(f => (
+              <div key={f.chave} className="rl-faixa">
+                <div className="rl-faixa__info">
+                  <span className="rl-faixa__titulo">
+                    <Badge variant={f.tom === 'neutral' || statusAcesso[f.chave].clientes === 0 ? 'default' : f.tom} size="sm">{plural(statusAcesso[f.chave].clientes, 'aluno', 'alunos')}</Badge>
+                    {f.titulo}
+                  </span>
+                  <span className="rl-faixa__desc">{f.desc}</span>
+                </div>
+                <span className="rl-faixa__valor">{formatarMoeda(statusAcesso[f.chave].valor)}</span>
               </div>
-              <div className="aging-body">
-                <span className="aging-value">{formatarMoeda(statusAcesso.emDia.valor)}</span>
-                <span className="aging-clientes">{statusAcesso.emDia.clientes} aluno{statusAcesso.emDia.clientes !== 1 ? 's' : ''}</span>
-                <span className="aging-status-desc">Acesso liberado</span>
-              </div>
-            </div>
-
-            <div className="aging-card status-atraso-recente">
-              <div className="aging-header">
-                <span className="aging-label">Atraso recente</span>
-                <div className="card-icon"><Icon icon="material-symbols:schedule" width="20" /></div>
-              </div>
-              <div className="aging-body">
-                <span className="aging-value">{formatarMoeda(statusAcesso.atrasoRecente.valor)}</span>
-                <span className="aging-clientes">{statusAcesso.atrasoRecente.clientes} aluno{statusAcesso.atrasoRecente.clientes !== 1 ? 's' : ''}</span>
-                <span className="aging-status-desc">1-7 dias</span>
-              </div>
-            </div>
-
-            <div className="aging-card status-bloqueado">
-              <div className="aging-header">
-                <span className="aging-label">Bloqueado</span>
-                <div className="card-icon"><Icon icon="material-symbols:block" width="20" /></div>
-              </div>
-              <div className="aging-body">
-                <span className="aging-value">{formatarMoeda(statusAcesso.bloqueado.valor)}</span>
-                <span className="aging-clientes">{statusAcesso.bloqueado.clientes} aluno{statusAcesso.bloqueado.clientes !== 1 ? 's' : ''}</span>
-                <span className="aging-status-desc">7-30 dias</span>
-              </div>
-            </div>
-
-            <div className="aging-card status-inativo">
-              <div className="aging-header">
-                <span className="aging-label">Inativo</span>
-                <div className="card-icon"><Icon icon="material-symbols:person-off-outline" width="20" /></div>
-              </div>
-              <div className="aging-body">
-                <span className="aging-value">{formatarMoeda(statusAcesso.inativo.valor)}</span>
-                <span className="aging-clientes">{statusAcesso.inativo.clientes} aluno{statusAcesso.inativo.clientes !== 1 ? 's' : ''}</span>
-                <span className="aging-status-desc">+30 dias</span>
-              </div>
-            </div>
+            ))}
           </div>
-        </div>
+        </Card>
       </FeatureLocked>
 
-      {/* Frequência dos alunos no período */}
+      {/* 7. Frequência dos alunos no período */}
       {(() => {
         const { inicio, fim } = obterDatasPeriodo();
         return <FrequenciaAlunos userId={userId} inicio={inicio} fim={fim} />;
       })()}
 
-      {/* NPS - Satisfação dos alunos (Premium) */}
+      {/* 8. NPS - Satisfação dos alunos (Premium) */}
       <NpsRelatorio userId={userId} isLocked={isLocked} />
 
       {/* Modal Ajustar Saldo */}
-      {mostrarModalSaldo && (
-        <div
-          onClick={fecharModalSaldo}
-          style={{
-            position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-            backgroundColor: 'rgba(0, 0, 0, 0.5)', zIndex: 10000,
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            animation: 'fadeIn 0.2s ease-out'
-          }}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              backgroundColor: 'white', borderRadius: '12px',
-              padding: '28px',
-              maxWidth: '440px', width: '90%',
-              boxShadow: '0 8px 32px rgba(0,0,0,0.2)', animation: 'slideUp 0.3s ease-out'
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-              <h3 style={{ margin: 0, fontSize: '18px', fontWeight: '600', color: '#1a1a1a' }}>
-                Ajustar saldo em conta
-              </h3>
-              <button onClick={fecharModalSaldo} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '4px' }}>
-                <Icon icon="mdi:close" width="24" height="24" color="#666" />
-              </button>
-            </div>
-            <p style={{ margin: '0 0 20px 0', fontSize: '13px', color: '#666' }}>
-              Informe o saldo real da sua conta hoje. As receitas e despesas pagas a partir de agora serão somadas/subtraídas automaticamente.
-            </p>
-
-            <div style={{ marginBottom: '20px' }}>
-              <label style={{ fontSize: '13px', fontWeight: '600', color: '#344848', display: 'block', marginBottom: '6px' }}>
-                Saldo atual (R$) *
-              </label>
-              <input
-                type="number"
-                step="0.01"
-                value={formSaldoValor}
-                onChange={(e) => setFormSaldoValor(e.target.value)}
-                placeholder="0,00"
-                autoFocus
-                style={{
-                  width: '100%', padding: '10px 12px', border: '1px solid #ddd',
-                  borderRadius: '6px', fontSize: '16px', outline: 'none', boxSizing: 'border-box'
-                }}
-                onFocus={(e) => e.currentTarget.style.borderColor = '#344848'}
-                onBlur={(e) => e.currentTarget.style.borderColor = '#ddd'}
-              />
-            </div>
-
-            <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
-              <button
-                onClick={fecharModalSaldo}
-                disabled={salvandoSaldo}
-                style={{
-                  padding: '10px 16px', background: 'white', border: '1px solid #ddd',
-                  borderRadius: '6px', cursor: 'pointer', fontSize: '14px', color: '#666'
-                }}
-              >
-                Cancelar
-              </button>
-              <button
-                onClick={salvarSaldo}
-                disabled={salvandoSaldo}
-                style={{
-                  padding: '10px 16px', background: '#344848', border: 'none',
-                  borderRadius: '6px', cursor: salvandoSaldo ? 'not-allowed' : 'pointer',
-                  fontSize: '14px', color: 'white', fontWeight: '600',
-                  opacity: salvandoSaldo ? 0.6 : 1
-                }}
-              >
-                {salvandoSaldo ? 'Salvando...' : 'Salvar'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <Modal
+        isOpen={mostrarModalSaldo}
+        onClose={() => !salvandoSaldo && fecharModalSaldo()}
+        closeOnBackdrop={!salvandoSaldo}
+        title="Ajustar saldo em conta"
+        subtitle="Informe o saldo real da sua conta hoje. As receitas e despesas pagas daqui pra frente entram somando ou subtraindo sozinhas."
+        size="sm"
+      >
+        <Modal.Body>
+          <Input
+            label="Saldo atual (R$)"
+            required
+            type="number"
+            step="0.01"
+            inputMode="decimal"
+            value={formSaldoValor}
+            onChange={(e) => setFormSaldoValor(e.target.value)}
+            placeholder="0,00"
+            autoFocus
+          />
+        </Modal.Body>
+        <Modal.Footer>
+          <Button variant="outline" disabled={salvandoSaldo} onClick={fecharModalSaldo}>Cancelar</Button>
+          <Button variant="primary" loading={salvandoSaldo} onClick={salvarSaldo}>Salvar</Button>
+        </Modal.Footer>
+      </Modal>
     </div>
   );
 }

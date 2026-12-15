@@ -1,159 +1,85 @@
-/* Central de Ajuda */
-.ajuda-container {
+/* ============================================================
+   Central de Ajuda — repaginada de dezembro/2026
+   Mesmo topo das outras páginas (título + subtítulo + ação),
+   cartões do DS e vídeo dentro do Modal do DS.
+   ============================================================ */
+.aj {
   flex: 1;
+  width: 100%;
   padding: 25px 30px 60px;
-  background: #ffffff;
+  background: var(--color-bg-surface, #ffffff);
+  min-height: 100vh;
   box-sizing: border-box;
 }
 
-.ajuda-header {
+.aj-topo {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 28px;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 20px;
 }
+.aj-topo h2 { margin: 0; font-size: 18px; font-weight: 600; color: var(--color-text-primary); }
+.aj-topo p { margin: 5px 0 0; font-size: 14px; color: var(--color-text-secondary); }
 
-.ajuda-header h1 {
-  font-size: 26px;
+.aj-secao { margin-bottom: 28px; }
+.aj-secao__titulo {
+  margin: 0 0 12px;
+  font-size: 12px;
   font-weight: 700;
-  color: #1a1f36;
-  margin: 0 0 8px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
 }
 
-.ajuda-header p {
-  font-size: 14px;
-  color: #6b7280;
-  margin: 0;
+.aj-grade {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 12px;
 }
 
-.ajuda-whatsapp-btn {
+.aj-cartao { display: flex; flex-direction: column; gap: 12px; height: 100%; box-sizing: border-box; }
+.aj-cartao__topo { display: flex; align-items: flex-start; gap: 12px; }
+.aj-cartao__icone {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-lg);
+  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 10px 20px;
-  background: #22c55e;
-  color: white;
-  border: none;
-  border-radius: 8px;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 0.2s;
+  justify-content: center;
+  background: var(--mensalli-green-50);
+  color: var(--color-brand-fill);
 }
-
-.ajuda-whatsapp-btn:hover {
-  background: #16a34a;
-}
-
-/* FAQ */
-.ajuda-faq-title {
-  font-size: 20px;
-  font-weight: 600;
-  color: #1a1f36;
-  margin: 0 0 16px;
-}
-
-.ajuda-faq-list {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin-bottom: 32px;
-}
-
-.ajuda-faq-item {
-  border: 1px solid #e5e7eb;
-  border-radius: 10px;
-  background: white;
-  padding: 20px;
-}
-
-.ajuda-faq-question {
+.aj-cartao__titulo {
   display: flex;
   align-items: center;
-  gap: 14px;
-  margin-bottom: 8px;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 4px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--color-text-primary);
 }
+.aj-cartao__desc { font-size: 13px; line-height: 1.4; color: var(--color-text-muted); }
+.aj-cartao__acao { margin-top: auto; }
 
-.ajuda-faq-question-icon {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background: #eef2ff;
+/* Área do vídeo dentro do modal: fundo preto, proporção 16:9 */
+.aj-video {
+  background: #000;
+  aspect-ratio: 16 / 9;
   display: flex;
   align-items: center;
   justify-content: center;
-  flex-shrink: 0;
-  color: #6366f1;
+  width: 100%;
 }
+.aj-video > div { width: 100%; height: 100%; }
 
-.ajuda-faq-question span {
-  flex: 1;
-  font-size: 15px;
-  font-weight: 600;
-  color: #1a1f36;
-}
-
-.ajuda-faq-answer {
-  padding: 0 0 0 46px;
-  font-size: 14px;
-  line-height: 1.6;
-  color: #4b5563;
-}
-
-/* Card final */
-.ajuda-bottom-card {
-  text-align: center;
-  padding: 32px 24px;
-  background: #f9fafb;
-  border: 1px solid #e5e7eb;
-  border-radius: 12px;
-}
-
-.ajuda-bottom-card h3 {
-  font-size: 17px;
-  font-weight: 600;
-  color: #1a1f36;
-  margin: 0 0 6px;
-}
-
-.ajuda-bottom-card p {
-  font-size: 14px;
-  color: #6b7280;
-  margin: 0 0 16px;
-}
-
-.ajuda-bottom-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 20px;
-  background: #22c55e;
-  color: white;
-  border: none;
-  border-radius: 8px;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 0.2s;
-}
-
-.ajuda-bottom-btn:hover {
-  background: #16a34a;
-}
-
-/* Responsivo */
 @media (max-width: 768px) {
-  .ajuda-container {
-    padding: 16px;
-  }
-
-  .ajuda-header {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .ajuda-faq-answer {
-    padding-left: 20px;
-  }
+  .aj { padding: 16px 16px 40px; }
+  .aj-topo { flex-direction: column; align-items: stretch; }
+  .aj-topo h2 { font-size: 16px; }
+  .aj-topo p { font-size: 13px; }
+  .aj-grade { grid-template-columns: minmax(0, 1fr); }
 }

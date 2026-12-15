@@ -29,7 +29,7 @@ export const corDoAluno = (nome) => {
 export function AvatarStack({ roster, max = 3, capacidade, size = 18 }) {
   if (!roster || roster.length === 0) {
     return (
-      <span style={{ fontSize: '10px', color: '#94a3b8', fontWeight: '500' }}>
+      <span style={{ fontSize: '10px', color: 'var(--neutral-400)', fontWeight: '500' }}>
         0/{capacidade}
       </span>
     )
@@ -52,7 +52,7 @@ export function AvatarStack({ roster, max = 3, capacidade, size = 18 }) {
             style={{
               width: `${size}px`, height: `${size}px`, borderRadius: '50%',
               backgroundColor: c.bg, color: c.text,
-              border: '1.5px solid #fff',
+              border: '1.5px solid var(--neutral-0)',
               marginLeft: i === 0 ? 0 : `-${overlap}px`,
               display: 'flex', alignItems: 'center', justifyContent: 'center',
               fontSize: `${fontSize}px`, fontWeight: '700',
@@ -71,12 +71,12 @@ export function AvatarStack({ roster, max = 3, capacidade, size = 18 }) {
         <div style={{
           height: `${size}px`, padding: `0 ${Math.max(4, Math.round(size * 0.28))}px`,
           borderRadius: `${size / 2}px`,
-          backgroundColor: '#f1f5f9',
-          border: '1.5px solid #fff',
+          backgroundColor: 'var(--neutral-100)',
+          border: '1.5px solid var(--neutral-0)',
           marginLeft: `-${overlap}px`,
           display: 'flex', alignItems: 'center',
           fontSize: `${fontSize}px`, fontWeight: '700',
-          color: '#475569',
+          color: 'var(--neutral-600)',
           flexShrink: 0,
           zIndex: 0
         }}>

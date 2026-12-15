@@ -1,7 +1,9 @@
 import { useState, useEffect, useCallback } from 'react'
-import { createPortal } from 'react-dom'
 import { supabase } from './supabaseClient'
 import { Icon } from '@iconify/react'
+import Button from './design-system/components/Button'
+import Modal from './design-system/components/Modal'
+import Select from './design-system/components/Select'
 import { showToast } from './Toast'
 import whatsappService from './services/whatsappService'
 import { useUserPlan } from './hooks/useUserPlan'
@@ -247,8 +249,8 @@ export default function ContratosSection({ clienteId, devedor, userId, nomeEmpre
             <span style={{
               fontSize: '12px',
               fontWeight: '600',
-              backgroundColor: '#e0e7ff',
-              color: '#4f46e5',
+              backgroundColor: 'var(--mensalli-green-50)',
+              color: 'var(--color-brand-fill)',
               padding: '2px 8px',
               borderRadius: '10px'
             }}>
@@ -257,7 +259,7 @@ export default function ContratosSection({ clienteId, devedor, userId, nomeEmpre
           )}
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <button
+          <Button variant="primary" size="sm" icon="mdi:plus"
             onClick={(e) => {
               e.stopPropagation()
               if (templates.length === 0) {
@@ -266,14 +268,9 @@ export default function ContratosSection({ clienteId, devedor, userId, nomeEmpre
               }
               setMostrarModal(true)
             }}
-            style={{
-              padding: '6px 12px', backgroundColor: '#4f46e5', color: 'white',
-              border: 'none', borderRadius: '6px', fontSize: '12px', fontWeight: '600',
-              cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px'
-            }}
           >
-            <Icon icon="mdi:plus" width="14" /> Enviar contrato
-          </button>
+            Enviar contrato
+          </Button>
           <Icon icon={mostrarContratos ? 'mdi:chevron-up' : 'mdi:chevron-down'} width="20" color="#888" />
         </div>
       </div>
@@ -354,50 +351,30 @@ export default function ContratosSection({ clienteId, devedor, userId, nomeEmpre
         </div>
       )}
 
-      {mostrarModal && createPortal(
-        <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 2000, padding: '20px' }}>
-          <div style={{ backgroundColor: 'white', borderRadius: '12px', width: '100%', maxWidth: '460px', overflow: 'hidden' }}>
-            <div style={{ padding: '18px 20px', borderBottom: '1px solid #e5e7eb' }}>
-              <h3 style={{ margin: 0, fontSize: '17px', fontWeight: '700' }}>Enviar contrato</h3>
-              <p style={{ margin: '4px 0 0', fontSize: '13px', color: '#6b7280' }}>
-                Será enviado ao WhatsApp de {devedor?.nome?.split(' ')[0] || 'aluno'} com o link pra assinar.
-              </p>
-            </div>
-            <div style={{ padding: '18px 20px' }}>
-              <label style={{ fontSize: '13px', fontWeight: '600', color: '#374151', display: 'block', marginBottom: '6px' }}>
-                Template
-              </label>
-              <select
-                value={templateSelecionado}
-                onChange={(e) => setTemplateSelecionado(e.target.value)}
-                style={{ width: '100%', padding: '10px 12px', border: '1px solid #d1d5db', borderRadius: '8px', fontSize: '14px', boxSizing: 'border-box', backgroundColor: 'white' }}
-              >
-                <option value="">Selecione um template...</option>
-                {templates.map(t => (
-                  <option key={t.id} value={t.id}>{t.titulo}</option>
-                ))}
-              </select>
-            </div>
-            <div style={{ padding: '14px 20px', borderTop: '1px solid #e5e7eb', display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
-              <button
-                onClick={() => setMostrarModal(false)}
-                disabled={enviando}
-                style={{ padding: '10px 16px', backgroundColor: 'white', color: '#374151', border: '1px solid #d1d5db', borderRadius: '8px', fontSize: '14px', fontWeight: '500', cursor: enviando ? 'not-allowed' : 'pointer' }}
-              >
-                Cancelar
-              </button>
-              <button
-                onClick={enviarContrato}
-                disabled={enviando || !templateSelecionado}
-                style={{ padding: '10px 20px', backgroundColor: (enviando || !templateSelecionado) ? '#9ca3af' : '#4f46e5', color: 'white', border: 'none', borderRadius: '8px', fontSize: '14px', fontWeight: '600', cursor: (enviando || !templateSelecionado) ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', gap: '6px' }}
-              >
-                {enviando ? <><Icon icon="eos-icons:loading" width="16" /> Enviando...</> : <><Icon icon="mdi:whatsapp" width="16" /> Enviar</>}
-              </button>
-            </div>
-          </div>
-        </div>,
-        document.body
-      )}
+      <Modal
+        isOpen={mostrarModal}
+        onClose={() => { if (!enviando) setMostrarModal(false) }}
+        size="sm"
+        title="Enviar contrato"
+        subtitle={`Será enviado ao WhatsApp de ${devedor?.nome?.split(' ')[0] || 'aluno'} com o link pra assinar.`}
+      >
+        <Modal.Body>
+          <Select
+            label="Template"
+            portal
+            placeholder="Selecione um template..."
+            value={templateSelecionado}
+            onChange={(v) => setTemplateSelecionado(v || '')}
+            options={templates.map(t => ({ value: t.id, label: t.titulo }))}
+          />
+        </Modal.Body>
+        <Modal.Footer>
+          <Button variant="outline" onClick={() => setMostrarModal(false)} disabled={enviando}>Cancelar</Button>
+          <Button variant="whatsapp" icon="mdi:whatsapp" onClick={enviarContrato} loading={enviando} disabled={!templateSelecionado}>
+            Enviar
+          </Button>
+        </Modal.Footer>
+      </Modal>
     </div>
   )
 }

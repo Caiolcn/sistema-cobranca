@@ -5,6 +5,8 @@ import useWindowSize from '../hooks/useWindowSize'
 import Input from '../design-system/components/Input'
 import Select from '../design-system/components/Select'
 import Button from '../design-system/components/Button'
+import Modal from '../design-system/components/Modal'
+import DSTextarea from '../design-system/components/Textarea'
 import DateField from './DateField'
 
 // Opções Sim/Não pros selects booleanos
@@ -23,30 +25,9 @@ function Secao({ children }) {
   )
 }
 
-// Textarea no padrão do DS (não há componente DS pra isso)
-function Textarea({ label, required, rows = 2, style, ...rest }) {
-  return (
-    <div className="ds-input-field" style={{ minWidth: 0 }}>
-      {label && (
-        <label className="ds-input-label">
-          {label}{required && <span style={{ color: 'var(--danger-500, #ef4444)' }}> *</span>}
-        </label>
-      )}
-      <textarea
-        rows={rows}
-        {...rest}
-        style={{
-          width: '100%', padding: '9px 12px', border: '1px solid var(--neutral-300, #CBD5E1)',
-          borderRadius: 'var(--radius-lg, 8px)', fontSize: '14px', fontFamily: 'inherit',
-          resize: 'vertical', outline: 'none', boxSizing: 'border-box',
-          color: 'var(--color-text-primary, #1e293b)', transition: 'border-color .15s, box-shadow .15s',
-          ...style
-        }}
-        onFocus={(e) => { e.target.style.borderColor = 'var(--mensalli-green-500, #4CAF50)'; e.target.style.boxShadow = '0 0 0 3px rgba(76,175,80,0.15)' }}
-        onBlur={(e) => { e.target.style.borderColor = 'var(--neutral-300, #CBD5E1)'; e.target.style.boxShadow = 'none' }}
-      />
-    </div>
-  )
+// Textarea do DS (mantém a assinatura antiga: label, required, rows)
+function Textarea({ rows = 2, ...rest }) {
+  return <DSTextarea rows={rows} {...rest} />
 }
 
 const OBJETIVOS = [
@@ -284,7 +265,7 @@ export default function AnamneseSection({ clienteId, userId, isLocked }) {
     if (validas.length === 0) return null
     return (
       <div style={{ marginBottom: '12px' }}>
-        <div style={{ fontSize: '11px', fontWeight: '700', color: '#7c3aed', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '6px' }}>{titulo}</div>
+        <div style={{ fontSize: '11px', fontWeight: '700', color: 'var(--color-brand-fill)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '6px' }}>{titulo}</div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>{validas}</div>
       </div>
     )
@@ -370,8 +351,8 @@ export default function AnamneseSection({ clienteId, userId, isLocked }) {
               <span style={{
                 fontSize: '12px',
                 fontWeight: '600',
-                backgroundColor: '#e0e7ff',
-                color: '#4f46e5',
+                backgroundColor: 'var(--mensalli-green-50)',
+                color: 'var(--color-brand-fill)',
                 padding: '2px 8px',
                 borderRadius: '10px'
               }}>
@@ -380,12 +361,10 @@ export default function AnamneseSection({ clienteId, userId, isLocked }) {
             )}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <button
-              onClick={(e) => { e.stopPropagation(); abrirNova() }}
-              style={{ padding: '6px 12px', backgroundColor: '#4f46e5', color: 'white', border: 'none', borderRadius: '6px', fontSize: '12px', fontWeight: '600', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }}
-            >
-              <Icon icon="mdi:plus" width="14" /> {isSmallScreen ? 'Nova' : 'Nova avaliação'}
-            </button>
+            <Button variant="primary" size="sm" icon="mdi:plus"
+              onClick={(e) => { e.stopPropagation(); abrirNova() }}>
+              Nova anamnese
+            </Button>
             <Icon icon={mostrarAnamnese ? 'mdi:chevron-up' : 'mdi:chevron-down'} width="20" color="#888" />
           </div>
         </div>
@@ -409,7 +388,7 @@ export default function AnamneseSection({ clienteId, userId, isLocked }) {
                       <div style={{ padding: '10px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', borderBottom: '1px solid #e9ecef' }}>
                         <div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                            <Icon icon="mdi:calendar-check" width="14" style={{ color: '#7c3aed' }} />
+                            <Icon icon="mdi:calendar-check" width="14" style={{ color: 'var(--color-brand-fill)' }} />
                             <span style={{ fontSize: '13px', fontWeight: '600', color: '#333' }}>{data}</span>
                           </div>
                           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', fontSize: '11px', color: '#666' }}>
@@ -420,7 +399,7 @@ export default function AnamneseSection({ clienteId, userId, isLocked }) {
                           </div>
                         </div>
                         <div style={{ display: 'flex', gap: '6px', flexShrink: 0 }}>
-                          <button onClick={() => abrirEdicao(a)} style={{ padding: isSmallScreen ? '8px 12px' : '6px 10px', backgroundColor: 'white', color: '#7c3aed', border: '1px solid #d1d5db', borderRadius: '6px', fontSize: '12px', fontWeight: '500', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px', minHeight: isSmallScreen ? '40px' : 'auto' }}>
+                          <button onClick={() => abrirEdicao(a)} style={{ padding: isSmallScreen ? '8px 12px' : '6px 10px', backgroundColor: 'white', color: 'var(--color-brand-fill)', border: '1px solid #d1d5db', borderRadius: '6px', fontSize: '12px', fontWeight: '500', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px', minHeight: isSmallScreen ? '40px' : 'auto' }}>
                             <Icon icon="mdi:pencil" width="14" /> Editar
                           </button>
                           <button onClick={() => excluir(a.id)} style={{ padding: isSmallScreen ? '8px 12px' : '6px 10px', backgroundColor: '#fef2f2', color: '#dc2626', border: '1px solid #fecaca', borderRadius: '6px', fontSize: '12px', fontWeight: '500', cursor: 'pointer', minHeight: isSmallScreen ? '40px' : 'auto', minWidth: isSmallScreen ? '40px' : 'auto', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -445,43 +424,16 @@ export default function AnamneseSection({ clienteId, userId, isLocked }) {
       {/* ============================================================ */}
       {/* MODAL DO FORMULÁRIO (overlay por cima do modal do cliente)   */}
       {/* ============================================================ */}
-      {modo === 'form' && (
-        <div
-          onClick={cancelar}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            backgroundColor: 'rgba(0,0,0,0.6)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 10000,
-            padding: '16px'
-          }}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              backgroundColor: 'white',
-              borderRadius: '14px',
-              width: '100%',
-              maxWidth: '780px',
-              maxHeight: '90vh',
-              display: 'flex',
-              flexDirection: 'column',
-              boxShadow: '0 24px 48px rgba(0,0,0,0.2)'
-            }}
-          >
-            {/* Header fixo */}
-            <div style={{ padding: isSmallScreen ? '14px 16px' : '20px 24px', borderBottom: '1px solid #e5e7eb', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h3 style={{ margin: 0, fontSize: isSmallScreen ? '16px' : '18px', fontWeight: '600', color: '#1a1a1a' }}>
-                {editandoId ? 'Editar avaliação' : 'Nova avaliação'}
-              </h3>
-              <Button variant="ghost" iconOnly icon="mdi:close" aria-label="Fechar" onClick={cancelar} />
-            </div>
-
-            {/* Corpo scrollável */}
-            <div style={{ flex: 1, overflow: 'auto', padding: isSmallScreen ? '14px 16px' : '20px 24px' }}>
+      <Modal
+        isOpen={modo === 'form'}
+        onClose={cancelar}
+        closeOnBackdrop={false}
+        closeOnEsc={false}
+        size="lg"
+        title={editandoId ? 'Editar anamnese' : 'Nova anamnese'}
+        subtitle="Saúde, histórico, objetivo e medidas do aluno"
+      >
+        <Modal.Body>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '22px' }}>
         {/* Data */}
         <div style={{ maxWidth: '220px' }}>
@@ -584,18 +536,14 @@ export default function AnamneseSection({ clienteId, userId, isLocked }) {
         {/* OBSERVAÇÕES */}
         <Textarea label="Observações do professor" rows={3} value={form.observacoes || ''} onChange={e => setForm({ ...form, observacoes: e.target.value })} />
       </div>
-            </div>
-
-            {/* Footer fixo */}
-            <div style={{ padding: isSmallScreen ? '12px 16px' : '16px 24px', borderTop: '1px solid #e5e7eb', display: 'flex', justifyContent: 'flex-end', gap: '8px', backgroundColor: '#fafafa' }}>
-              <Button variant="outline" onClick={cancelar}>Cancelar</Button>
-              <Button variant="primary" icon="mdi:content-save-outline" loading={salvando} onClick={salvar}>
-                Salvar avaliação
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+        </Modal.Body>
+        <Modal.Footer>
+          <Button variant="outline" onClick={cancelar}>Cancelar</Button>
+          <Button variant="primary" loading={salvando} onClick={salvar}>
+            Salvar anamnese
+          </Button>
+        </Modal.Footer>
+      </Modal>
     </>
   )
 }

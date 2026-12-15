@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { Icon } from '@iconify/react'
+import PublicPage from '../design-system/components/PublicPage'
 import { FUNCTIONS_URL, SUPABASE_ANON_KEY as ANON_KEY } from '../supabaseClient'
 import { getFonteBio, carregarFontesBio, resolverTema, resolverBio, youtubeId, tipoDaMidia } from '../data/bioTemas'
 
@@ -260,25 +261,10 @@ export default function BioAcademia() {
     if (dados?.empresa) document.title = dados.empresa.nome_empresa
   }, [dados])
 
-  if (loading) {
-    return (
-      <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: '#0f172a' }}>
-        <Icon icon="eos-icons:loading" width="40" style={{ color: '#94a3b8' }} />
-      </div>
-    )
-  }
+  // Carregando e link indisponível: molde comum das páginas públicas (o corpo da bio segue o tema da escola)
+  if (loading) return <PublicPage.Carregando />
 
-  if (erro || !dados?.empresa) {
-    return (
-      <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: '#f4f4f5', padding: '24px', textAlign: 'center' }}>
-        <div>
-          <Icon icon="mdi:link-off" width="56" style={{ color: '#a1a1aa' }} />
-          <h1 style={{ fontSize: '20px', color: '#27272a', marginTop: '14px' }}>Link indisponível</h1>
-          <p style={{ fontSize: '14px', color: '#71717a', marginTop: '6px' }}>{erro || 'Esta página não existe.'}</p>
-        </div>
-      </div>
-    )
-  }
+  if (erro || !dados?.empresa) return <PublicPage.Erro descricao={erro || 'Esta página não existe.'} />
 
   // ?tema=fogo&fonte=oswald troca só o visual (útil pra mostrar opções ao cliente)
   const bio = { ...(dados.bio || {}) }

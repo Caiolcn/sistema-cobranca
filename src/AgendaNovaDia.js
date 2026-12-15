@@ -26,7 +26,7 @@ import Button from './design-system/components/Button'
 // Aluno individual aparece como linha simples no topo do dia, antes das turmas.
 // ==========================================
 
-const COR = '#344848'
+const COR = 'var(--color-brand-dark)'
 
 export default function AgendaNovaDia({
   enviarNotifPresenca, dataSel, setDataSel,
@@ -385,7 +385,7 @@ export default function AgendaNovaDia({
         title="Remover aluno do horário"
         message={`Tem certeza que deseja remover ${confirmCancelAg?.devedores?.nome?.split(' ')[0] || 'este aluno'} deste horário? O crédito é devolvido e o próximo da fila é notificado.`}
         confirmText="Remover"
-        confirmColor="#ef4444"
+        confirmColor="var(--danger-500)"
       />
 
       {/* Confirmar remover aluno individual */}
@@ -396,7 +396,7 @@ export default function AgendaNovaDia({
         title="Remover horário do aluno"
         message={`Tem certeza que deseja remover este horário${confirmRemAluno?.devedores?.nome ? ` de ${confirmRemAluno.devedores.nome.split(' ')[0]}` : ''}?`}
         confirmText="Remover"
-        confirmColor="#ef4444"
+        confirmColor="var(--danger-500)"
       />
     </div>
   )
@@ -445,6 +445,6 @@ function CardAluno({ aula, pres, isFuturo, onClick }) {
 
 const navBtn = {
   width: '36px', height: '36px', borderRadius: '8px', flexShrink: 0,
-  border: '1px solid #e5e7eb', backgroundColor: '#fff', color: '#344848',
+  border: '1px solid var(--neutral-200)', backgroundColor: 'var(--neutral-0)', color: 'var(--color-brand-dark)',
   cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center'
 }

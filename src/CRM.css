@@ -1,0 +1,190 @@
+/* ============================================================
+   CRM — repaginada de dezembro/2026 (design system)
+   Computador: quadro de colunas. Celular: uma etapa por vez.
+   ============================================================ */
+
+.crm-pagina {
+  flex: 1;
+  width: 100%;
+  min-height: 100vh;
+  box-sizing: border-box;
+  padding: 25px 30px;
+  background-color: var(--color-bg-surface, #ffffff);
+}
+
+.crm-cabecalho { margin-bottom: 20px; }
+.crm-cabecalho h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--mensalli-dark-600);
+}
+.crm-cabecalho p {
+  margin: 5px 0 0;
+  font-size: 14px;
+  color: var(--color-text-secondary);
+}
+
+/* Abas + busca + Novo lead */
+.crm-barra {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+.crm-acoes {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  justify-content: flex-end;
+  min-width: 0;
+}
+.crm-busca { width: 280px; max-width: 100%; }
+
+/* ---------- Quadro (computador) ---------- */
+.crm-quadro {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  padding-bottom: 12px;
+  align-items: flex-start;
+}
+.crm-coluna {
+  flex: 1 1 230px;
+  min-width: 230px;
+  min-height: 400px;
+  padding: 12px;
+  border-radius: var(--radius-xl);
+  background-color: var(--color-bg-muted);
+  box-sizing: border-box;
+}
+.crm-coluna__topo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px;
+  margin-bottom: 10px;
+}
+.crm-coluna__topo h3 {
+  margin: 0;
+  flex: 1;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+.crm-coluna__ponto { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.crm-coluna__conta {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+
+/* ---------- Cards ---------- */
+.crm-lista { display: flex; flex-direction: column; gap: 8px; }
+
+.crm-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  background: #ffffff;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+.crm-card:hover { border-color: var(--color-border-default); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06); }
+.crm-card:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.crm-card--estatico { cursor: default; }
+.crm-card--estatico:hover { border-color: var(--color-border-subtle); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04); }
+
+.crm-card__nome {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.crm-card__sub { font-size: 12px; color: var(--color-text-secondary); }
+.crm-card__nota { font-size: 12px; color: var(--color-text-muted); }
+.crm-card__situacao {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  margin-top: 4px;
+}
+.crm-card__acoes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 8px;
+}
+
+/* No quadro a coluna é estreita (até 5 colunas): os botões empilham
+   para o texto "WhatsApp" não ser cortado. */
+.crm-quadro .crm-card__acoes { grid-template-columns: 1fr; }
+.crm-quadro .crm-card__acoes .ds-btn { width: 100%; }
+
+.crm-vazio {
+  margin: 0;
+  padding: 32px 12px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+.crm-vazio--coluna { padding: 20px 10px; font-size: 12px; }
+
+/* ---------- Etapas (celular) ---------- */
+/* Chips de etapa (componente Chips do DS): no celular encostam nas
+   bordas da tela para rolar de ponta a ponta. */
+.crm-chips { margin: 0 -16px 12px; padding: 0 16px 2px; }
+
+/* ---------- Modais ---------- */
+.crm-form { display: flex; flex-direction: column; gap: 14px; }
+.crm-form__acoes { display: flex; gap: 8px; flex-wrap: wrap; }
+.crm-form__acoes > * { flex: 1 1 140px; }
+.crm-situacao {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 12px;
+  border-radius: var(--radius-lg);
+  background-color: var(--color-bg-muted);
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+.crm-datas { display: flex; gap: 10px; }
+.crm-datas > * { flex: 1; min-width: 0; }
+.crm-boasvindas {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px;
+  border-radius: var(--radius-lg);
+  background-color: var(--color-bg-muted);
+}
+.crm-boasvindas > * { align-self: stretch; }
+.crm-boasvindas > .ds-btn { align-self: flex-start; }
+.crm-boasvindas__topo { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.crm-rodape-botoes { display: flex; gap: 8px; }
+
+/* ---------- Celular ---------- */
+@media (max-width: 640px) {
+  .crm-pagina { padding: 16px; }
+  .crm-cabecalho { margin-bottom: 16px; }
+  .crm-cabecalho h2 { font-size: 16px; }
+  .crm-cabecalho p { font-size: 13px; }
+  .crm-barra { flex-direction: column; align-items: stretch; gap: 12px; margin-bottom: 12px; }
+  .crm-acoes { flex-direction: column; align-items: stretch; }
+  .crm-busca { width: 100%; }
+  .crm-datas { flex-direction: column; }
+}

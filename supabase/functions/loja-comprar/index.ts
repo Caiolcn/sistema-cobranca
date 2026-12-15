@@ -24,6 +24,8 @@ const LIMITE_CONTA_HORA = 30
 const LIMITE_TELEFONE_HORA = 5
 const LIMITE_IP_HORA = 10
 const VALOR_MINIMO_ASAAS = 5
+// Abaixo disso, entre abrir a página e enviar, não é gente preenchendo a ficha.
+const TEMPO_MINIMO_HUMANO_MS = 3000
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
@@ -36,12 +38,18 @@ serve(async (req) => {
     const { slug, produto_id, website } = body
     const ficha = body.ficha || {}
 
-    // Isca preenchida: recusa sem gravar. Não finge sucesso — o autopreenchimento do
-    // Chrome já preencheu a isca de aluno de verdade, que caía em "Pedido não encontrado".
-    if (website) {
-      console.warn('🪤 Isca loja-comprar preenchida:', slug)
+    // Isca anti-robô. Sozinha ela não basta: o preenchimento automático do celular
+    // enche o campo escondido de gente de verdade (trocar o name para mz_hp em 02/11
+    // não resolveu — Team Juliana perdeu 4 tentativas em 14/12). Agora só recusa
+    // quando a isca vem preenchida E o envio foi rápido demais para uma pessoa
+    // (robô posta na hora). Pessoa com isca preenchida passa, com aviso no log.
+    const tempoMs = Number(body.tempo_ms)
+    const envioRapido = !Number.isFinite(tempoMs) || tempoMs < TEMPO_MINIMO_HUMANO_MS
+    if (website && envioRapido) {
+      console.warn('🪤 Isca loja-comprar preenchida + envio rápido, recusada:', slug, tempoMs)
       return erro('isca', 'Não foi possível concluir a compra. Recarregue a página e tente de novo.', 400)
     }
+    if (website) console.warn('🪤 Isca loja-comprar preenchida (autopreenchimento?), seguindo:', slug, tempoMs)
     if (!slug || !produto_id) return erro('dados', 'Link inválido', 400)
 
     // 1. Empresa + gate (compra exige Asaas)

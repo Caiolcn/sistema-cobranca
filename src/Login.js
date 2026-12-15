@@ -1,6 +1,10 @@
 import { useState, useEffect } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Icon } from '@iconify/react'
 import { supabase } from './supabaseClient'
+import Card from './design-system/components/Card'
+import Input from './design-system/components/Input'
+import Button from './design-system/components/Button'
 
 // `?next=` guarda a rota que a pessoa tentou abrir deslogada (o link de
 // renovação do WhatsApp, por exemplo). Só aceitamos caminho interno: um next
@@ -27,12 +31,9 @@ export default function Login({ onLogin }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
-  const [focusedField, setFocusedField] = useState(null)
   const [enviandoReset, setEnviandoReset] = useState(false)
   const [mensagem, setMensagem] = useState({ texto: '', tipo: '' }) // tipo: 'erro', 'sucesso'
 
-  // 16px é o mínimo que impede o Safari do iOS de dar zoom ao focar o campo.
-  const FONT_INPUT = '16px'
 
   // Validar se o formulário está completo
   const isFormValid = email.trim() !== '' && password.trim() !== ''
@@ -118,7 +119,7 @@ export default function Login({ onLogin }) {
       flexDirection: 'column',
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: '#F2F6FF',
+      backgroundColor: 'var(--neutral-50)',
       padding: '20px'
     }}>
       {/* Logo acima do card */}
@@ -127,223 +128,126 @@ export default function Login({ onLogin }) {
         alt="Mensalli"
         style={{ height: '48px', width: 'auto', marginBottom: '24px' }}
       />
-      <div style={{
-        backgroundColor: 'white',
-        borderRadius: '12px',
+      <Card padding="none" style={{
         // clamp encolhe o respiro no celular sem precisar de media query
         padding: 'clamp(24px, 7vw, 40px)',
         width: '100%',
         maxWidth: '400px',
-        boxShadow: '0 4px 20px rgba(0,0,0,0.1)'
+        boxSizing: 'border-box'
       }}>
-        <h2 style={{
+        <h1 style={{
           textAlign: 'center',
-          marginBottom: '30px',
+          margin: '0 0 28px',
           fontSize: '24px',
-          fontWeight: '500',
-          color: '#333'
+          fontWeight: 700,
+          color: 'var(--color-text-primary)'
         }}>
           Boas vindas!
-        </h2>
+        </h1>
 
         <form onSubmit={handleAuth}>
-          {/* Campo E-mail */}
-          <div style={{ marginBottom: '16px' }}>
-            <label style={{
-              display: 'block',
-              fontSize: '12px',
-              color: '#999',
-              marginBottom: '6px'
-            }}>
-              E-mail
-            </label>
-            <input
-              type="email"
-              placeholder="E-mail"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              onFocus={() => setFocusedField('email')}
-              onBlur={() => setFocusedField(null)}
+          <Input
+            label="E-mail"
+            type="email"
+            placeholder="seu@email.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+            autoComplete="email"
+            inputMode="email"
+            autoCapitalize="none"
+            autoCorrect="off"
+            size="lg"
+            fullWidth
+          />
+
+          <div style={{ marginTop: '16px' }}>
+            <Input
+              label="Senha"
+              type={showPassword ? 'text' : 'password'}
+              placeholder="••••••••"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
               required
-              autoComplete="email"
-              inputMode="email"
-              autoCapitalize="none"
-              autoCorrect="off"
-              style={{
-                width: '100%',
-                padding: '12px 14px',
-                fontSize: FONT_INPUT,
-                border: focusedField === 'email' ? '1px solid #333' : '1px solid #e0e0e0',
-                borderRadius: '6px',
-                outline: 'none',
-                transition: 'border-color 0.2s',
-                backgroundColor: '#f8f8f8',
-                boxSizing: 'border-box'
-              }}
+              autoComplete="current-password"
+              size="lg"
+              fullWidth
+              iconRight={
+                <button
+                  type="button"
+                  className="ds-input-clear"
+                  onClick={() => setShowPassword(!showPassword)}
+                  aria-label={showPassword ? 'Esconder senha' : 'Mostrar senha'}
+                  aria-pressed={showPassword}
+                >
+                  <Icon icon={showPassword ? 'mdi:eye-off-outline' : 'mdi:eye-outline'} width="20" />
+                </button>
+              }
             />
           </div>
 
-          {/* Campo Senha */}
-          <div style={{ marginBottom: '8px', position: 'relative' }}>
-            <label style={{
-              display: 'block',
-              fontSize: '12px',
-              color: '#999',
-              marginBottom: '6px'
-            }}>
-              Senha de Acesso
-            </label>
-            <div style={{ position: 'relative' }}>
-              <input
-                type={showPassword ? 'text' : 'password'}
-                placeholder="••••••••"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                onFocus={() => setFocusedField('password')}
-                onBlur={() => setFocusedField(null)}
-                required
-                autoComplete="current-password"
-                style={{
-                  width: '100%',
-                  padding: '12px 14px',
-                  paddingRight: '45px',
-                  fontSize: FONT_INPUT,
-                  border: focusedField === 'password' ? '1px solid #333' : '1px solid #e0e0e0',
-                  borderRadius: '6px',
-                  outline: 'none',
-                  transition: 'border-color 0.2s',
-                  backgroundColor: '#f8f8f8',
-                  boxSizing: 'border-box'
-                }}
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                style={{
-                  position: 'absolute',
-                  right: '12px',
-                  top: '50%',
-                  transform: 'translateY(-50%)',
-                  background: 'none',
-                  border: 'none',
-                  cursor: 'pointer',
-                  padding: '4px',
-                  color: '#999'
-                }}
-              >
-                <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
-                  {showPassword ? (
-                    // Ícone de olho fechado
-                    <path d="M10 4C5 4 1.73 7.11 1 10c.73 2.89 4 6 9 6s8.27-3.11 9-6c-.73-2.89-4-6-9-6zm0 10c-2.21 0-4-1.79-4-4s1.79-4 4-4 4 1.79 4 4-1.79 4-4 4zm0-6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/>
-                  ) : (
-                    // Ícone de olho aberto
-                    <path d="M10 4C5 4 1.73 7.11 1 10c.73 2.89 4 6 9 6s8.27-3.11 9-6c-.73-2.89-4-6-9-6zM2 10c.7-2.24 3.39-5 8-5s7.3 2.76 8 5c-.7 2.24-3.39 5-8 5s-7.3-2.76-8-5zm8 3c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3z"/>
-                  )}
-                </svg>
-              </button>
-            </div>
-          </div>
-
           {/* Link Esqueci minha senha */}
-          <div style={{
-            textAlign: 'left',
-            marginBottom: '24px'
-          }}>
-            <button
+          <div style={{ margin: '8px 0 20px' }}>
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
+              iconRight="mdi:arrow-right"
               onClick={handleForgotPassword}
-              disabled={enviandoReset}
-              style={{
-                background: 'none',
-                border: 'none',
-                color: enviandoReset ? '#aaa' : '#666',
-                fontSize: '13px',
-                cursor: enviandoReset ? 'wait' : 'pointer',
-                padding: 0,
-                textDecoration: 'none',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '4px'
-              }}
+              loading={enviandoReset}
+              style={{ paddingLeft: 0, paddingRight: 0 }}
             >
-              {enviandoReset ? 'Enviando...' : 'Esqueci minha senha'}
-              {!enviandoReset && (
-                <svg width="14" height="14" viewBox="0 0 20 20" fill="currentColor">
-                  <path d="M10 3l7 7-7 7-1.41-1.41L13.17 11H3V9h10.17L8.59 4.41z"/>
-                </svg>
-              )}
-            </button>
+              Esqueci minha senha
+            </Button>
           </div>
 
           {/* Mensagem de erro/sucesso */}
           {mensagem.texto && (
-            <div style={{
+            <div role={mensagem.tipo === 'erro' ? 'alert' : 'status'} style={{
               padding: '12px 14px',
-              borderRadius: '6px',
+              borderRadius: 'var(--radius-lg)',
               marginBottom: '16px',
-              backgroundColor: mensagem.tipo === 'erro' ? '#fef2f2' : '#f0fdf4',
-              border: `1px solid ${mensagem.tipo === 'erro' ? '#fecaca' : '#bbf7d0'}`,
-              color: mensagem.tipo === 'erro' ? '#dc2626' : '#16a34a',
+              backgroundColor: mensagem.tipo === 'erro' ? 'var(--danger-50)' : 'var(--mensalli-green-50)',
+              border: `1px solid ${mensagem.tipo === 'erro' ? 'var(--danger-100)' : 'var(--mensalli-green-100)'}`,
+              color: mensagem.tipo === 'erro' ? 'var(--danger-700)' : 'var(--color-brand-dark)',
               fontSize: '14px',
               display: 'flex',
               alignItems: 'center',
               gap: '8px'
             }}>
-              <svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor">
-                {mensagem.tipo === 'erro' ? (
-                  <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd"/>
-                ) : (
-                  <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd"/>
-                )}
-              </svg>
+              <Icon icon={mensagem.tipo === 'erro' ? 'mdi:close-circle' : 'mdi:check-circle'} width="18" style={{ flexShrink: 0 }} />
               {mensagem.texto}
             </div>
           )}
 
-          {/* Botão Continuar */}
-          <button
+          <Button
             type="submit"
-            disabled={!isFormValid || loading}
-            onMouseOver={(e) => {
-              if (isFormValid && !loading) e.target.style.backgroundColor = '#22a559'
-            }}
-            onMouseOut={(e) => {
-              if (isFormValid && !loading) e.target.style.backgroundColor = '#29BF68'
-            }}
-            style={{
-              width: '100%',
-              padding: '14px',
-              fontSize: '15px',
-              fontWeight: '500',
-              backgroundColor: isFormValid && !loading ? '#29BF68' : '#E8EAED',
-              color: isFormValid && !loading ? 'white' : '#B0B0B0',
-              border: 'none',
-              borderRadius: '6px',
-              cursor: isFormValid && !loading ? 'pointer' : 'not-allowed',
-              transition: 'all 0.2s',
-              opacity: loading ? 0.7 : 1
-            }}
+            variant="primary"
+            size="lg"
+            fullWidth
+            loading={loading}
+            disabled={!isFormValid}
           >
-            {loading ? 'Carregando...' : 'Continuar'}
-          </button>
+            Continuar
+          </Button>
         </form>
 
         {/* Link para Criar Conta */}
-        <p style={{ textAlign: 'center', marginTop: '20px', fontSize: '14px', color: '#666' }}>
+        <p style={{ textAlign: 'center', margin: '20px 0 0', fontSize: '14px', color: 'var(--color-text-secondary)' }}>
           Não tem uma conta?
           <a
             href="/signup"
             style={{
-              color: '#1A1A1A',
+              color: 'var(--color-brand-fill)',
               marginLeft: '5px',
               textDecoration: 'none',
-              fontWeight: '500'
+              fontWeight: 600
             }}
           >
             Criar conta grátis
           </a>
         </p>
-      </div>
+      </Card>
     </div>
   )
 }
