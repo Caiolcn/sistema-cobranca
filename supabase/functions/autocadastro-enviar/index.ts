@@ -62,12 +62,17 @@ serve(async (req) => {
     const body = await req.json()
     const { slug, website } = body
 
-    // Isca preenchida: recusa sem gravar. Nao finge sucesso — o autopreenchimento do
-    // Chrome ja preencheu a isca de aluno de verdade, que via "enviado" e nada chegava.
-    if (website) {
-      console.warn('🪤 Isca autocadastro preenchida:', slug)
+    // Isca anti-robo. Sozinha ela nao basta: o preenchimento automatico do celular
+    // enche o campo escondido de gente de verdade (aconteceu na loja em 14/12, mesmo
+    // com name="mz_hp"). So recusa quando a isca vem preenchida E o envio foi rapido
+    // demais para uma pessoa. Pessoa com isca preenchida passa, com aviso no log.
+    const tempoMs = Number(body.tempo_ms)
+    const envioRapido = !Number.isFinite(tempoMs) || tempoMs < 3000
+    if (website && envioRapido) {
+      console.warn('🪤 Isca autocadastro preenchida + envio rapido, recusada:', slug, tempoMs)
       return json({ error: 'Nao foi possivel enviar. Recarregue a pagina e tente de novo.' }, 400)
     }
+    if (website) console.warn('🪤 Isca autocadastro preenchida (autopreenchimento?), seguindo:', slug, tempoMs)
 
     const nome = texto(body.nome, 120)
     const dataNascimento = String(body.data_nascimento || '')

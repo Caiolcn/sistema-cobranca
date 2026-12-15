@@ -3,7 +3,7 @@
 // O professor aprova na tela de Alunos, escolhendo plano e vencimento.
 // Feita com os componentes do Design System (Card, Input, Button,
 // EmptyState) e as cores da marca — não usa a cor da landing da escola.
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useParams } from 'react-router-dom'
 import { Icon } from '@iconify/react'
 import { FUNCTIONS_URL, SUPABASE_ANON_KEY as ANON_KEY } from '../supabaseClient'
@@ -34,6 +34,9 @@ export default function Autocadastro() {
   const [empresa, setEmpresa] = useState(null)
   const [form, setForm] = useState(FORM_VAZIO)
   const [erros, setErros] = useState({}) // { campo: mensagem }
+  // Hora em que a página abriu: o servidor só trata a isca como robô se o envio
+  // vier rápido demais para uma pessoa (ver autocadastro-enviar).
+  const abertaEm = useRef(Date.now())
   const [erroEnvio, setErroEnvio] = useState('')
   const [enviando, setEnviando] = useState(false)
   const [enviado, setEnviado] = useState(false)
@@ -98,6 +101,7 @@ export default function Autocadastro() {
         body: JSON.stringify({
           slug,
           website: form.website,
+          tempo_ms: Date.now() - abertaEm.current,
           nome: form.nome.trim(),
           data_nascimento: dataNascimentoParaISO(form.dataNascimento),
           menor,
