@@ -306,8 +306,10 @@ export async function resetarInstancia(config, tentativas = 4) {
   return false
 }
 
-/** Cria (se preciso) e pede o QR. Devolve o base64 ou null se a API não mandou. */
-async function criarEConectar(config, userId) {
+/** Cria (se preciso) e pede o QR. Devolve o base64 ou null se a API não mandou.
+ *  Com `numero` (55 + DDD + número), pede também o código de pareamento de 8
+ *  dígitos; ele vem em `codigoRef.codigo` (null se a Evolution não mandou). */
+async function criarEConectar(config, userId, numero = null, codigoRef = null) {
   // 403/409 = instância já existe; não é erro.
   const createResponse = await chamarEvolution('create', {
     instanceName: config.instanceName,
@@ -330,13 +332,16 @@ async function criarEConectar(config, userId) {
   // fora do rastreio de queda em tempo real.
   await garantirWebhook(config, userId)
 
-  const connectResponse = await chamarEvolution('connect')
+  const connectResponse = numero
+    ? await chamarEvolution('connectComNumero', { number: numero })
+    : await chamarEvolution('connect')
 
   // Falha aqui não é terminal: quase sempre é a instância presa, e quem trata
   // isso é o reset do gerarQrCode. Devolver null deixa ele decidir.
   if (!connectResponse.ok) return null
 
   const data = connectResponse.data
+  if (codigoRef) codigoRef.codigo = data?.pairingCode || data?.qrcode?.pairingCode || null
   // A Evolution já devolveu o QR em formatos diferentes entre versões
   return data.base64 || data.qrcode?.base64 || data.code || data.qr || null
 }
@@ -375,7 +380,7 @@ async function marcarPareamento(userId, segundos) {
  * sem a sonda não dá pra distinguir open real de zumbi, e era justamente esse
  * atalho que deixava o cliente preso numa tela verde que não enviava nada.
  */
-export async function gerarQrCode(config, { forcar = false, userId = null } = {}) {
+export async function gerarQrCode(config, { forcar = false, userId = null, numeroPareamento = null } = {}) {
   if (!config?.instanceName) {
     throw new Error('Integração do WhatsApp não configurada. Fale com o suporte.')
   }
@@ -437,21 +442,28 @@ export async function gerarQrCode(config, { forcar = false, userId = null } = {}
     await resetarInstancia(config)
   }
 
-  let qr = await criarEConectar(config, userId)
+  // Código de 8 dígitos (onboarding, celular): só com número válido
+  const numero = String(numeroPareamento || '').replace(/\D/g, '')
+  const numeroOk = /^55\d{10,11}$/.test(numero) ? numero : null
+  const codigoRef = { codigo: null }
+
+  let qr = await criarEConectar(config, userId, numeroOk, codigoRef)
 
   // 200 sem QR = instância presa (tipicamente em 'connecting', com o balde de
   // tentativas de QR esgotado pela própria Evolution tentando reparear sozinha).
   // Sem este resgate a tela morria em "QR Code não foi gerado pela API" e o
   // cliente dependia de alguém mexer no servidor para voltar a cobrar.
-  if (!qr) {
+  // Com número, só o código de 8 dígitos já basta: não reseta a instância.
+  if (!qr && !codigoRef.codigo) {
     if (!forcar && await tentarRestart(config, numeroReal)) return { jaConectado: true, qr: null }
     await resetarInstancia(config)
-    qr = await criarEConectar(config, userId)
+    codigoRef.codigo = null
+    qr = await criarEConectar(config, userId, numeroOk, codigoRef)
   }
 
-  if (!qr) throw new Error(MENSAGEM_TRAVADA)
+  if (!qr && !codigoRef.codigo) throw new Error(MENSAGEM_TRAVADA)
 
-  return { jaConectado: false, qr }
+  return { jaConectado: false, qr, codigo: codigoRef.codigo }
 }
 
 /**
