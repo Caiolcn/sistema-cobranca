@@ -311,10 +311,12 @@ export async function resetarInstancia(config, tentativas = 4) {
  *  dígitos; ele vem em `codigoRef.codigo` (null se a Evolution não mandou). */
 async function criarEConectar(config, userId, numero = null, codigoRef = null) {
   // 403/409 = instância já existe; não é erro.
+  // Com número, a instância já nasce pedindo o código de 8 dígitos
   const createResponse = await chamarEvolution('create', {
     instanceName: config.instanceName,
     qrcode: true,
-    integration: 'WHATSAPP-BAILEYS'
+    integration: 'WHATSAPP-BAILEYS',
+    ...(numero ? { number: numero } : {})
   })
 
   // 401/403 de chave inválida precisa estourar: nenhum reset resolve isso e
@@ -331,6 +333,16 @@ async function criarEConectar(config, userId, numero = null, codigoRef = null) {
   // nova e nasceu sem webhook. Sem isso o cliente reconecta e mesmo assim fica
   // fora do rastreio de queda em tempo real.
   await garantirWebhook(config, userId)
+
+  // Instância nova criada com número: o create já liga o pareamento e devolve
+  // o código. Chamar o connect em cima disso só repetiria o QR (era o que o
+  // dono viu em 16/12 com conta zerada: pediu código e recebeu QR).
+  const criado = createResponse.ok ? createResponse.data : null
+  const codigoNoCreate = numero ? (criado?.qrcode?.pairingCode || criado?.pairingCode || null) : null
+  if (codigoNoCreate) {
+    if (codigoRef) codigoRef.codigo = codigoNoCreate
+    return criado?.qrcode?.base64 || null
+  }
 
   const connectResponse = numero
     ? await chamarEvolution('connectComNumero', { number: numero })
@@ -448,6 +460,7 @@ export async function gerarQrCode(config, { forcar = false, userId = null, numer
   const codigoRef = { codigo: null }
 
   let qr = await criarEConectar(config, userId, numeroOk, codigoRef)
+  let tentouReset = false
 
   // 200 sem QR = instância presa (tipicamente em 'connecting', com o balde de
   // tentativas de QR esgotado pela própria Evolution tentando reparear sozinha).
@@ -455,6 +468,18 @@ export async function gerarQrCode(config, { forcar = false, userId = null, numer
   // cliente dependia de alguém mexer no servidor para voltar a cobrar.
   // Com número, só o código de 8 dígitos já basta: não reseta a instância.
   if (!qr && !codigoRef.codigo) {
+    if (!forcar && await tentarRestart(config, numeroReal)) return { jaConectado: true, qr: null }
+    await resetarInstancia(config)
+    codigoRef.codigo = null
+    qr = await criarEConectar(config, userId, numeroOk, codigoRef)
+    tentouReset = true
+  }
+
+  // Pediu o código e veio só o QR: a instância já existia esperando leitura
+  // e a Evolution só repete o QR dela. Nada está pareado (estado não é open),
+  // então recriar não derruba conexão nenhuma; antes, tenta o restart, que
+  // salva quem só caiu e ainda tem credencial.
+  if (numeroOk && !codigoRef.codigo && !tentouReset) {
     if (!forcar && await tentarRestart(config, numeroReal)) return { jaConectado: true, qr: null }
     await resetarInstancia(config)
     codigoRef.codigo = null
