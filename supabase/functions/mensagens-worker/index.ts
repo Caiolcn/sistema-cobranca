@@ -27,6 +27,10 @@
 // liberou. Faltou capacidade -> janela maior (hora_fim), nunca ritmo maior.
 // Como o n8n fazia, cada envio bem-sucedido soma 1 no uso do plano
 // (incrementar_uso) — sem isso o limite do plano para de valer.
+//
+// Bloco B (12/2026): também manda o ANIVERSÁRIO (tipo birthday, janela aniv,
+// sem mensalidade). A linha nasce em materializar_aniversarios_dia; ao entregar,
+// o worker carimba devedores.enviado_aniversario_em (o que impede repetir).
 
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
@@ -256,7 +260,7 @@ async function executar(opts: { dryRun: boolean; force: boolean }) {
 
     if (veredito.ok) {
       const coluna = COLUNA_FLAG[a.janela]
-      if (coluna) {
+      if (coluna && a.mensalidade_id) {
         // A flag é o que impede o n8n das 9h (e a próxima rodada) de mandar de
         // novo. Falhou a gravação? Tenta mais uma vez e, se insistir, deixa
         // registrado no motivo da linha para o vigia pegar.
@@ -272,6 +276,22 @@ async function executar(opts: { dryRun: boolean; force: boolean }) {
         if (erroFlag) ({ error: erroFlag } = await marcar())
         if (erroFlag) {
           console.error('❌ flag não gravada:', a.mensalidade_id, coluna, erroFlag.message)
+          veredito.erroCodigo = 'flag_nao_gravada'
+        }
+      }
+      if (a.janela === 'aniv' && a.devedor_id) {
+        // Aniversário (Bloco B): o carimbo do ano é o que impede repetir — no
+        // n8n era o nó "Marcar Enviado" (PATCH devedores.enviado_aniversario_em).
+        // Data no fuso de SP: depois das 21h UTC ainda é "hoje" aqui.
+        const hojeSP = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })
+        const marcarAniv = () => admin
+          .from('devedores')
+          .update({ enviado_aniversario_em: hojeSP })
+          .eq('id', a.devedor_id)
+        let { error: erroAniv } = await marcarAniv()
+        if (erroAniv) ({ error: erroAniv } = await marcarAniv())
+        if (erroAniv) {
+          console.error('❌ carimbo de aniversário não gravado:', a.devedor_id, erroAniv.message)
           veredito.erroCodigo = 'flag_nao_gravada'
         }
       }
