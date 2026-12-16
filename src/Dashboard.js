@@ -50,6 +50,26 @@ export default function Dashboard() {
   const { bloqueado, motivo, diasRestantes, planoPago, loading } = useTrialStatus()
   const { userData, userId, isAdmin, adminViewingAs, setAdminClient, realUserId, trialStatus } = useUser()
 
+  // Passe-livre do onboarding novo: teste vencido, sem prêmio, que já entrou
+  // no onboarding pode voltar a ele (/app/onboarding fica fora do Dashboard)
+  // para terminar e ganhar os dias. O resto continua bloqueado.
+  const [podeTerminarOnboarding, setPodeTerminarOnboarding] = useState(false)
+  useEffect(() => {
+    if (!bloqueado || loading || isAdmin || motivo !== 'trial_expirado') {
+      setPodeTerminarOnboarding(false)
+      return
+    }
+    let cancelado = false
+    supabase.rpc('onboarding_status').then(({ data }) => {
+      if (cancelado) return
+      // Gastou as 3 tentativas sem o teste sair: o prêmio não tem mais como vir
+      const testeAindaPossivel = !!data?.condicoes?.teste || Number(data?.teste_restantes ?? 0) > 0
+      setPodeTerminarOnboarding(!!(data?.ok && data.pode_premio && testeAindaPossivel &&
+        (Number(data.passo) > 0 || data.pulou_em)))
+    })
+    return () => { cancelado = true }
+  }, [bloqueado, loading, isAdmin, motivo])
+
   // Logo da empresa no avatar do topo; se a imagem falhar, volta pra inicial
   const [logoTopoErro, setLogoTopoErro] = useState(false)
   useEffect(() => { setLogoTopoErro(false) }, [userData?.logo_url])
@@ -288,6 +308,7 @@ export default function Dashboard() {
           motivo={motivo}
           onClose={() => {}}
           onUpgrade={() => navigate('/app/assinatura')}
+          onTerminarConfiguracao={podeTerminarOnboarding ? () => navigate('/app/onboarding') : undefined}
         />
       </>
     )

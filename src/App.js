@@ -58,6 +58,7 @@ const AdminAssinaturas = lazy(() => import('./AdminAssinaturas'))
 const AdminLeads = lazy(() => import('./AdminLeads'))
 const PaginaPlanejamento = lazy(() => import('./admin/planejamento/PaginaPlanejamento'))
 const AdminFinancas = lazy(() => import('./admin/AdminFinancas'))
+const OnboardingJogo = lazy(() => import('./onboarding/OnboardingJogo'))
 const Avisos = lazy(() => import('./Avisos'))
 const Agendamento = lazy(() => import('./pages/Agendamento'))
 const Autocadastro = lazy(() => import('./pages/Autocadastro'))
@@ -215,11 +216,13 @@ function App() {
               {/* Rotas protegidas (sistema) - carregadas sob demanda */}
               {session ? (
                 <>
-                  {/* O wizard de 4 passos saiu do caminho: a conta agora cai
-                      direto na dashboard e o onboarding virou um painel dentro
-                      da Home. A rota fica só redirecionando pra não quebrar
-                      link antigo (Onboarding.js segue no repo, desligado). */}
-                  <Route path="/app/onboarding" element={<Navigate to="/app/home" replace />} />
+                  {/* Onboarding estilo jogo (src/onboarding/OnboardingJogo.js).
+                      Fica FORA do Dashboard de propósito: conta com teste vencido
+                      vai precisar chegar aqui (passe-livre da etapa 4). Ninguém é
+                      mandado pra cá ainda — a entrada automática das contas novas
+                      só liga na virada. Onboarding.js (wizard antigo) segue no
+                      repo, desligado. */}
+                  <Route path="/app/onboarding" element={<OnboardingJogo />} />
                   {/* /app/upgrade saiu, mas nao pode morrer: e o link que foi no
                       WhatsApp dos lembretes de vencimento, e essas mensagens estao
                       em conversas que ninguem reescreve. Redireciona PRESERVANDO a

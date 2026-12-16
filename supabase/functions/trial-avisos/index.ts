@@ -24,6 +24,20 @@
 //     flag do toque manual "Sem conectar" do CRM), entao manual e automatico
 //     nao se repetem.
 //
+//  4. PAROU NA CONEXAO (onboarding novo, sql-onboarding-jogo-02-checklist.sql) --
+//     recebeu a cobranca de teste pela master (evento teste_enviado) ha 3h ou
+//     mais e o WhatsApp nao esta conectado. UMA vez por conta (evento
+//     msg_sem_conexao, unico por conta, reservado antes do envio), so 8h-20h,
+//     nunca com o teste vencido. Vale tambem pra quem nunca respondeu ao
+//     master (fica fora da regra dos 2: e o passo que mais perde conta).
+//       trial_parou_conexao
+//     Rodada extra as 8h05 com { so: 'parou_conexao' } (so este marco), pra
+//     quem passou das 3h depois das 20h.
+//
+// CONTA DO ONBOARDING NOVO (criada a partir de onboarding_lancamento()): so
+// recebe o marco 4 e o marco 2 (fim do teste), respondendo ou nao ao master.
+// Marco 1 e 3 sao do fluxo antigo (o 3 depende do QUERO, que acabou).
+//
 // REGRA DOS 2: quem nunca respondeu ao master (usuarios.boas_vindas_respondeu_em
 // NULL) recebe no maximo 2 automaticas: a do cadastro e a do marco 3. Por isso
 // os marcos 1 e 2 so saem pra quem ja respondeu.
@@ -44,6 +58,7 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { cronOuAdmin, CABECALHOS_CORS_CRON } from '../_shared/cron-auth.ts'
+import { telefoneTemOutraConta } from '../_shared/telefone-outra-conta.ts'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
@@ -66,6 +81,10 @@ const ESPACO_ENTRE_MARCOS_H = 6
 // quem se cadastrou de madrugada.
 const BV24_MIN_H = 24
 const BV24_MAX_H = 48
+// Marco 4 -- horas depois do teste pela master, e janela de horario (Brasilia).
+const PAROU_CONEXAO_MIN_H = 3
+const PAROU_CONEXAO_HORA_INI = 8
+const PAROU_CONEXAO_HORA_FIM = 20
 // Falhou isso tudo nas ultimas 24h? Para de tentar essa conta (numero invalido etc.).
 const MAX_FALHAS_24H = 3
 
@@ -187,10 +206,12 @@ serve(async (req) => {
   // Publicar com --no-verify-jwt.
   if (!(await cronOuAdmin(req))) return json({ error: 'Unauthorized — admin ou cron' }, 401)
 
-  let body: { dryRun?: boolean; force?: boolean } = {}
+  let body: { dryRun?: boolean; force?: boolean; so?: string } = {}
   try { body = await req.json() } catch { /* cron manda {} */ }
   const dryRun = body.dryRun === true
   const force = body.force === true
+  // Rodada das 8h05: so o marco 4
+  const soParouConexao = body.so === 'parou_conexao'
 
   // ---- Config: flag on/off + Evolution ----
   const { data: cfgRows } = await supabase
@@ -228,17 +249,43 @@ serve(async (req) => {
 
   const ids = contas.map((c) => c.id)
 
+  // Data da virada do onboarding novo. Sem ela (erro), ninguem conta como
+  // conta nova e tudo segue como antes.
+  const { data: lancamentoRaw, error: errLanc } = await supabase.rpc('onboarding_lancamento')
+  if (errLanc) console.error('[trial-avisos] onboarding_lancamento', errLanc.code || errLanc.message)
+  const lancamentoMs = !errLanc && lancamentoRaw ? new Date(lancamentoRaw as string).getTime() : Infinity
+
   // ---- Sinais: WhatsApp (agora OU ja conectou alguma vez) e alunos ----
-  const [{ data: zap }, { data: falhasRows }, { data: tmpls }] = await Promise.all([
+  const [{ data: zap }, { data: falhasRows }, { data: tmpls }, { data: eventos, error: errEventos }] = await Promise.all([
     supabase.from('mensallizap').select('user_id, conectado').in('user_id', ids),
     supabase.from('retencao_saas_envios').select('usuario_id')
       .in('usuario_id', ids).eq('canal', 'trial_auto').eq('status', 'falha')
       .gte('created_at', new Date(agora - 24 * HORA).toISOString()),
     supabase.from('templates_admin').select('tipo, mensagem').or('tipo.like.trial_%,tipo.like.bv24_%'),
+    supabase.from('onboarding_eventos').select('user_id, tipo, criado_em')
+      .in('user_id', ids).in('tipo', ['teste_enviado', 'msg_sem_conexao']),
   ])
+
+  // Marco 4: quando saiu o teste pela master e quem ja recebeu a mensagem.
+  // Sem os eventos o marco 4 nao roda (melhor nada do que mandar repetido).
+  if (errEventos) console.error('[trial-avisos] onboarding_eventos', errEventos.code || errEventos.message)
+  const testeEnviadoEm: Record<string, number> = {}
+  const jaAvisadoConexao = new Set<string>()
+  const avisoConexaoEm: Record<string, number> = {}
+  for (const e of eventos || []) {
+    if (e.tipo === 'teste_enviado') testeEnviadoEm[e.user_id] = new Date(e.criado_em).getTime()
+    if (e.tipo === 'msg_sem_conexao') {
+      jaAvisadoConexao.add(e.user_id)
+      avisoConexaoEm[e.user_id] = new Date(e.criado_em).getTime()
+    }
+  }
+  const horaBRT = new Date(agora - 3 * HORA).getUTCHours()
+  const naHoraParouConexao = !errEventos && horaBRT >= PAROU_CONEXAO_HORA_INI && horaBRT < PAROU_CONEXAO_HORA_FIM
 
   const conectou = new Set<string>()
   for (const z of zap || []) if (z.conectado) conectou.add(z.user_id)
+  // Conectado AGORA (o marco 4 nao sai pra quem conectou, nem que caia depois)
+  const conectadoAgora = new Set(conectou)
 
   // Contagens por conta (head:true), nao .in() + contar linhas: logs_conexao tem
   // ~100k linhas e o PostgREST corta em 1000 -- quem conectou sairia como
@@ -266,7 +313,8 @@ serve(async (req) => {
   // ---- Decide o marco de cada conta (no maximo 1 por rodada) ----
   // trava: o marco 3 reserva a flag ANTES de enviar (ver envio), porque o
   // whatsapp-bot olha a mesma flag pra decidir se o QUERO ainda vale.
-  type Alvo = { conta: Conta; tipo: string; flag: 'retencao_d_enviado_em' | 'retencao_a_enviado_em'; reservar?: boolean }
+  // evento: dedup pelo evento unico msg_sem_conexao em vez de uma flag de usuarios
+  type Alvo = { conta: Conta; tipo: string; flag: 'retencao_d_enviado_em' | 'retencao_a_enviado_em' | null; reservar?: boolean; evento?: boolean }
   const alvos: Alvo[] = []
 
   for (const c of contas) {
@@ -277,10 +325,22 @@ serve(async (req) => {
     const nAlunos = alunos[c.id] || 0
     const conectado = conectou.has(c.id)
 
+    // Marco 4 -- parou na conexao. Antes da regra dos 2 de proposito.
+    const testeEm = testeEnviadoEm[c.id]
+    const trialAtivo = fimEmH !== null && fimEmH > 0
+    if (testeEm && !jaAvisadoConexao.has(c.id) && !conectadoAgora.has(c.id) && trialAtivo &&
+        naHoraParouConexao && agora - testeEm >= PAROU_CONEXAO_MIN_H * HORA) {
+      alvos.push({ conta: c, tipo: 'trial_parou_conexao', flag: null, evento: true })
+      continue
+    }
+    if (soParouConexao) continue
+
+    const fluxoNovo = new Date(c.created_at).getTime() >= lancamentoMs
+
     // Regra dos 2: quem nunca respondeu ao master so pode receber o marco 3
     // (a 1a automatica foi a do cadastro). Vale tambem pras contas do fluxo
     // antigo, que ja receberam 2 no cadastro -- essas nao recebem mais nada.
-    if (!c.boas_vindas_respondeu_em) {
+    if (!c.boas_vindas_respondeu_em && !fluxoNovo) {
       const desdeQueroH = c.boas_vindas_aguarda_quero_desde
         ? (agora - new Date(c.boas_vindas_aguarda_quero_desde).getTime()) / HORA
         : null
@@ -290,6 +350,12 @@ serve(async (req) => {
           ? (nAlunos === 0 ? 'bv24_sem_nada' : 'bv24_alunos_sem_conexao')
           : (nAlunos === 0 ? 'bv24_conectado_sem_alunos' : null)
         // Conectou e ja tem alunos: esta andando sozinho, nao precisa do toque.
+        // Telefone com outra conta (16/12/2026): a pessoa ja usa o Mensalli em
+        // outra conta; o "faltam 2 passos" na conta que ficou vazia so confunde.
+        if (tipo && await telefoneTemOutraConta(supabase, c.id, c.telefone)) {
+          console.log('[trial-avisos] bv24 pulado, telefone com outra conta:', c.id)
+          continue
+        }
         if (tipo) alvos.push({ conta: c, tipo, flag: 'retencao_d_enviado_em', reservar: true })
       }
       continue
@@ -300,14 +366,18 @@ serve(async (req) => {
     const fimNaJanela = fimEmH !== null && fimEmH <= FIM_JANELA_MAX_H && fimEmH >= FIM_JANELA_MIN_H
     const fimJaEnviado = c.retencao_a_enviado_em &&
       new Date(c.retencao_a_enviado_em).getTime() > agora - 7 * 24 * HORA
-    const ativacaoRecente = c.retencao_d_enviado_em &&
-      new Date(c.retencao_d_enviado_em).getTime() > agora - ESPACO_ENTRE_MARCOS_H * HORA
+    // O marco 4 conta como toque recente tambem (nao carimba retencao_d)
+    const ativacaoRecente = (c.retencao_d_enviado_em &&
+      new Date(c.retencao_d_enviado_em).getTime() > agora - ESPACO_ENTRE_MARCOS_H * HORA) ||
+      (avisoConexaoEm[c.id] || 0) > agora - ESPACO_ENTRE_MARCOS_H * HORA
     if (fimNaJanela && !fimJaEnviado) {
       if (ativacaoRecente) continue // espera a proxima rodada
       const tipo = !conectado ? 'trial_d1_sem_whatsapp' : nAlunos === 0 ? 'trial_d1_sem_alunos' : 'trial_d1_ativo'
       alvos.push({ conta: c, tipo, flag: 'retencao_a_enviado_em' })
       continue
     }
+
+    if (fluxoNovo) continue
 
     // Marco 1 -- ativacao 24h, so pra quem nao conectou e com trial ainda de pe.
     const naJanelaAtivacao = idadeH >= ATIVACAO_MIN_H && idadeH <= ATIVACAO_MAX_H
@@ -323,7 +393,7 @@ serve(async (req) => {
   const simulacao: unknown[] = []
   const detalhes: unknown[] = []
 
-  for (const { conta, tipo, flag, reservar } of alvos) {
+  for (const { conta, tipo, flag, reservar, evento } of alvos) {
     const template = templates[tipo]
     if (!template) { semTemplate++; detalhes.push({ usuario_id: conta.id, motivo: `template ${tipo} ausente` }); continue }
 
@@ -344,7 +414,7 @@ serve(async (req) => {
     // uma rodada do cron sobreposta: quem nao conseguir reservar nao envia.
     if (reservar) {
       const { data: reservada } = await supabase.from('usuarios')
-        .update({ [flag]: new Date().toISOString() })
+        .update({ [flag as string]: new Date().toISOString() })
         .eq('id', conta.id)
         .is(flag, null)
         .is('boas_vindas_respondeu_em', null)
@@ -356,6 +426,20 @@ serve(async (req) => {
       }
     }
 
+    // Marco 4: reserva o evento unico antes de enviar (rodadas sobrepostas
+    // nao mandam duas vezes). 23505 = ja existe: outra rodada levou.
+    let eventoId: number | null = null
+    if (evento) {
+      const { data: ev, error: errEv } = await supabase.from('onboarding_eventos')
+        .insert({ user_id: conta.id, tipo: 'msg_sem_conexao', dados: { status: 'reservada' } })
+        .select('id').maybeSingle()
+      if (errEv || !ev) {
+        detalhes.push({ usuario_id: conta.id, tipo, motivo: errEv?.code === '23505' ? 'ja enviado' : 'reserva falhou' })
+        continue
+      }
+      eventoId = ev.id
+    }
+
     const jid = await resolverJid(apiUrl, apiKey!, instancia, conta.telefone!)
     const r = jid
       ? await enviar(apiUrl, apiKey!, instancia, jid, mensagem)
@@ -363,8 +447,12 @@ serve(async (req) => {
 
     // Falhou depois de reservar: devolve a flag pra proxima rodada tentar
     // (MAX_FALHAS_24H segura o loop de numero invalido).
-    if (reservar && !r.ok) {
+    if (reservar && !r.ok && flag) {
       await supabase.from('usuarios').update({ [flag]: null }).eq('id', conta.id)
+    }
+    if (eventoId !== null) {
+      if (r.ok) await supabase.from('onboarding_eventos').update({ dados: { status: 'enviada' } }).eq('id', eventoId)
+      else await supabase.from('onboarding_eventos').delete().eq('id', eventoId)
     }
 
     await supabase.from('retencao_saas_envios').insert({
@@ -377,7 +465,7 @@ serve(async (req) => {
     })
 
     if (r.ok) {
-      if (!reservar) await supabase.from('usuarios').update({ [flag]: new Date().toISOString() }).eq('id', conta.id)
+      if (!reservar && flag) await supabase.from('usuarios').update({ [flag]: new Date().toISOString() }).eq('id', conta.id)
       sent++
     } else {
       errors++

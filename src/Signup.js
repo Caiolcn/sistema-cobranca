@@ -4,7 +4,6 @@ import { supabase } from './supabaseClient'
 import Card from './design-system/components/Card'
 import Input from './design-system/components/Input'
 import Button from './design-system/components/Button'
-import Modal from './design-system/components/Modal'
 import { useNavigate } from 'react-router-dom'
 import { MdAutorenew, MdPayments, MdDashboardCustomize, MdCheckCircle } from 'react-icons/md'
 import { FaWhatsapp } from 'react-icons/fa'
@@ -86,10 +85,6 @@ export default function Signup({ onCadastroIniciado }) {
   const [loading, setLoading] = useState(false)
   const [erro, setErro] = useState('')
   const [mostrarSenha, setMostrarSenha] = useState(false)
-  // Popup de fim de cadastro. `exemploFalhou` existe pra não mentir: se o envio
-  // pelo master não completar, o texto troca em vez de afirmar que enviamos.
-  const [mostrarConcluido, setMostrarConcluido] = useState(false)
-  const [exemploFalhou, setExemploFalhou] = useState(false)
 
   const formatarTelefone = (valor) => {
     const nums = valor.replace(/\D/g, '').slice(0, 11)
@@ -285,9 +280,8 @@ export default function Signup({ onCadastroIniciado }) {
       // navegador perde (adblock, ITP do Safari, aba fechada cedo demais).
       enviarEventoCapi('CompleteRegistration', { eventId: eventIdCadastro })
 
-      // Boas-vindas pelo número da plataforma (master). Desde 02/11/2026 sai uma
-      // mensagem só ("responde QUERO"); a cobrança de exemplo vai quando a
-      // pessoa responde (whatsapp-bot) — ver sql-boas-vindas-quero.sql.
+      // Boas-vindas pelo número da plataforma (master): uma mensagem curta.
+      // A cobrança de exemplo sai no onboarding (tela 4, onboarding-teste).
       // Quem envia é a edge function: daqui do navegador o proxy da Evolution
       // barra (403 — cliente comum não opera a master), e foi assim que esses
       // dois envios morreram em silêncio entre 22 e 23/09/26.
@@ -307,11 +301,12 @@ export default function Signup({ onCadastroIniciado }) {
           }
         } catch (erroEnvio) {
           console.error('Falha nas mensagens de boas-vindas (não bloqueia cadastro):', erroEnvio)
-          setExemploFalhou(true)
         }
       })()
 
-      setMostrarConcluido(true)
+      // Conta criada: vai direto para o onboarding (src/onboarding), que leva
+      // até a cobrança de teste e a conexão do WhatsApp.
+      navigate('/app/onboarding', { replace: true })
 
     } catch (error) {
       console.error('Erro ao cadastrar:', error)
@@ -456,57 +451,6 @@ export default function Signup({ onCadastroIniciado }) {
       padding: isSmallScreen ? '20px' : '40px 20px',
       fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
     }}>
-      {/* Fim do cadastro: no lugar do antigo wizard de 4 passos, só este aviso.
-          O resto da configuração virou o painel de onboarding da Home. */}
-      <Modal
-        isOpen={mostrarConcluido}
-        onClose={() => navigate('/app/home', { replace: true })}
-        size="sm"
-        hideHeader
-        centered
-        closeOnBackdrop={false}
-        closeOnEsc={false}
-        aria-labelledby="signup-concluido-titulo"
-      >
-        <Modal.Body>
-          <div style={{ textAlign: 'center', padding: '8px 0 4px' }}>
-            <div style={{
-              width: '64px',
-              height: '64px',
-              borderRadius: '50%',
-              backgroundColor: 'var(--mensalli-green-50)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              margin: '0 auto 18px'
-            }}>
-              <Icon icon="mdi:check-circle" width="36" style={{ color: 'var(--color-brand-fill)' }} />
-            </div>
-
-            <h2 id="signup-concluido-titulo" style={{ margin: '0 0 12px', fontSize: '22px', fontWeight: 700, color: 'var(--color-text-primary)' }}>
-              Conta criada! 🎉
-            </h2>
-
-            <p style={{ margin: '0 0 10px', fontSize: '15px', lineHeight: 1.6, color: 'var(--color-text-secondary)' }}>
-              {exemploFalhou ? (
-                <>Daqui a pouco chega uma mensagem no seu WhatsApp <strong style={{ color: 'var(--color-text-primary)' }}>{telefone}</strong>.
-                Responde <strong style={{ color: 'var(--color-text-primary)' }}>QUERO</strong> que a gente te manda uma cobrança de exemplo, igualzinha à que seus alunos vão receber — só que saindo do <strong style={{ color: 'var(--color-text-primary)' }}>seu</strong> número.</>
-              ) : (
-                <>Te mandamos uma mensagem no WhatsApp <strong style={{ color: 'var(--color-text-primary)' }}>{telefone}</strong>.
-                Responde <strong style={{ color: 'var(--color-text-primary)' }}>QUERO</strong> lá que chega uma cobrança de exemplo, igualzinha à que seus alunos vão receber — só que saindo do <strong style={{ color: 'var(--color-text-primary)' }}>seu</strong> número.</>
-              )}
-            </p>
-
-            <p style={{ margin: '0 0 24px', fontSize: '14px', lineHeight: 1.6, color: 'var(--color-text-muted)' }}>
-              E fica tranquilo: nenhum aluno recebeu nada, e todas as mensagens são editáveis — você escreve do seu jeito lá dentro. ✏️
-            </p>
-
-            <Button variant="primary" size="lg" fullWidth onClick={() => navigate('/app/home', { replace: true })}>
-              Ir para minha conta
-            </Button>
-          </div>
-        </Modal.Body>
-      </Modal>
 
       <div style={{
         width: '100%',
