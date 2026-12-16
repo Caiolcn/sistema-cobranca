@@ -26,7 +26,13 @@
 // Admin tem um caminho a parte (user_id + forcar) pro reenvio manual, que e o
 // que resgata quem nasceu durante a janela quebrada.
 //
-// FLUXO "RESPONDE QUERO" (02/11/2026, sql-boas-vindas-quero.sql)
+// ONBOARDING NOVO (virada de 12/2026): a mensagem virou uma boas-vindas
+// curta, sem QUERO. A cobranca de exemplo sai no onboarding (tela 4, funcao
+// onboarding-teste). Nao carimba mais boas_vindas_aguarda_quero_desde: sem
+// ele o whatsapp-bot nao trata QUERO desta conta e o trial-avisos nao manda o
+// bv24. Se a pessoa responder, o bot ainda carimba boas_vindas_respondeu_em.
+//
+// FLUXO "RESPONDE QUERO" (02/11/2026 ate a virada, sql-boas-vindas-quero.sql)
 // Desde entao sai UMA mensagem so, pedindo "responde QUERO". A cobranca de
 // exemplo virou resposta: quem manda e o whatsapp-bot, quando a pessoa
 // responde. Motivo: no maximo 2 mensagens automaticas do master pra quem nunca
@@ -36,6 +42,7 @@
 
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { telefoneTemOutraConta } from '../_shared/telefone-outra-conta.ts'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
@@ -63,16 +70,11 @@ const json = (body: unknown, status = 200) =>
   })
 
 // ---------------------------------------------------------------------------
-// Texto. A cobranca de exemplo e os proximos passos moram em templates_admin
-// (bv_exemplo / bv_proximos_passos) e saem do whatsapp-bot quando a pessoa
-// responde QUERO. Texto do dono, literal.
+// Texto (aprovado pelo dono em 16/12/2026).
 // ---------------------------------------------------------------------------
 const saudacao = (primeiroNome: string) =>
-  `Oi${primeiroNome ? `, ${primeiroNome}` : ''}! 👋\n\n` +
-  `Aqui é o Caio, do Mensalli.\n\n` +
-  `Vi que você acabou de criar sua conta, seja bem-vindo! 🎉\n\n` +
-  `Quer ver como seus alunos vão receber a cobrança, direto do seu WhatsApp?\n\n` +
-  `Responde QUERO que eu te mando um exemplo agora 👇`
+  `Oi${primeiroNome ? `, ${primeiroNome}` : ''}! Aqui é o Caio, do Mensalli. Seja bem-vindo! ` +
+  `Qualquer dúvida na configuração, é só me chamar aqui.`
 
 // ---------------------------------------------------------------------------
 // Numero. Porte fiel do gerarVariantesNumero/verificarNumeroWhatsApp do
@@ -189,6 +191,15 @@ serve(async (req) => {
       return json({ ok: true, enviado: false, motivo: 'conta_fora_da_janela', idade_dias: Math.round(idadeDias) })
     }
 
+    // Trava de telefone (16/12/2026): quem já tem outra conta com este telefone
+    // já conhece o Mensalli -- segunda conta não ganha "seja bem-vindo" de novo.
+    // Sem carimbar boas_vindas_aguarda_quero_desde, o toque de 24h também não
+    // sai pra esta conta. Admin com `forcar` passa por cima.
+    if (!forcar && await telefoneTemOutraConta(supabase, alvoId, conta.telefone)) {
+      console.log('[signup-boas-vindas] telefone ja tem outra conta, sem boas-vindas:', alvoId)
+      return json({ ok: true, enviado: false, motivo: 'telefone_com_outra_conta' })
+    }
+
     const { data: cfgRows } = await supabase
       .from('config').select('chave, valor')
       .in('chave', ['evolution_api_url', 'evolution_api_key', 'evolution_master_instance'])
@@ -207,13 +218,11 @@ serve(async (req) => {
     const texto = saudacao(primeiroNome)
     const r1 = await enviar(apiUrl, apiKey, instancia, jid, texto)
 
-    // Carimba se saiu. boas_vindas_aguarda_quero_desde e o que faz o
-    // whatsapp-bot aceitar o QUERO dessa conta e o trial-avisos mandar a
-    // mensagem de 24h -- conta sem ele e do fluxo antigo.
+    // Carimba se saiu. Sem boas_vindas_aguarda_quero_desde de proposito (ver
+    // o topo): o QUERO e o bv24 ficaram no fluxo antigo.
     if (r1.ok) {
-      const agoraIso = new Date().toISOString()
       await supabase.from('usuarios')
-        .update({ boas_vindas_enviado_em: agoraIso, boas_vindas_aguarda_quero_desde: agoraIso })
+        .update({ boas_vindas_enviado_em: new Date().toISOString() })
         .eq('id', alvoId)
     }
 
@@ -239,8 +248,7 @@ serve(async (req) => {
       ok: true,
       enviado: r1.ok,
       saudacao: r1.ok,
-      // O exemplo agora so sai quando a pessoa responde QUERO (whatsapp-bot).
-      aguardando_quero: r1.ok,
+      aguardando_quero: false,
       instancia,
       detalhe: r1.ok ? null : { saudacao: r1 },
     })

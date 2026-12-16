@@ -4,6 +4,7 @@ import Button from '../../design-system/components/Button'
 import EmptyState from '../../design-system/components/EmptyState'
 import { sugerirAtalho } from './Composer'
 import { ehOutbound } from './ListaConversas'
+import PrioridadeMontagem from './PrioridadeMontagem'
 import { FILAS, formatarDataCurta, hojeISO, tempoDesde, resolverVariaveis } from './utils'
 
 // A fila de follow-up: quem precisa de um toque hoje, e qual toque é.
@@ -51,11 +52,14 @@ export default function AbaHoje({ inbox, respostas, onAbrirConversa }) {
 
   if (vencidos.length === 0 && lembretes.length === 0) {
     return (
+      <div style={{ maxWidth: '760px' }}>
+      <PrioridadeMontagem />
       <EmptyState
         icon="mdi:calendar-check"
         title="Nenhum toque pendente hoje"
         description="Quando você põe um lead numa fila de follow-up, a data do próximo toque é agendada sozinha a cada mensagem enviada — e ele aparece aqui no dia."
       />
+      </div>
     )
   }
 
@@ -123,6 +127,7 @@ export default function AbaHoje({ inbox, respostas, onAbrirConversa }) {
 
   return (
     <div style={{ maxWidth: '760px' }}>
+      <PrioridadeMontagem />
       {vencidos.length > 0 && (
         <>
           <div style={{ display: 'flex', alignItems: 'center', gap: '7px', margin: '0 0 10px' }}>

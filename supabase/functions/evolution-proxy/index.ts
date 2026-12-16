@@ -57,12 +57,17 @@ type Op = {
   // do corpo, SOBRESCREVENDO o que o cliente mandou. Sem isso o create aceitaria
   // um nome arbitrario e daria para poluir o servidor com instancias alheias.
   instanciaNoCorpo?: boolean
+  // `numeroNaQuery` = params.number vai como ?number= (só dígitos, 55 + DDD +
+  // número). Usado pelo código de pareamento de 8 dígitos (onboarding, tela 5).
+  numeroNaQuery?: boolean
 }
 
 const OPS: Record<string, Op> = {
   // Estado e ciclo de vida da conexao
   connectionState: { metodo: 'GET', caminho: '/instance/connectionState', instancia: true },
   connect: { metodo: 'GET', caminho: '/instance/connect', instancia: true },
+  // Mesmo connect, pedindo também o código de pareamento para o número dado
+  connectComNumero: { metodo: 'GET', caminho: '/instance/connect', instancia: true, numeroNaQuery: true },
   restart: { metodo: 'POST', caminho: '/instance/restart', instancia: true },
   logout: { metodo: 'DELETE', caminho: '/instance/logout', instancia: true },
   create: { metodo: 'POST', caminho: '/instance/create', instancia: true, instanciaNoCorpo: true },
@@ -156,6 +161,12 @@ serve(async (req) => {
       url += definicao.instanciaNaQuery
         ? `?instanceName=${encodeURIComponent(instancia)}`
         : `/${encodeURIComponent(instancia)}`
+    }
+
+    if (definicao.numeroNaQuery) {
+      const numero = String((params as Record<string, unknown>)?.number ?? '').replace(/\D/g, '')
+      if (!/^55\d{10,11}$/.test(numero)) return json({ error: 'Numero invalido' }, 400)
+      url += `?number=${numero}`
     }
 
     // O nome da instancia sempre vence o que veio do cliente.

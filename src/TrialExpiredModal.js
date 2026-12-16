@@ -1,7 +1,7 @@
 import { Icon } from '@iconify/react'
 import { useNavigate } from 'react-router-dom'
 
-export default function TrialExpiredModal({ diasRestantes, motivo, onClose, onUpgrade }) {
+export default function TrialExpiredModal({ diasRestantes, motivo, onClose, onUpgrade, onTerminarConfiguracao }) {
   const navigate = useNavigate()
 
   const isExpired = diasRestantes <= 0
@@ -161,6 +161,33 @@ export default function TrialExpiredModal({ diasRestantes, motivo, onClose, onUp
             <Icon icon="mdi:crown" width="20" />
             {eraPagante ? 'Renovar Agora' : 'Fazer Upgrade Agora'}
           </button>
+
+          {/* Onboarding novo: quem ainda pode ganhar o prêmio termina a
+              configuração e o teste reabre (o banco decide a data). */}
+          {onTerminarConfiguracao && (
+            <button
+              type="button"
+              onClick={onTerminarConfiguracao}
+              style={{
+                width: '100%',
+                padding: '14px',
+                backgroundColor: 'transparent',
+                color: '#2E7D32',
+                border: '1px solid #2E7D32',
+                borderRadius: '10px',
+                fontSize: '15px',
+                fontWeight: '600',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '8px'
+              }}
+            >
+              <Icon icon="mdi:gift-outline" width="20" />
+              Terminar a configuração e ganhar mais dias de teste
+            </button>
+          )}
 
           {!isExpired && (
             <button

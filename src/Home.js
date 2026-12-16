@@ -22,6 +22,8 @@ import Badge from './design-system/components/Badge';
 import useWindowSize from './hooks/useWindowSize';
 import './Home.css';
 import buscarTodas from './utils/buscarTodas';
+import { deveAbrirEnsaio, ehLocalhostDev } from './onboarding/ensaio';
+import ChecklistJogo, { useChecklistJogo, marcarIdaAoOnboarding } from './onboarding/ChecklistJogo';
 
 
 // Fila "Precisam de você hoje": a mensalidade aparece a partir de N dias de atraso
@@ -71,6 +73,11 @@ const ordenarPorAtraso = (lista) => [...lista].sort((a, b) => b.dias - a.dias);
 function Home() {
   const { isMobile } = useWindowSize();
   const navigate = useNavigate();
+  // Só no localhost do npm start: abre o onboarding novo uma vez por carga
+  // da página, para testar com qualquer conta (ver src/onboarding/ensaio.js).
+  useEffect(() => {
+    if (deveAbrirEnsaio()) navigate('/app/onboarding', { replace: true });
+  }, [navigate]);
   const { userId, nomeEmpresa: nomeEmpresaContext, nomeCompleto, isAdmin, adminViewingAs, userData, loading: loadingUser, lojaAtiva, refreshUserData } = useUser();
   // "Precisam de você hoje" (fila de ação + cobrança direta) é exclusivo do plano Pro
   const { isProOrAbove, planoPago } = useUserPlan();
@@ -549,7 +556,24 @@ function Home() {
 
   // Modo foco: conta sem base mostra SÓ o onboarding (cards zerados, agenda e
   // aniversariantes vazios só competiam com o próximo passo).
-  const modoFoco = mostrarChecklist && !explorando && sinaisOnboarding.qtdClientes < 3;
+  // Onboarding novo (src/onboarding): quem entrou nele vê o checklist dos 4
+  // passos do prêmio no lugar do passo a passo antigo. Admin não (o status é
+  // lido pela sessão, que seria a do admin). No ensaio (localhost) vale para
+  // qualquer conta: lê o rascunho em memória.
+  const onbNovo = useChecklistJogo(!!userId && !adminViewingAs && (!isAdmin || ehLocalhostDev()));
+  const checklistJogo = onbNovo.checklist;
+  // Conta do onboarding novo nunca vê o passo a passo antigo (OnboardingGuiado)
+  const fluxoNovo = onbNovo.fluxoNovo;
+  // Ainda no meio do onboarding (não terminou nem pulou): volta para ele
+  // (no máximo uma vez por carga da página: se o onboarding não abrir, a
+  // pessoa não fica indo e voltando entre as duas telas)
+  useEffect(() => {
+    if (onbNovo.irParaOnboarding && marcarIdaAoOnboarding(userId)) navigate('/app/onboarding', { replace: true });
+  }, [onbNovo.irParaOnboarding, navigate, userId]);
+
+  // Quem tem o checklist novo vê o painel inteiro com ele em cima (sem modo
+  // foco: o checklist não tem a saída "explorar" do passo a passo antigo).
+  const modoFoco = !checklistJogo && !fluxoNovo && mostrarChecklist && !explorando && sinaisOnboarding.qtdClientes < 3;
 
   // Marca como completo quando a conta já opera (no modo espelho a trava de
   // escrita barra o update, e tudo bem: é a conta do cliente).
@@ -737,11 +761,13 @@ function Home() {
           <p>{subtitulo}, <strong>{nomeCompleto ? nomeCompleto.split(' ')[0] : nomeEmpresa}</strong></p>
         </div>
       </div>
-        <OnboardingGuiado
-          sinais={onboardingSteps}
-          onExplorar={() => alternarExplorando(true)}
-          onConcluir={aoConcluirOnboarding}
-        />
+        {checklistJogo ? <ChecklistJogo status={checklistJogo} /> : (
+          <OnboardingGuiado
+            sinais={onboardingSteps}
+            onExplorar={() => alternarExplorando(true)}
+            onConcluir={aoConcluirOnboarding}
+          />
+        )}
         {perfilNegocioModal}
       </div>
     );
@@ -786,7 +812,8 @@ function Home() {
 
       {/* Fora do modo foco: quem escolheu explorar ganha uma faixa pra retomar;
           quem já tem base mas não conectou vê o passo a passo em cima do painel. */}
-      {mostrarChecklist && explorando && (
+      {checklistJogo && <ChecklistJogo status={checklistJogo} />}
+      {!checklistJogo && !fluxoNovo && mostrarChecklist && explorando && (
         <div className="onbg-retomar">
           <span>
             <Icon icon="mdi:rocket-launch-outline" width="18" />
@@ -797,7 +824,7 @@ function Home() {
           </button>
         </div>
       )}
-      {mostrarChecklist && !explorando && (
+      {!checklistJogo && !fluxoNovo && mostrarChecklist && !explorando && (
         <OnboardingGuiado sinais={onboardingSteps} onConcluir={aoConcluirOnboarding} />
       )}
 
