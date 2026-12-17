@@ -182,7 +182,7 @@ async function garantirWebhook(config, userId) {
  *
  * POST: o PUT devolve 404 nesta versão (medido em 11/08/26).
  */
-export async function tentarRestart(config, numeroReal, esperaMs = 15000) {
+export async function tentarRestart(config, numeroReal, esperaMs = 30000) {
   if (!config?.instanceName) return false
 
   // SEM número não há como provar que voltou. Antes isto conferia o resultado
@@ -200,9 +200,14 @@ export async function tentarRestart(config, numeroReal, esperaMs = 15000) {
     return false
   }
 
+  // Só "voltou" com as duas provas: o estado em 'open' E a sonda com o número
+  // real. Em 16/12 a sonda sozinha respondeu ok numa instância que nunca
+  // pareou (estado 'connecting') e a tela marcou conectado sem QR nem código.
+  // O 'open' sozinho também não basta: instância zumbi responde 'open'.
   const limite = Date.now() + esperaMs
   while (Date.now() < limite) {
     await pausa(2500)
+    if ((await verificarEstado(config)) !== 'open') continue
     if (await sondarSocketReal(config, numeroReal)) return true
   }
   return false
@@ -221,7 +226,12 @@ async function sondarSocketReal(config, numero, timeoutMs = 12000) {
   const id = setTimeout(() => controller.abort(), timeoutMs)
   try {
     const res = await chamarEvolution('whatsappNumbers', { numbers: [String(numero).replace(/\D/g, '')] }, undefined, timeoutMs)
-    return res.ok
+    if (!res.ok) return false
+    // O número é do próprio cliente e existe no WhatsApp: "exists: false"
+    // é sinal de que a consulta não passou por um socket de verdade
+    const item = Array.isArray(res.data) ? res.data[0] : null
+    if (item && item.exists === false) return false
+    return true
   } catch {
     return false
   } finally {
@@ -392,7 +402,7 @@ async function marcarPareamento(userId, segundos) {
  * sem a sonda não dá pra distinguir open real de zumbi, e era justamente esse
  * atalho que deixava o cliente preso numa tela verde que não enviava nada.
  */
-export async function gerarQrCode(config, { forcar = false, userId = null, numeroPareamento = null } = {}) {
+export async function gerarQrCode(config, { forcar = false, userId = null, numeroPareamento = null, semRestart = false } = {}) {
   if (!config?.instanceName) {
     throw new Error('Integração do WhatsApp não configurada. Fale com o suporte.')
   }
@@ -461,6 +471,12 @@ export async function gerarQrCode(config, { forcar = false, userId = null, numer
 
   let qr = await criarEConectar(config, userId, numeroOk, codigoRef)
   let tentouReset = false
+  // Onboarding (semRestart, QR ou código) e pedido de código: o restart NÃO
+  // entra. A prova dele é o whatsappNumbers, e numa instância que nunca pareou
+  // a Evolution responde ok mesmo assim. Em 16/12 isso marcou como conectada e
+  // deu o prêmio a uma conta de teste que não leu QR nem digitou código.
+  // A tela antiga de conexão segue com o restart (salva quem só caiu).
+  const podeRestart = !forcar && !numeroOk && !semRestart
 
   // 200 sem QR = instância presa (tipicamente em 'connecting', com o balde de
   // tentativas de QR esgotado pela própria Evolution tentando reparear sozinha).
@@ -468,7 +484,7 @@ export async function gerarQrCode(config, { forcar = false, userId = null, numer
   // cliente dependia de alguém mexer no servidor para voltar a cobrar.
   // Com número, só o código de 8 dígitos já basta: não reseta a instância.
   if (!qr && !codigoRef.codigo) {
-    if (!forcar && await tentarRestart(config, numeroReal)) return { jaConectado: true, qr: null }
+    if (podeRestart && await tentarRestart(config, numeroReal)) return { jaConectado: true, qr: null }
     await resetarInstancia(config)
     codigoRef.codigo = null
     qr = await criarEConectar(config, userId, numeroOk, codigoRef)
@@ -477,10 +493,8 @@ export async function gerarQrCode(config, { forcar = false, userId = null, numer
 
   // Pediu o código e veio só o QR: a instância já existia esperando leitura
   // e a Evolution só repete o QR dela. Nada está pareado (estado não é open),
-  // então recriar não derruba conexão nenhuma; antes, tenta o restart, que
-  // salva quem só caiu e ainda tem credencial.
+  // então desfazer não derruba conexão nenhuma (sem restart: ver podeRestart).
   if (numeroOk && !codigoRef.codigo && !tentouReset) {
-    if (!forcar && await tentarRestart(config, numeroReal)) return { jaConectado: true, qr: null }
     await resetarInstancia(config)
     codigoRef.codigo = null
     qr = await criarEConectar(config, userId, numeroOk, codigoRef)
