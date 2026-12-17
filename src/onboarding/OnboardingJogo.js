@@ -1186,6 +1186,8 @@ function Tela5({ status, podeGanhar, userId, ensaio, telefoneInicial, onConectad
         const r = await gerarQrCode(config, {
           userId,
           numeroPareamento: modo === 'codigo' ? `55${digitos}` : null,
+          // Conta nova: "religar" daria conectado falso (ver gerarQrCode)
+          semRestart: true,
         })
         if (r.jaConectado) {
           trava.current = false
