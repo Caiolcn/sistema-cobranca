@@ -34,10 +34,12 @@ serve(async (req) => {
     }
 
     // Buscar devedor pelo portal_token (campos básicos que sempre existem)
+    // Aluno na lixeira responde igual a token inválido (mesmo filtro de portal-pagar/portal-atualizar-ficha)
     const { data: devedor, error: devedorError } = await supabase
       .from('devedores')
       .select('*')
       .eq('portal_token', token)
+      .or('lixo.is.null,lixo.eq.false')
       .single()
 
     if (devedorError || !devedor) {
