@@ -134,6 +134,12 @@
   color: var(--color-text-muted);
 }
 
+/* Troca de plano agendada: precisa ser notada, então sai do apagado. */
+.ma-ficha__nota--troca {
+  color: var(--color-text-secondary);
+  font-weight: 600;
+}
+
 /* ---------- Painéis internos ---------- */
 
 .ma-painel {
