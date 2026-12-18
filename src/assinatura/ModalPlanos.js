@@ -27,6 +27,7 @@ import PrecosIndisponiveis from './PrecosIndisponiveis'
 
 export default function ModalPlanos({
   planoAtual, bloqueado, ctaPlanoAtual, precoDe, erroPrecos, onTentarDeNovo, onEscolher, onClose,
+  planoAgendado = null, dataAgendada = '',
 }) {
   const precosProntos = PLANOS.every((p) => precoDe(p.id) != null)
   return (
@@ -34,7 +35,9 @@ export default function ModalPlanos({
       isOpen
       onClose={onClose}
       title="Mudar de plano"
-      subtitle={`Você está no ${nomeDoPlano(planoAtual)}. Pagando, o plano escolhido vale por 30 dias a partir de agora.`}
+      subtitle={planoAgendado
+        ? `Você está no ${nomeDoPlano(planoAtual)} até ${dataAgendada || 'a próxima cobrança'}. Depois, o cartão cobra o ${nomeDoPlano(planoAgendado)}.`
+        : `Você está no ${nomeDoPlano(planoAtual)}. Pagando, o plano escolhido vale por 30 dias a partir de agora.`}
       size="xl"
     >
       <Modal.Body>
@@ -44,6 +47,25 @@ export default function ModalPlanos({
         <div className="ma-planos">
           {PLANOS.map((plano) => {
             const atual = plano.id === planoAtual
+            // Troca já agendada no cartão do Asaas: o plano de hoje deixa de ser
+            // "atual" travado e vira o caminho de desfazer a troca; o agendado
+            // só fecha o modal (escolher de novo não muda nada).
+            if (planoAgendado) {
+              const agendado = plano.id === planoAgendado
+              return (
+                <PlanoCard
+                  key={plano.id}
+                  nome={plano.nome}
+                  description={plano.subtitulo}
+                  preco={precoDe(plano.id)}
+                  features={plano.features}
+                  destaque={plano.destaque}
+                  cta={agendado ? 'Já agendado' : (atual ? `Continuar no ${plano.nome}` : `Mudar para o ${plano.nome}`)}
+                  ctaVariant={atual ? 'primary' : undefined}
+                  onCtaClick={() => (agendado ? onClose() : onEscolher(plano.id))}
+                />
+              )
+            }
             return (
               <PlanoCard
                 key={plano.id}
