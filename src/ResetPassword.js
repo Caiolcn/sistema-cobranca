@@ -70,7 +70,12 @@ function ResetPassword() {
       }, 2000)
 
     } catch (err) {
-      setError('Erro ao alterar senha: ' + err.message)
+      // Proteção contra senha vazada (Supabase Auth): mensagem vem em inglês
+      const vazada = (err?.code === 'weak_password' && (err.reasons || []).includes('pwned')) ||
+        /known to be weak/i.test(err?.message || '')
+      setError(vazada
+        ? 'Essa senha é muito comum e já apareceu em vazamentos de outros sites. Escolha outra.'
+        : 'Erro ao alterar senha: ' + err.message)
     } finally {
       setLoading(false)
     }

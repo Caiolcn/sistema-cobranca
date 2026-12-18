@@ -105,6 +105,12 @@ export default function Signup({ onCadastroIniciado }) {
     if (error.message.includes('invalid email')) {
       return 'Email inválido. Verifique e tente novamente.'
     }
+    // Proteção contra senha vazada (Supabase Auth, ligada em 18/12/2026):
+    // "Password is known to be weak and easy to guess..." (code weak_password, reasons pwned)
+    if ((error.code === 'weak_password' && (error.reasons || []).includes('pwned')) ||
+        /known to be weak/i.test(error.message || '')) {
+      return 'Essa senha é muito comum e já apareceu em vazamentos de outros sites. Escolha outra.'
+    }
     if (error.message.includes('weak password') || error.message.includes('Password should be at least')) {
       return 'Senha muito fraca. Use pelo menos 6 caracteres.'
     }
