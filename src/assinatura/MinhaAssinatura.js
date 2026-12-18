@@ -180,6 +180,14 @@ export default function MinhaAssinatura({ comoPagina = false }) {
   const [trocandoPlano, setTrocandoPlano] = useState(false)
   const planoAtual = normalizarPlano(userData?.plano) || 'starter'
   const infoPlano = planoPorId(planoAtual)
+  // Troca de plano no cartão do Asaas vale na PRÓXIMA cobrança: até lá a conta
+  // segue no plano pago. Sem esta nota a tela continua mostrando o plano antigo
+  // e parece que a troca não pegou. meu_gateway_mensalli lê a conta logada, então
+  // não mostra quando o admin está vendo outra conta.
+  const planoAgendado = !contaVista && gateway === 'asaas' && cartaoAsaas?.status === 'ativa'
+    ? normalizarPlano(cartaoAsaas.plano) : null
+  const trocaAgendada = planoAgendado && planoAgendado !== planoAtual
+    ? { plano: planoAgendado, valor: Number(cartaoAsaas.valor) } : null
   const eraPagante = !!trialStatus?.eraPagante
   const bloqueado = !!trialStatus?.bloqueado
   const diasRestantes = trialStatus?.diasRestantes || 0
@@ -417,6 +425,14 @@ export default function MinhaAssinatura({ comoPagina = false }) {
     abrirCheckout(planoAtual, eraPagante ? 'renovacao' : 'assinatura')
 
   const trocarDePlano = (plano) => {
+    // Troca já agendada no cartão: voltar ao plano de hoje DESFAZ a troca pela
+    // mesma via (próxima cobrança, nada cobrado agora) — nunca abre o checkout,
+    // que cobraria de novo um mês já pago.
+    if (trocaAgendada && !bloqueado) {
+      setVerPlanos(false)
+      if (plano !== trocaAgendada.plano) setTrocaNoCartao(plano)
+      return
+    }
     if (plano === planoAtual) {
       pagarPlanoAtual()
       return
@@ -545,6 +561,13 @@ export default function MinhaAssinatura({ comoPagina = false }) {
               {formatarData(dataLimite) || '—'}
               {!bloqueado && dataLimite && (
                 <span className="ma-ficha__nota">faltam {plural(diasRestantes, 'dia', 'dias')}</span>
+              )}
+              {!bloqueado && trocaAgendada && (
+                <span className="ma-ficha__nota ma-ficha__nota--troca">
+                  muda para o {nomeDoPlano(trocaAgendada.plano)}
+                  {Number.isFinite(trocaAgendada.valor) && trocaAgendada.valor > 0
+                    ? ` (${formatarBRL(trocaAgendada.valor)})` : ''}
+                </span>
               )}
             </dd>
           </div>
@@ -755,6 +778,8 @@ export default function MinhaAssinatura({ comoPagina = false }) {
           onTentarDeNovo={tentarDeNovo}
           onEscolher={trocarDePlano}
           onClose={() => setVerPlanos(false)}
+          planoAgendado={!bloqueado && trocaAgendada ? trocaAgendada.plano : null}
+          dataAgendada={formatarData(dataLimite) || ''}
         />
       )}
 
