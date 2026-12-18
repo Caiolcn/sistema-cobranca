@@ -959,7 +959,11 @@ function PainelTabelas({ busca }) {
                 <li key={d.payment_id}>
                   {nomeConta(linha?.conta) !== '—' ? nomeConta(linha?.conta) : d.user_id}
                   {' · '}{dataHora(d.data_aprovacao || d.data_pagamento)}
-                  {' · '}pagou {brl(m.valor_pago ?? d.valor)}, a conta paga {m.valor_tabela_conta != null ? brl(m.valor_tabela_conta) : `a tabela ${m.tabela_conta || '?'}`}
+                  {' · '}pagou {brl(m.valor_pago ?? d.valor)}
+                  {/* Cobrança dupla não traz a tabela da conta: sem ela, não mostra "a conta paga". */}
+                  {m.valor_tabela_conta != null
+                    ? `, a conta paga ${brl(m.valor_tabela_conta)}`
+                    : m.tabela_conta ? `, a conta paga a tabela ${m.tabela_conta}` : ''}
                   {' · '}{DIVERGENCIA[m.divergencia] || m.divergencia}
                 </li>
               )
