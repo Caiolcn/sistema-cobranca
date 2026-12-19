@@ -13,13 +13,17 @@ import Modal from './design-system/components/Modal'
 import Input from './design-system/components/Input'
 
 /* ============================================================
-   Assinaturas — quem pagou o Mensalli, direto do Mercado Pago
+   Assinaturas — quem pagou o Mensalli (Mercado Pago + Asaas)
 
    O extrato do MP só diz "Liberação de dinheiro", sem o nome. E o nosso banco
    só conhece o que chegou por webhook (o cartão recorrente nunca chegou).
    Esta tela pergunta ao MP pela edge function `admin-mercadopago` e cruza cada
    pagamento com a conta: dá pra bater a liberação pelo valor líquido e pela
    data, e lançar na conta o que foi pago mas o sistema não viu.
+
+   Os pagamentos do Asaas (no ar desde 18/12/2026) vêm do nosso banco
+   (`pagamentos_saas`, gravado pelo webhook) e entram na mesma lista. Taxa e
+   data de liberação do Asaas não são gravadas: só aparecem no painel deles.
    ============================================================ */
 
 const brl = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -86,6 +90,7 @@ const COMO_IDENTIFICOU = {
   assinatura: 'pela assinatura',
   pagador: 'pelo pagador da assinatura',
   email: 'pelo email',
+  asaas: 'pelo cadastro no Asaas',
 }
 
 // "Todos" é o padrão: aprovados, recusados e cancelados juntos, como na
@@ -118,6 +123,82 @@ const PERIODOS = [
 ]
 
 const precisaLancar = (p) => p.status === 'approved' && !p.lancado
+// "Lançar" pergunta o pagamento ao MP pelo id: não serve para o do Asaas.
+const podeLancar = (p) => precisaLancar(p) && p.gateway !== 'asaas'
+
+// Status do Asaas → os mesmos nomes que a tela já usa para o MP. Cobrança em
+// aberto (PENDING/OVERDUE) não é recebimento e fica fora.
+const STATUS_ASAAS = {
+  RECEIVED: 'approved',
+  CONFIRMED: 'approved',
+  RECEIVED_IN_CASH: 'approved',
+  REFUNDED: 'refunded',
+  REFUND_REQUESTED: 'refunded',
+  REFUND_IN_PROGRESS: 'refunded',
+  CHARGEBACK_REQUESTED: 'charged_back',
+  CHARGEBACK_DISPUTE: 'charged_back',
+}
+
+const diaBR = (iso) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })
+
+// O Asaas só informa o DIA do pagamento (gravamos 12:00). A baixa sai segundos
+// depois: se foi no mesmo dia, ela dá a hora de verdade.
+const momentoAsaas = (p) => {
+  const dia = p.pago_em || p.created_at
+  return p.renovou_em && diaBR(p.renovou_em) === diaBR(dia) ? p.renovou_em : dia
+}
+
+// Recebimentos do Asaas no formato da lista do MP. Só produção e sem conta
+// cortesia (Teste Mensalli): a mesma regra do Faturamento (useAdminContas).
+async function buscarDoAsaas(dias) {
+  const desde = new Date(Date.now() - dias * 24 * 60 * 60 * 1000).toISOString()
+  const [pags, cortesias] = await Promise.all([
+    supabase.from('pagamentos_saas')
+      .select('id, user_id, asaas_payment_id, asaas_subscription_id, forma, billing_type, plano, valor, status, pago_em, renovou_em, created_at')
+      .eq('ambiente', 'production')
+      .in('status', Object.keys(STATUS_ASAAS))
+      .or(`pago_em.gte.${desde},and(pago_em.is.null,created_at.gte.${desde})`)
+      .order('created_at', { ascending: false }),
+    supabase.from('mensalli_assinatura').select('user_id').eq('cortesia', true),
+  ])
+  if (pags.error) throw new Error(pags.error.message)
+  if (cortesias.error) throw new Error(cortesias.error.message)
+
+  const cortesia = new Set((cortesias.data || []).map(c => c.user_id))
+  const linhas = (pags.data || []).filter(p => !cortesia.has(p.user_id))
+  if (!linhas.length) return []
+
+  const { data: contas, error } = await supabase.from('usuarios')
+    .select('id, nome_empresa, nome_completo, email, telefone, plano, plano_pago, plano_vencimento')
+    .in('id', [...new Set(linhas.map(p => p.user_id))])
+  if (error) throw new Error(error.message)
+  const porId = new Map((contas || []).map(c => [c.id, c]))
+
+  return linhas.map(p => {
+    const c = porId.get(p.user_id)
+    // Cobrança da assinatura de cartão pode ter sido paga por Pix
+    const noCartao = p.billing_type ? p.billing_type === 'CREDIT_CARD' : p.forma === 'cartao'
+    const quando = momentoAsaas(p)
+    return {
+      id: p.asaas_payment_id,
+      gateway: 'asaas',
+      data: quando,
+      data_aprovacao: quando,
+      status: STATUS_ASAAS[p.status],
+      valor: Number(p.valor || 0),
+      taxa: null,
+      liquido: null,
+      tipo: noCartao ? 'credit_card' : 'bank_transfer',
+      metodo: noCartao ? 'Cartão' : 'pix',
+      recorrente: !!p.asaas_subscription_id,
+      assinatura_asaas: p.asaas_subscription_id,
+      descricao: `Mensalli - Plano ${NOME_PLANO[p.plano] || p.plano}`,
+      identificado_por: c ? 'asaas' : null,
+      conta: c ? { ...c, nome: c.nome_empresa || c.nome_completo || c.email, pessoa: c.nome_completo || null } : null,
+      lancado: !!p.renovou_em,
+    }
+  })
+}
 
 async function chamar(body) {
   const { data: res, error } = await supabase.functions.invoke('admin-mercadopago', { body })
@@ -130,6 +211,14 @@ async function chamar(body) {
   return res
 }
 
+function PorOnde({ p }) {
+  return (
+    <div style={{ fontSize: 12, color: 'var(--text-secondary, #6b7280)' }}>
+      {p.gateway === 'asaas' ? 'Asaas' : 'Mercado Pago'}
+    </div>
+  )
+}
+
 function FormaPagamento({ p }) {
   if (p.tipo === 'credit_card' || p.tipo === 'debit_card') {
     return (
@@ -139,11 +228,17 @@ function FormaPagamento({ p }) {
           {p.tipo === 'debit_card' ? 'Débito' : 'Cartão'}{p.cartao_final ? ` •••• ${p.cartao_final}` : ''}
         </div>
         {p.recorrente && <Badge variant="info" size="sm">recorrente</Badge>}
+        <PorOnde p={p} />
       </div>
     )
   }
   if (p.metodo === 'pix') {
-    return <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}><Icon icon="mdi:qrcode" />Pix</div>
+    return (
+      <div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}><Icon icon="mdi:qrcode" />Pix</div>
+        <PorOnde p={p} />
+      </div>
+    )
   }
   return <span>{p.metodo || p.tipo || '—'}</span>
 }
@@ -153,6 +248,7 @@ export default function AdminAssinaturas() {
   const [carregando, setCarregando] = useState(true)
   const [erro, setErro] = useState(null)
   const [dados, setDados] = useState(null)
+  const [erroAsaas, setErroAsaas] = useState(null) // só avisa: a lista do MP continua
   const [aba, setAba] = useState('recebimentos')
   const [filtro, setFiltro] = useState('todos')
   // Clicar de novo no card ativo volta para "Todos".
@@ -166,8 +262,14 @@ export default function AdminAssinaturas() {
   const carregar = useCallback(async () => {
     setCarregando(true)
     setErro(null)
+    setErroAsaas(null)
     try {
-      setDados(await chamar({ acao: 'listar', dias: Number(periodo) }))
+      const [mp, asaas] = await Promise.all([
+        chamar({ acao: 'listar', dias: Number(periodo) }),
+        buscarDoAsaas(Number(periodo)).catch(e => { setErroAsaas(e.message); return [] }),
+      ])
+      const quando = (p) => new Date(p.data_aprovacao || p.data).getTime()
+      setDados({ ...mp, pagamentos: [...(mp.pagamentos || []), ...asaas].sort((a, b) => quando(b) - quando(a)) })
     } catch (e) {
       setErro(e.message)
     } finally {
@@ -182,10 +284,11 @@ export default function AdminAssinaturas() {
 
   const kpis = useMemo(() => {
     const aprovados = pagamentos.filter(p => p.status === 'approved')
+    const aprovadosMp = aprovados.filter(p => p.gateway !== 'asaas')
     return {
       bruto: aprovados.reduce((s, p) => s + p.valor, 0),
-      taxas: aprovados.reduce((s, p) => s + p.taxa, 0),
-      liquido: aprovados.reduce((s, p) => s + p.liquido, 0),
+      taxas: aprovadosMp.reduce((s, p) => s + p.taxa, 0),
+      liquido: aprovadosMp.reduce((s, p) => s + p.liquido, 0),
       naoLancados: pagamentos.filter(precisaLancar).length,
       recusados: pagamentos.filter(p => p.status === 'rejected').length,
       cartaoAtivas: assinaturas.filter(a => a.status === 'authorized').length,
@@ -261,7 +364,7 @@ export default function AdminAssinaturas() {
       key: 'valor', label: 'Valor', align: 'right', render: p => (
         <div>
           <div style={{ fontWeight: 600 }}>{brl(p.valor)}</div>
-          {p.status === 'approved' && (
+          {p.status === 'approved' && p.gateway !== 'asaas' && (
             <div style={{ fontSize: 12, color: 'var(--text-secondary, #6b7280)' }}>
               taxa {brl(p.taxa)} · recebe {brl(p.liquido)}
             </div>
@@ -270,7 +373,7 @@ export default function AdminAssinaturas() {
       ),
     },
     {
-      key: 'liberacao', label: 'Liberação', render: p => p.status === 'approved' ? (
+      key: 'liberacao', label: 'Liberação', render: p => p.status === 'approved' && p.gateway !== 'asaas' ? (
         <div>
           <div>{data(p.liberacao)}</div>
           <div style={{ fontSize: 12, color: 'var(--text-secondary, #6b7280)' }}>
@@ -304,9 +407,13 @@ export default function AdminAssinaturas() {
         }
         return (
           <div>
-            <Button size="sm" variant="primary" icon="mdi:check-circle-outline" onClick={() => setLancando(p)}>
-              Lançar
-            </Button>
+            {podeLancar(p) ? (
+              <Button size="sm" variant="primary" icon="mdi:check-circle-outline" onClick={() => setLancando(p)}>
+                Lançar
+              </Button>
+            ) : (
+              <Badge variant="warning">Sem baixa</Badge>
+            )}
             {p.conta?.plano_vencimento && (
               <div style={{ fontSize: 12, marginTop: 2 }}>vence {data(p.conta.plano_vencimento)}</div>
             )}
@@ -391,7 +498,7 @@ export default function AdminAssinaturas() {
         <div>
           <h1 className="adm-titulo">Assinaturas</h1>
           <div className="adm-subtitulo">
-            Direto do Mercado Pago: quem pagou, quanto caiu e quando libera
+            Mercado Pago e Asaas: quem pagou, quanto e se a conta foi renovada
             {dados?.gerado_em ? ` · consultado às ${dataHora(dados.gerado_em).split(' ').pop()}` : ''}
           </div>
         </div>
@@ -414,9 +521,9 @@ export default function AdminAssinaturas() {
       ) : (
         <>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 12, marginBottom: 16 }}>
-            <StatCard label="Recebido (bruto)" value={brl(kpis.bruto)} icon="mdi:cash-multiple" loading={carregando} />
+            <StatCard label="Recebido (bruto)" value={brl(kpis.bruto)} icon="mdi:cash-multiple" loading={carregando} hint="Mercado Pago + Asaas" />
             <StatCard label="Taxas do Mercado Pago" value={brl(kpis.taxas)} icon="mdi:percent-outline" accent="danger" loading={carregando} />
-            <StatCard label="Líquido na conta" value={brl(kpis.liquido)} icon="mdi:bank-outline" accent="success" loading={carregando} />
+            <StatCard label="Líquido no Mercado Pago" value={brl(kpis.liquido)} icon="mdi:bank-outline" accent="success" loading={carregando} />
             <StatCard
               label="Pagos e não lançados"
               value={kpis.naoLancados}
@@ -424,7 +531,7 @@ export default function AdminAssinaturas() {
               accent={kpis.naoLancados ? 'warning' : 'neutral'}
               loading={carregando}
               onClick={() => alternarFiltro('nao_lancados')}
-              hint="O MP recebeu, o sistema não renovou"
+              hint="Foi pago, o sistema não renovou"
             />
             <StatCard
               label="Cobranças recusadas"
@@ -444,6 +551,15 @@ export default function AdminAssinaturas() {
               onClick={() => setAba('assinaturas')}
             />
           </div>
+
+          {erroAsaas && (
+            <div role="alert" style={{
+              marginBottom: 12, padding: '10px 12px', borderRadius: 8, fontSize: 14,
+              background: 'var(--danger-50, #fef2f2)', color: 'var(--danger-700, #b91c1c)',
+            }}>
+              Os pagamentos do Asaas não carregaram ({erroAsaas}). A lista e o total abaixo são só do Mercado Pago.
+            </div>
+          )}
 
           <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center', marginBottom: 12 }}>
             <Tabs
@@ -1236,11 +1352,13 @@ function ModalDetalhe({ pagamento: p, onClose, onLancar }) {
     p.pagador_doc && ['Documento do pagador', p.pagador_doc],
     ['Motivo', p.descricao || '—'],
     ['Tipo', p.recorrente ? 'Cobrança da assinatura (cartão recorrente)' : 'Pagamento avulso'],
+    ['Recebido por', p.gateway === 'asaas' ? 'Asaas' : 'Mercado Pago'],
     p.preapproval_id && ['Assinatura no MP', p.preapproval_id],
+    p.assinatura_asaas && ['Assinatura no Asaas', p.assinatura_asaas],
     ['Nº da transação', p.id],
     p.referencia_externa && ['Referência externa', p.referencia_externa],
-    p.status === 'approved' && ['Taxa / líquido', `${brl(p.taxa)} · recebe ${brl(p.liquido)}`],
-    p.status === 'approved' && ['Liberação', `${data(p.liberacao)} · ${p.liberacao_status === 'released' ? 'liberado' : 'a liberar'}`],
+    p.status === 'approved' && p.gateway !== 'asaas' && ['Taxa / líquido', `${brl(p.taxa)} · recebe ${brl(p.liquido)}`],
+    p.status === 'approved' && p.gateway !== 'asaas' && ['Liberação', `${data(p.liberacao)} · ${p.liberacao_status === 'released' ? 'liberado' : 'a liberar'}`],
     p.status === 'approved' && ['No Mensalli', p.lancado ? 'Lançado' : 'Ainda não lançado'],
   ].filter(Boolean)
 
@@ -1277,7 +1395,7 @@ function ModalDetalhe({ pagamento: p, onClose, onLancar }) {
       </Modal.Body>
       <Modal.Footer>
         <Button variant="outline" onClick={onClose}>Fechar</Button>
-        {precisaLancar(p) && (
+        {podeLancar(p) && (
           <Button variant="primary" icon="mdi:check-circle-outline" onClick={() => onLancar(p)}>Lançar</Button>
         )}
       </Modal.Footer>
