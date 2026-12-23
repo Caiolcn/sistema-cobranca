@@ -4,6 +4,7 @@
 
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { enviarAvisoQueda } from '../_shared/aviso-queda.ts'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
@@ -87,15 +88,6 @@ async function enviarMensagem(
 // acontece. Grava o timestamp exato em logs_conexao e, quando é
 // logout definitivo, libera o QR + avisa o gestor pelo master.
 // ============================================================
-const REAVISO_INTERVALO_MS = 3 * 24 * 60 * 60 * 1000 // anti-spam: 1 aviso / 3 dias
-
-function formatarTelefoneGestor(telefone: string): string | null {
-  let n = String(telefone || '').replace(/\D/g, '')
-  if (!n) return null
-  if (!n.startsWith('55')) n = '55' + n
-  return n
-}
-
 async function lerEstadoInstancia(apiUrl: string, apiKey: string, instance: string): Promise<string> {
   try {
     const res = await fetch(`${apiUrl}/instance/connectionState/${instance}`, { headers: { apikey: apiKey } })
@@ -166,13 +158,13 @@ async function tratarConnectionUpdate(supabase: any, instance: string, data: any
     // reconecta: a instância fica presa em "connecting" indefinidamente e as
     // automações param sem ninguém saber. Não alarmamos daqui (seria um aviso a
     // cada blip de rede), mas a queda JÁ ficou registrada acima (conectado=false
-    // + ultima_desconexao + logs_conexao) e o health-check, que roda de 30 em 30
-    // min, avisa e libera o QR se ainda estiver fora na rodada seguinte.
+    // + ultima_desconexao + logs_conexao) e aparece no
+    // painel e no banner do app.
     if (statusReason !== 401) return
 
-    // Anti-spam (mesma janela do health-check, pra não avisar 2x pelos dois caminhos).
-    const ultimoAviso = zap.ultimo_aviso_desconexao ? Date.parse(zap.ultimo_aviso_desconexao) : 0
-    if (ultimoAviso && Date.now() - ultimoAviso < REAVISO_INTERVALO_MS) return
+    // Um aviso por queda: 'close' repetido de quem já foi avisado não manda outro.
+    // (Reconectar zera o carimbo; a próxima queda avisa de novo.)
+    if (!quedaReal && zap.ultimo_aviso_desconexao) return
 
     const { data: configRows } = await supabase
       .from('config')
@@ -186,37 +178,34 @@ async function tratarConnectionUpdate(supabase: any, instance: string, data: any
     if (!apiUrl || !apiKey) return
 
     // Libera o QR (idempotente; em loggedOut a Evolution já derrubou a sessão).
-    try {
-      await fetch(`${apiUrl}/instance/logout/${instance}`, { method: 'DELETE', headers: { apikey: apiKey } })
-    } catch { /* noop */ }
+    // Só na queda de verdade: o logout gera outro 'close' 401, e como a falha do
+    // aviso não carimba mais, repetir aqui faria logout em cima de logout.
+    if (quedaReal) {
+      try {
+        await fetch(`${apiUrl}/instance/logout/${instance}`, { method: 'DELETE', headers: { apikey: apiKey } })
+      } catch { /* noop */ }
+    }
 
     const { data: u } = await supabase
       .from('usuarios')
       .select('telefone, nome_empresa')
       .eq('id', userId)
       .maybeSingle()
-    // gestor_jid é o JID que o WhatsApp confirmou, resolvido e cacheado pelo
-    // health-check. Preferi-lo conserta o aviso que voltava 400 exists:false:
-    // em DDD pré-2014 o JID canônico não tem o nono dígito, e montar o destino
-    // a partir do telefone cadastrado errava em 4 contas (107 falhas em 7 dias).
-    const numero = zap.gestor_jid || formatarTelefoneGestor(u?.telefone || '')
-    if (!numero) return
-
     // Só avisa pelo master se ele estiver conectado.
     if ((await lerEstadoInstancia(apiUrl, apiKey, masterInstance)) !== 'open') return
 
-    const nome = String(u?.nome_empresa || '').trim().split(' ')[0] || ''
-    const texto =
-      `⚠️ *MensalliZap — atenção*\n\n` +
-      `Olá${nome ? `, ${nome}` : ''}! Detectamos que o *WhatsApp da sua conta desconectou* ` +
-      `e suas mensagens automáticas (cobranças, lembretes) não estão saindo.\n\n` +
-      `👉 Reconecte agora escaneando o QR Code:\n${APP_URL}/app/whatsapp\n\n` +
-      `É rápido e leva menos de 1 minuto. Qualquer dúvida, é só chamar a gente por aqui!`
-    // gestor_jid já vem com sufixo; o telefone cru não. Concatenar sem checar
-    // geraria "...@s.whatsapp.net@s.whatsapp.net" e o envio falharia calado.
-    const destino = numero.includes('@') ? numero : `${numero}@s.whatsapp.net`
-    await enviarMensagem(apiUrl, apiKey, masterInstance, destino, texto)
-    await supabase.from('mensallizap').update({ ultimo_aviso_desconexao: agoraIso }).eq('user_id', userId)
+    // Acerta o número com ou sem o nono dígito (ver _shared/aviso-queda.ts).
+    const enviado = await enviarAvisoQueda({
+      apiUrl, apiKey, master: masterInstance, appUrl: APP_URL,
+      telefone: u?.telefone || null, gestorJid: zap.gestor_jid, nomeEmpresa: u?.nome_empresa || null,
+    })
+    // Carimba SÓ o que saiu: carimbar a falha dizia "avisado" sem ter avisado.
+    if (!enviado) {
+      console.error('❌ connection.update: aviso de queda NÃO saiu', userId)
+      return
+    }
+    await supabase.from('mensallizap').update({ ultimo_aviso_desconexao: agoraIso })
+      .eq('user_id', userId).eq('conectado', false)
     console.log('📣 connection.update: aviso de queda enviado ao gestor', userId)
   }
 }
