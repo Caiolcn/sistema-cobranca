@@ -52,6 +52,40 @@ interface AlvoRow {
   dias_atraso: number
   cartao?: boolean
   data_cobranca?: string | null  // YYYY-MM-DD, só para cartão
+  tabela_preco?: string | null   // tabela que a conta paga hoje (cotação)
+  valor_novo?: number | string | null  // preço do plano na tabela nova
+}
+
+// Virada de preços (jan/2027). Lida de mensalli_cobranca_saas_config.
+interface Virada { inicio: string; tabelaAntiga: string }
+
+// Soma dias a uma data YYYY-MM-DD (sem fuso: é data de calendário).
+function somarDias(iso: string, dias: number): string {
+  const d = new Date(`${iso}T12:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + dias)
+  return d.toISOString().slice(0, 10)
+}
+
+// {{aviso_valor}}: só para quem AINDA paga a tabela antiga e vai mudar de
+// valor se não pagar. A regra é a do cron virada-tabela-precos
+// (mensalli_virada_tabela_rodar): a conta passa para a tabela nova quando
+// maior(vencimento, virada) + 4 <= hoje. Logo o último dia no valor atual é
+// maior(vencimento, virada) + 3. Quem já está na tabela nova (conta criada
+// em janeiro, por exemplo) ou tem cartão recebe o texto vazio.
+function avisoValor(alvo: AlvoRow, virada: Virada | null): string {
+  if (!virada || alvo.cartao) return ''
+  if (!alvo.tabela_preco || alvo.tabela_preco !== virada.tabelaAntiga) return ''
+  const atual = Number(alvo.valor), novo = Number(alvo.valor_novo)
+  if (!(novo > atual) || !(atual > 0)) return ''
+  const hoje = somarDias(alvo.data_vencimento, -Number(alvo.dias_para_vencer))
+  if (hoje < virada.inicio) return ''   // antes da virada ninguém recebe o aviso
+  const base = alvo.data_vencimento > virada.inicio ? alvo.data_vencimento : virada.inicio
+  const ultimoDia = somarDias(base, 3)
+  if (ultimoDia < hoje) return ''
+  const ddmm = (iso: string) => formatarData(iso).slice(0, 5)
+  const ate = ultimoDia === hoje ? `até *hoje (${ddmm(ultimoDia)})*` : `até *${ddmm(ultimoDia)}*`
+  return `\n\n💡 Pagando ${ate}, você continua no valor atual. A partir de *${ddmm(somarDias(ultimoDia, 1))}*, ` +
+    `o plano passa a custar *R$ ${formatarValor(novo)}*.`
 }
 
 function formatarValor(valor: number | string): string {
@@ -68,8 +102,9 @@ function primeiroNome(nome: string): string {
   return (nome || 'Cliente').trim().split(/\s+/)[0]
 }
 
-function interpolar(template: string, alvo: AlvoRow): string {
+function interpolar(template: string, alvo: AlvoRow, virada: Virada | null = null): string {
   return template
+    .replaceAll('{{aviso_valor}}', avisoValor(alvo, virada))
     .replaceAll('{{nome}}', primeiroNome(alvo.nome_cliente))
     .replaceAll('{{plano}}', NOMES_PLANO[String(alvo.plano).toLowerCase()] || alvo.plano || '')
     .replaceAll('{{valor}}', formatarValor(alvo.valor))
@@ -114,6 +149,13 @@ serve(async (req) => {
   const apiUrlEvo = evoMap.evolution_api_url || 'https://service-evolution-api.tnvro1.easypanel.host'
   const instanciaMaster = evoMap.evolution_master_instance || INSTANCIA_MASTER_FALLBACK
 
+  // Virada de preços: sem ela (erro de leitura), o aviso de valor só fica vazio.
+  const { data: cfgVirada } = await supabase
+    .from('mensalli_cobranca_saas_config').select('virada_inicio, tabela_antiga').eq('id', true).maybeSingle()
+  const virada: Virada | null = cfgVirada?.virada_inicio && cfgVirada?.tabela_antiga
+    ? { inicio: String(cfgVirada.virada_inicio).slice(0, 10), tabelaAntiga: String(cfgVirada.tabela_antiga) }
+    : null
+
   // ---- Modo TESTE: envia todos os modelos pra um número avulso, sem tocar em clientes nem logar ----
   if (body.testTo) {
     if (!apiKeyEvo) {
@@ -133,13 +175,23 @@ serve(async (req) => {
       dias_para_vencer: 3, dias: 3, dias_atraso: 3,
       data_cobranca: new Date().toISOString().slice(0, 10)
     }
+    // No teste o aviso de valor aparece sempre (conta fictícia na tabela antiga,
+    // vencida há 3 dias, depois da virada), para ver como fica no WhatsApp.
+    const hojeTeste = new Date().toISOString().slice(0, 10)
+    const exemploVencido: AlvoRow = {
+      ...exemplo, dias_para_vencer: -3, dias: 0, data_vencimento: somarDias(hojeTeste, -3),
+      tabela_preco: 'antiga', valor_novo: 129.90,
+    }
+    const viradaTeste: Virada = { inicio: '2000-01-01', tabelaAntiga: 'antiga' }
     const numeroTeste = normalizarTelefone(body.testTo)
     let enviados = 0
     const falhas: unknown[] = []
     for (const tipo of TIPOS) {
       const tmpl = tmap[tipo]
       if (!tmpl) { falhas.push({ tipo, motivo: 'template ausente' }); continue }
-      const msg = `🧪 [TESTE — ${tipo}]\n\n` + interpolar(tmpl, exemplo)
+      const msg = `🧪 [TESTE — ${tipo}]\n\n` + (tipo === 'venc_vencido'
+        ? interpolar(tmpl, exemploVencido, viradaTeste)
+        : interpolar(tmpl, exemplo))
       const resp = await fetch(`${apiUrlEvo}/message/sendText/${instanciaMaster}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'apikey': apiKeyEvo },
@@ -210,7 +262,7 @@ serve(async (req) => {
 
       if (jaEnviado) { skipped++; continue }
 
-      const mensagem = interpolar(template, alvo)
+      const mensagem = interpolar(template, alvo, virada)
       const numero = normalizarTelefone(alvo.telefone)
 
       if (dryRun) {

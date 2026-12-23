@@ -398,7 +398,9 @@ export default function AdminCobrancaSaas() {
                 <code style={{ backgroundColor: '#f3f4f6', padding: '2px 6px', borderRadius: '4px' }}>{'{{vencimento}}'}</code>{' '}
                 <code style={{ backgroundColor: '#f3f4f6', padding: '2px 6px', borderRadius: '4px' }}>{'{{dias}}'}</code>{' '}
                 <code style={{ backgroundColor: '#f3f4f6', padding: '2px 6px', borderRadius: '4px' }}>{'{{dias_atraso}}'}</code>{' '}
-                <code style={{ backgroundColor: '#f3f4f6', padding: '2px 6px', borderRadius: '4px' }}>{'{{data_cobranca}}'}</code>
+                <code style={{ backgroundColor: '#f3f4f6', padding: '2px 6px', borderRadius: '4px' }}>{'{{data_cobranca}}'}</code>{' '}
+                <code style={{ backgroundColor: '#f3f4f6', padding: '2px 6px', borderRadius: '4px' }}>{'{{aviso_valor}}'}</code>
+                {' '}(só no D+3: aviso do valor novo para quem ainda está na tabela antiga; não apague)
               </p>
               {TEMPLATE_ORDEM.map(({ tipo, label }) => (
                 <div key={tipo} style={{ marginBottom: '20px' }}>
