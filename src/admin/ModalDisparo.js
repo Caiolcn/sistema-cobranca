@@ -183,6 +183,9 @@ export default function ModalDisparo({
       .replace(/\{\{dias\}\}/g, dias !== null && dias > 0 ? String(dias) : '')
       .replace(/\{\{dias_atraso\}\}/g, dias !== null && dias < 0 ? String(Math.abs(dias)) : '')
       .replace(/\{\{pix\}\}/g, chavePix || '(PIX não configurado)')
+      // {{aviso_valor}} (aviso de valor novo no D+3) só é preenchido pela função
+      // cobranca-saas. No disparo manual sai vazio, para não ir o texto cru.
+      .replace(/\{\{aviso_valor\}\}/g, '')
   }
 
   /* ---------- Envio direto (lembretes) ---------- */
